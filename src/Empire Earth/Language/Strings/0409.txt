@@ -1,0 +1,14 @@
+; The game's own texts that the original's string table does not have, by key (Mods/EEModStrings.cpp,
+; EEModGameString). The build puts this folder beside the exe's data root as Strings\; a language's file
+; (Strings\<language>.txt, the 4 hex digits of the game's language) gives its texts over these, in a mod's
+; Strings file's form: "key = text", \n a line break, a line starting with ; a comment. %s stands for a list.
+
+; A refused join (the lobby's message box, below the game's own text of the refusal)
+mod_join_host_runs_none = The game runs no simulation mods.
+mod_join_host_runs = The game's simulation mods: %s.
+mod_join_you_run_none = You run none.
+mod_join_you_run = Your simulation mods: %s.
+mod_join_same_mods_differ = These mods have the same names and versions but are not the same: their files, their settings read as the game starts, or what their code adds differ. Was one updated without its version number changing?
+mod_join_mods_match = Your simulation mods match the game's (%s). The game itself differs: its version is not the host's.
+mod_join_retail_host = The host runs an original game of another version (this game tried %s).
+mod_join_needs_same_mods = A game takes only players with its simulation mods, in the same order.

@@ -1,0 +1,2663 @@
+// EEModScript: what a mod's Lua files can do (new unit, not in the original game; EEModDatabase.h).
+// UNIT-FLAGS: -EHsc
+//
+// A script names the things of the game's tables by their kind and name, one block for each thing, as the thing is in
+// its table:
+//
+//     unit "Space Fighter" {                     a new unit: a copy of the one it is based on, under the name given.
+//         based_on = "F-15 Fighter",             A name no unit has, without based_on, is an error: a name written
+//         epoch    = ee.epochs.space,            wrong never makes a new thing
+//     }
+//     technology "Battleship" { cost2 = 450 }    a thing that is there: the block changes it (and says no based_on)
+//     unit "Old Thing":remove()                  the thing taken out of its table
+//     local hp = unit "Battleship".hit_points    a field read; unit "Battleship".hit_points = 900 writes it
+//     for u in unit:rows() do ... end            every unit, as the table stands when the loop reaches it
+//     unit:count()   unit:find("Name")           how many there are; the one of that name, nil when there is none
+//     u:name()   u:index()                       a thing's name, its place in its table
+//
+// The kinds, one for each of the game's tables but one (kKinds): unit (dbobjects), technology (dbtechtree), button,
+// graphic, sound, calamity, unit_set, control (dbuicontrols), world_value (dbworld), effect, event, graphic_effect,
+// family, terrain, terrain_type, background (dbuiback), player_color (dbcolortable), premade_civ, upgrade,
+// ambient_sound, area_effect, hotkey, ai_behavior (dbcpbehavior), civ_attribute (dbcivilization), animal, form,
+// control_event, form_event, ai_targeting, cliff_terrain, game_variant, music, starting_resources, to_hit
+// (dbweapontohit), unit_behavior, font. A block is one thing of one table: a unit's costs are on its technology. The
+// civ powers' table (dbcivpowers) has no kind, on purpose: that table and the manager that reads it belong to a mod's
+// native module, not to its scripts. (tools/mod_kinds.py check, with every build: every table has a kind or is that
+// one, and every kind is a table's.)
+//
+// A thing's name is its row's own text (its label or name), the layout's name for the row, or "#<n>", the row at the
+// place n (world_value "#26"); letter case does not count and the first row of a name wins. A new thing is put at
+// its table's end (a technology at the end of its epoch's). In a table whose rows have no name of their own a new
+// thing is named by the place it takes: world_value "#84" { based_on = "#83" } where the table has 84 rows.
+//
+// A field's name is made from the layout's name (the names the text tables show: tools/eedata export) by one rule
+// (EEModTable::MakeFieldName): mIronCost -> iron_cost, mNameID -> name_id, mCost2 -> cost2; the layout's own name
+// works too; no two fields of a table answer to one name (tools/mod_kinds.py check). A block sets its fields in the
+// order of their names, so an error is the same one on every machine. Before anything is changed, a block is an error
+// at a name the thing has no field of, at two names of one field, and at the thing's own name (its label or name
+// field): the thing is the one of the name the block is on. A block that fails on a new thing takes the thing back.
+//
+// name, index and remove are the thing's own (u:name()). Where the rule gives a field of the thing's table one of
+// those names (a unit's mName, a game variant's mIndex), reading that name is an error that says to read the field by
+// the layout's name (.mName, .mIndex); a block or an assignment of the name sets the field (index = 3).
+//
+//     unit "Tank" { attributes = { 7, 8 } }      a field of several values as a Lua list: each entry sets the value
+//     unit "Tank" { attributes = { [5] = 3 } }   of its place, the others stay (here the first two; the fifth)
+//     u.attributes[1] = 7                        one of them
+//     event "E" { effects = { 34, 35 } }         a row's list (a technology's parents, an event's effects) is given
+//     t.parents:append(34)   t.parents:remove(34)    whole; or a value added at its end, or taken out
+//
+// Epochs, and what stands for a technology's fields of them:
+//     local bronze = ee.epochs.bronze            an epoch, by its internal name
+//     local iron = ee.epochs.add("iron", "Iron Age", { after = bronze })     a new epoch; iron:before(other)
+//     ee.epochs.stone:remove()   ee.epochs.paleo { title = "Paleolithic" }   iron:name()   iron.next
+//     technology "Bronze Sword" { epoch = iron, obsolete = ee.epochs.atomic, prerequisites = { 3080, "Bronze" } }
+//                                                a technology's epoch and the epoch it is obsolete from (t.epoch = nil:
+//                                                it has none; t.obsolete = nil: never), its prerequisites (one list,
+//                                                ids or technologies' names); unit "Tank" { epoch = iron } likewise
+//                                                (u.epoch = nil: none; the record counts from 1, 0 for none). An
+//                                                epoch's own prerequisites are its record's four, as the game reads
+//                                                them (EETechTreeEpoch::Load)
+// "Never" is the number past the last epoch's, which no epoch has: a new epoch takes that number, and what held it
+// holds the next one from then on (EEModMoveNever), so that it still names no epoch.
+//
+// A unit's roles (ee/EEUnitRoles.h: what the game's code asks of a kind of unit), one list:
+//     unit "Granary" { roles = { "food_drop_site", "shore_site" } }   the unit has those roles and no other; a name
+//                                                that is no role is an error. They go by its unit type, so a block sets
+//                                                them after its other fields, and every unit of that unit type has
+//                                                them: a copy made with based_on that keeps its source's unit type has
+//                                                its roles, and may say them again. Roles that would change another
+//                                                unit's (a unit of the same unit type that has others) are an error.
+//                                                Once set, the unit's mUnitType is not written again (an error): its
+//                                                roles would stay on the old unit type; nor does another unit take that
+//                                                unit type by a write (an error): the roles would be its own too
+//     local r = unit "Farm".roles                the roles it has, a list of their names (a copy): by the game's
+//                                                rules for its unit type and category, then as the mods set them
+//
+// A string is named by its key (EEModStrings.cpp: its name in ee/EEStringIDs.h by one rule, next_graph), never by
+// its id. A field of the record that holds a string's id (EEModHoldsStringID: a unit's name_string_id, a technology's
+// name_id) is written as the string's key and read as it. 0 and below there are no string, read and written as the
+// number (string 0 is the table's title, which no field names); a value no string has is read as its number, and a
+// number above 0 written there that is a string's id is an error:
+//     unit "Citizen" { name_string_id = "unit_citizen" }
+//     local k = unit "Citizen".name_string_id    the key of the unit's name
+// A number control's string_table_begin and string_table_end hold its number, not a string (EEModHoldsStringID). A
+// control's string_table_begin .. string_table_end, when the end is not the begin, is a run of the game's strings by
+// their places (UIControlsTable::SetupStringArray): its ends are the game's strings, the end not before the begin. A
+// mod's new string has no place among the game's, so it is no end of a run, and a run has no entry added to it.
+//
+// And the rest:
+//     ee.text("tech_epoch_prehistoric", "Paleolithic")    the string of that key has that text from now on (a key
+//                                                no string has: a new string, its id given here, logged by its key);
+//                                                a mod gives its texts by key in its Strings\<language>.txt too
+//                                                (EEModStrings.cpp). While the mod's scripts first run
+//     ee.mod.id, ee.mod.name, ee.mod.version, ee.mod.folder
+//     ee.log("text")                             a line in Mods\mods.log
+//     ee.include("units/tank.lua")               runs another file of the mod's folder now, unless it has run (a file
+//                                                runs once)
+//     ee.mods.active("other.mod.id")             whether that mod runs and loads before this one
+//     ee.mod.use("AoC")                          a folder of the mod with content of its own (Data, Config) is used on
+//                                                top of the mod's: what the mod has for another mod, or without it;
+//                                                its Strings file is read then (its next lines name its new strings)
+//     ee.setting("gold_per_kill")                the mod's own setting (its config.ini), as the player has it
+//     ee.on("lobby_key_needed", function() end)  the function is called when the game announces that event
+//                                                (ee/EEModEvents.h: the table of the events), with what it gives:
+//     ee.on("unit_killed", function(unit, killer) end)    numbers, a unit as its id (nil for none)
+//     ee.on("damage_dealt", function(unit, target, damage) return damage + 1 end)
+//                                                a question's handler is given the answer so far and returns its
+//                                                own, a number (returning nothing leaves it). ee.on is asked while
+//                                                the mod's scripts first run; from a handler it is an error
+//     ee.properties.unit { charge = 0 }          fields of the saved property store (ee/EEModProperties.h): what the
+//     ee.properties.player { kills = 0 }         mod keeps on every unit, every player, the game, saved with the game
+//     ee.properties.game { wave = 1 }            and in its sync checksum, each with its default, whose type is the
+//                                                field's (a whole number, a number as 1.0, true / false). Declared
+//                                                while the mod's scripts first run
+//     ee.properties.unit[unit].charge = 3        a unit's value, by the id its handler is given; a player's by its
+//     local w = ee.properties.game.wave          number; the game's. Read and written from a handler only
+//     ee.store.get("Lobby", "CDKey")             what the mod keeps for this player in its Mods\<folder>.ini, by
+//     ee.store.set("Lobby", "CDKey", text)       section and name (nil when there is none)             [this machine]
+//     local s = ee.machine.serials()             this machine's hardware serial numbers as the system reports them:
+//                                                s.disk, s.bios, s.board ("" when it has none)          [asks first]
+//     ee.machine.new_id()                        a made-up id in a GUID's form, for a mod to keep       [this machine]
+//     local c, why = ee.net.connect(host, port)  a TCP connection, or nil and why not (8 seconds at most; another
+//                                                number of seconds as a third argument)                 [asks first]
+//     c:send(bytes)   c:receive(count)   c:close()   true / the bytes, or nil and why not               [this machine]
+//
+// [asks first]: the first time a mod reads the machine's serial numbers or opens a connection, the player is asked
+// once whether the mod may ([Permissions] Reason in its mod.ini says what for), and the answer is kept in the mod's
+// Mods\<folder>.ini. After a No those calls answer nil and "not allowed". Each of them is [this machine] too.
+//
+// [this machine]: what is this machine's alone, and would make the players' games differ in a simulation handler:
+// taken while the mod's scripts first run and from a handler that is not the simulation's (lobby_key_needed's, the
+// presentation's), never from tech_cost's, can_afford's or can_convert's (the simulation asks them too); from any
+// other handler an error.
+//
+// What changes the game's tables or its strings is taken only while the mod's scripts first run, and from a handler
+// is an error: a block, a field or a list entry written, thing:remove(), ee.epochs.add, an epoch's after, before and
+// remove, ee.text, ee.include, ee.mod.use (and ee.on, ee.properties' declaration, as above). What a handler may call
+// is in ee/EEModEvents.h.
+//
+// A script gets Lua's base, string, table, math and utf8 libraries, without what reaches the machine or is not the
+// same on every machine: no io, os, package or debug, no dofile / loadfile / load, no math.random. A global that
+// nothing has set is an error when it is read, one that names it: epoch = space (for ee.epochs.space) stops the script
+// where a nil would drop out of its block without a word. Once the mod's scripts have run, its globals stay as they
+// left them: a global written from a handler is an error that names the saved property store, where what a handler
+// keeps goes (ee/EEModEvents.h). (They are then kept in a table behind the globals: pairs(_G) sees none.)
+#include <float.h>
+#include <limits.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <algorithm>
+#include <map>
+#include <random>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "platform/PlatFile.h"
+#include "platform/PlatMessage.h"
+#include "platform/PlatPath.h"
+#include "platform/PlatSocket.h"
+#include "platform/PlatString.h"
+#include "platform/PlatThread.h"
+
+#include "ee/EEModEvents.h"
+#include "ee/EEModManager.h"
+#include "ee/EEModProperties.h"
+#include "ee/EEUnitRoles.h"
+
+#include "lua.h"
+#include "lauxlib.h"
+#include "lualib.h"
+
+#include "EEModDatabase.h"
+
+// (the tech tree's: ee/EETechTreeTechID.h, which this unit does not take the engine's headers for)
+std::string EEEpochNameFromLabel(const char* inLabel);
+#include "EEModTable.h"
+
+static const char* const kMainScript = "main.lua";
+static const char* const kKindType = "ee.kind";
+static const char* const kUnmadeType = "ee.unmade";
+static const char* const kConnectionType = "ee.connection";
+static const char* const kRowType = "ee.row";
+static const char* const kListType = "ee.list";
+static const char* const kPropertiesType = "ee.properties";
+static const char* const kPropertyOwnerType = "ee.property_owner";
+
+// The kinds of thing a script names, one for each of the game's tables but the civ powers' (the header): the kind's
+// word (a global of the script) and its table's file stem. A kind's table is read when a script first names a thing
+// of it.
+static const struct {
+    const char* mWord;
+    const char* mTable;
+} kKinds[] = {
+    {"unit", "dbobjects"},
+    {"technology", "dbtechtree"},
+    {"button", "dbbuttons"},
+    {"graphic", "dbgraphics"},
+    {"sound", "dbsounds"},
+    {"calamity", "dbcalamity"},
+    {"unit_set", "dbunitset"},
+    {"control", "dbuicontrols"},
+    {"world_value", "dbworld"},
+    {"effect", "dbeffects"},
+    {"event", "dbevents"},
+    {"graphic_effect", "dbgfxeffects"},
+    {"family", "dbfamily"},
+    {"terrain", "dbterrain"},
+    {"terrain_type", "dbterraintype"},
+    {"background", "dbuiback"},
+    {"player_color", "dbcolortable"},
+    {"premade_civ", "dbpremadecivs"},
+    {"upgrade", "dbupgrade"},
+    {"ambient_sound", "dbambientsounds"},
+    {"area_effect", "dbareaeffect"},
+    {"hotkey", "dbuihotkey"},
+    {"ai_behavior", "dbcpbehavior"},
+    {"civ_attribute", "dbcivilization"},
+    {"animal", "dbanimals"},
+    {"form", "dbuiforms"},
+    {"control_event", "dbuicontrolevents"},
+    {"form_event", "dbuiformevents"},
+    {"ai_targeting", "dbaiunittargeting"},
+    {"cliff_terrain", "dbcliffterrain"},
+    {"game_variant", "dbgamevariant"},
+    {"music", "dbmusic"},
+    {"starting_resources", "dbstartingresources"},
+    {"to_hit", "dbweapontohit"},
+    {"unit_behavior", "dbunitbehavior"},
+    {"font", "dbuifonts"},
+};
+
+// A kind, as a script holds it (the global unit): its place in kKinds
+struct EEModScriptKind {
+    unsigned long mKind;
+};
+
+// A thing a script named that its table does not have (unit "Space Fighter"): a block that says based_on makes it.
+// Its name is the handle's user value.
+struct EEModScriptUnmade {
+    unsigned long mKind;
+};
+
+struct EEModScriptRow {
+    EEModTable* mTable;
+    unsigned long mSerial;
+};
+
+struct EEModScriptList {
+    EEModTable* mTable;
+    unsigned long mSerial;
+    char mField[64];
+};
+
+// The mod whose script is running (one script at a time): its first run, or a handler of it the game calls
+static const EEMod* sRunningMod;
+// The mod whose scripts are having their first run (EEModRunScripts), NULL from when they have run: ee.on is asked
+// only then
+static const EEMod* sStartingMod;
+// The event whose handler runs (EEModCallScript), NULL in a first run
+static const char* sRunningEvent;
+// One script runs at a time: the simulation's handlers are called on the physics thread, the drawing's and the
+// interface's on theirs, and a mod's script state is one (made with the first script state, as the mods start)
+static PlatMutex* sScriptLock;
+
+// Whether the running script is its mod's first run (EEModRunScripts), not a handler the game calls later
+static bool EEModScriptIsFirstRun()
+{
+    return sStartingMod != NULL && sRunningMod == sStartingMod;
+}
+
+// What changes the game's tables or its strings (inWhat): a Lua error from a handler. By then a table written has no
+// effect on the game, and a new string of ee.text would take its id on one machine's schedule while the interface
+// reads the texts
+static void EEModCheckFirstRun(lua_State* inState, const char* inWhat)
+{
+    if (!EEModScriptIsFirstRun())
+        luaL_error(inState, "%s from the handler of %s: only while the mod's scripts first run", inWhat,
+                   sRunningEvent != NULL ? sRunningEvent : "an event");
+}
+
+// What reads or writes this machine's own (inWhat: the mod's own file, the machine's serial numbers, the network): a
+// Lua error from a handler of the simulation, whose players would then differ. Taken while the mod's scripts first
+// run and from a handler that is not the simulation's (lobby_key_needed's, the presentation's: EEModIsOutsideSimulation),
+// but never from tech_cost's, can_afford's or can_convert's: the simulation asks them too, and takes their answers
+static void EEModCheckThisMachine(lua_State* inState, const char* inWhat)
+{
+    if (EEModScriptIsFirstRun())
+        return;
+    if (EEModIsOutsideSimulation() && (sRunningEvent == NULL || !EEModIsAskedBySimulationToo(sRunningEvent)))
+        return;
+    luaL_error(inState, "%s from the handler of %s: this machine's own, so only while the mod's scripts first run or "
+               "from a handler that is not the simulation's (lobby_key_needed)", inWhat,
+               sRunningEvent != NULL ? sRunningEvent : "an event");
+}
+
+// A handler's run (EEModCallScript): the script lock held, the running mod and event its own, while it is in scope;
+// both as they were after it, whatever way it is left
+struct EEModScriptRun {
+    EEModScriptRun(const EEMod* inMod, const char* inEvent)
+    {
+        PlatMutexLock(sScriptLock);
+        this->mOuterMod = sRunningMod;
+        this->mOuterEvent = sRunningEvent;
+        sRunningMod = inMod;
+        sRunningEvent = inEvent;
+    }
+    ~EEModScriptRun()
+    {
+        sRunningMod = this->mOuterMod;
+        sRunningEvent = this->mOuterEvent;
+        PlatMutexUnlock(sScriptLock);
+    }
+
+    const EEMod* mOuterMod;
+    const char* mOuterEvent;
+};
+// The rows of dbobjects a script set the roles of (their serials), each with its unit type, whose roles they are: such
+// a row's mUnitType is not written again, nor does another row take that unit type by a write
+// (EEModCheckUnitTypeWrite). Forgotten when the scripts run again, with the roles.
+static std::map<unsigned long, long> sRoleRows;
+// The running mods' script states, by mod id: kept while the game runs (what a script set up stays with its mod)
+static std::map<std::string, lua_State*> sStates;
+// The files of the running mod that have run, as EEModScriptName writes them: a file runs once
+static std::set<std::string> sRunFiles;
+
+// A file's name inside its mod's folder in one spelling: '/' between folders, lower case
+static std::string EEModScriptName(const std::string& inName)
+{
+    std::string theName = inName;
+    for (size_t i = 0; i < theName.size(); i++) {
+        if (theName[i] == '\\')
+            theName[i] = '/';
+        else if (theName[i] >= 'A' && theName[i] <= 'Z')
+            theName[i] += 'a' - 'A';
+    }
+    return theName;
+}
+
+// A name a script gave for something of its own mod's folder: no way out of the folder
+static bool EEModScriptNameIsInside(const std::string& inName)
+{
+    return !inName.empty() && inName.find("..") == std::string::npos && inName.find(':') == std::string::npos &&
+           inName[0] != '\\' && inName[0] != '/';
+}
+
+static void EEModPushRow(lua_State* inState, EEModTable* inTable, long inRow)
+{
+    EEModScriptRow* theRow = (EEModScriptRow*)lua_newuserdatauv(inState, sizeof(EEModScriptRow), 0);
+    theRow->mTable = inTable;
+    theRow->mSerial = inTable->GetRowSerial(inRow);
+    luaL_setmetatable(inState, kRowType);
+}
+
+// The row a script's handle stands for -> its index now; a Lua error when the row was taken out since
+static long EEModCheckRow(lua_State* inState, EEModTable* inTable, unsigned long inSerial)
+{
+    long theRow = inTable->FindRowBySerial(inSerial);
+    if (theRow < 0)
+        luaL_error(inState, "%s: this row was removed", inTable->GetName().c_str());
+    return theRow;
+}
+
+// A row named by a script's argument: a row handle of this table, or a name -> its index, -1 when there is none
+static long EEModArgumentRow(lua_State* inState, int inArgument, EEModTable* inTable)
+{
+    if (lua_type(inState, inArgument) == LUA_TUSERDATA) {
+        EEModScriptRow* theRow = (EEModScriptRow*)luaL_checkudata(inState, inArgument, kRowType);
+        if (theRow->mTable != inTable)
+            luaL_error(inState, "a row of %s where one of %s belongs", theRow->mTable->GetName().c_str(),
+                       inTable->GetName().c_str());
+        return EEModCheckRow(inState, inTable, theRow->mSerial);
+    }
+    return inTable->FindRow(luaL_checkstring(inState, inArgument));
+}
+
+static void EEModPushValue(lua_State* inState, const EEModValue& inValue)
+{
+    if (inValue.mIsText)
+        lua_pushlstring(inState, inValue.mText.data(), inValue.mText.size());
+    else if (inValue.mNumber == (double)(lua_Integer)inValue.mNumber)
+        lua_pushinteger(inState, (lua_Integer)inValue.mNumber);
+    else
+        lua_pushnumber(inState, inValue.mNumber);
+}
+
+// A script's value for the field inName of the thing inTitle -> a Lua error when it is none of a number, true / false
+// or a text
+static EEModValue EEModToValue(lua_State* inState, int inArgument, const char* inTitle, const char* inName)
+{
+    switch (lua_type(inState, inArgument)) {
+    case LUA_TNUMBER:
+        return EEModValue((double)lua_tonumber(inState, inArgument));
+    case LUA_TBOOLEAN:
+        return EEModValue(lua_toboolean(inState, inArgument) ? 1.0 : 0.0);
+    case LUA_TSTRING: {
+        size_t theLength;
+        const char* theText = lua_tolstring(inState, inArgument, &theLength);
+        return EEModValue(std::string(theText, theLength));
+    }
+    default:
+        luaL_error(inState, "%s: %s is a number, true / false or a text, not a %s", inTitle, inName,
+                   luaL_typename(inState, inArgument));
+        return EEModValue();
+    }
+}
+
+// ---- things by kind and name
+
+static bool EEModIsTechTree(const EEModTable* inTable);
+static bool EEModIsEpochRow(EEModTable* inTable, long inRow);
+
+// The kind of a table's things -> its word (the table's file stem for a table no kind is of)
+static const char* EEModKindWord(const EEModTable* inTable)
+{
+    for (unsigned long i = 0; i < sizeof(kKinds) / sizeof(kKinds[0]); i++) {
+        if (PlatStrICmp(kKinds[i].mTable, inTable->GetName().c_str()) == 0)
+            return kKinds[i].mWord;
+    }
+    return inTable->GetName().c_str();
+}
+
+// A thing as a message names it: unit "Battleship"
+static std::string EEModThingTitle(EEModTable* inTable, long inRow)
+{
+    return std::string(EEModKindWord(inTable)) + " \"" + inTable->GetRowName(inRow) + "\"";
+}
+
+// Whether a script's name for a value of the row (-1: a row a block makes) is one the loader keeps itself, standing for
+// fields of the record that a script does not reach one by one: a technology's epoch, obsolete and prerequisites, an
+// epoch's title and place, a unit's epoch; and a unit's roles, which are not in the record
+static bool EEModIsOwnValue(EEModTable* inTable, long inRow, const char* inName)
+{
+    if (EEModIsTechTree(inTable)) {
+        if (inRow >= 0 && EEModIsEpochRow(inTable, inRow))
+            return strcmp(inName, "title") == 0 || strcmp(inName, "next") == 0 || strcmp(inName, "after") == 0 ||
+                   strcmp(inName, "before") == 0 || strcmp(inName, "remove") == 0 || strcmp(inName, "prerequisites") == 0;
+        return strcmp(inName, "prerequisites") == 0 || strcmp(inName, "epoch") == 0 || strcmp(inName, "obsolete") == 0;
+    }
+    return PlatStrICmp(inTable->GetName().c_str(), "dbobjects") == 0
+           && (strcmp(inName, "epoch") == 0 || strcmp(inName, "roles") == 0);
+}
+
+// The control types whose mStringTableBegin is the number the control shows, not a string's id (lle/UIControlsTable.h:
+// kDbControlNumberMultiLineEditBox, kDbControlNumberEditBox, kDbControlNumberTextLabel,
+// kDbControlNumberMultiLineTextLabel, and the help labels kDbControlHelpTextLabel and kDbControlMultiLineHelpTextLabel,
+// which UIControlsTable::CreateTextLabel gives the number too)
+static const long kNumberControlTypes[] = {5, 6, 0x14, 0x15, 0x18, 0x19};
+static const char kStringTableBegin[] = "mStringTableBegin";
+static const char kStringTableEnd[] = "mStringTableEnd";
+
+// The row's one-value field inField (the layout's name) as a number -> 0 when it has none
+static long EEModRowNumber(EEModTable* inTable, long inRow, const char* inField)
+{
+    EEModValue theValue;
+    std::string theError;
+    return inTable->Get(inRow, inField, 0, theValue, theError) ? (long)theValue.mNumber : 0;
+}
+
+// Whether the field inField of the row inRow (a field of the record, by the layout's name) holds a string's id, which
+// a script writes and reads as the string's key: EEModTable::HoldsStringID, but for a number control's
+// mStringTableBegin and mStringTableEnd, which hold its number (tools/mod_kinds.py check says so)
+static bool EEModHoldsStringID(EEModTable* inTable, long inRow, const char* inField)
+{
+    if (!EEModTable::HoldsStringID(inField))
+        return false;
+    if (PlatStrICmp(inTable->GetName().c_str(), "dbuicontrols") != 0
+        || (strcmp(inField, kStringTableBegin) != 0 && strcmp(inField, kStringTableEnd) != 0))
+        return true;
+    const long theType = EEModRowNumber(inTable, inRow, "mControlType");
+    for (unsigned long i = 0; i < sizeof(kNumberControlTypes) / sizeof(kNumberControlTypes[0]); i++) {
+        if (theType == kNumberControlTypes[i])
+            return false;
+    }
+    return true;
+}
+
+// A control's mStringTableBegin or mStringTableEnd (inField, the script's name inName) about to be the string inID: a
+// run of strings (an end above 0 that is not the begin) goes by the strings' places, UIControlsTable::SetupStringArray
+// reading every id from the begin to the end, so its ends are the game's strings and the end is not before the begin.
+// The begin is checked where the row is a run, the end where it makes one (a block sets the begin first: its fields
+// go in the order of their names)
+static void EEModCheckStringRun(lua_State* inState, EEModTable* inTable, long inRow, const char* inField,
+                                const char* inName, long inID, const char* inTitle)
+{
+    const long theBegin = EEModRowNumber(inTable, inRow, kStringTableBegin);
+    const long theEnd = EEModRowNumber(inTable, inRow, kStringTableEnd);
+    const bool theIsBegin = strcmp(inField, kStringTableBegin) == 0;
+    if (theIsBegin ? (theEnd <= 0 || theEnd == theBegin) : (inID <= 0 || inID == theBegin))
+        return;   // (no run)
+    if (EEModIsNewString(inID) || (!theIsBegin && EEModIsNewString(theBegin)))
+        luaL_error(inState, "%s: %s: the control's strings string_table_begin .. string_table_end go by their places "
+                   "among the game's, and a mod's new string has none: a run's ends are the game's strings",
+                   inTitle, inName);
+    if (!theIsBegin && inID < theBegin)
+        luaL_error(inState, "%s: %s: the control's strings string_table_begin .. string_table_end end before they "
+                   "begin", inTitle, inName);
+}
+
+// A field of several values given as a Lua list (the argument inArgument). The table's trailing list (a technology's
+// parents, an event's effects) is given whole: the list is that. A field of a fixed number of values: each entry sets
+// the value of its place and the others keep theirs ({ 7, 8 }: the first two; { [5] = 3 }: the fifth). Either way the
+// field is changed whole or not at all.
+static int EEModSetValues(lua_State* inState, EEModTable* inTable, long inRow, const char* inField, const char* inName,
+                          int inArgument, const char* inTitle)
+{
+    const long theCount = inTable->GetFieldCount(inRow, inField);
+    lua_Integer theEntries = 0;
+    lua_pushnil(inState);
+    while (lua_next(inState, inArgument) != 0) {
+        theEntries++;
+        lua_pop(inState, 1);
+    }
+    std::string theError;
+    if (inTable->IsListField(inField)) {
+        const lua_Integer theLength = (lua_Integer)lua_rawlen(inState, inArgument);
+        if (theLength != theEntries)
+            return luaL_error(inState, "%s: %s is a list given whole: { first, second, ... }", inTitle, inName);
+        std::vector<double> theValues;
+        for (lua_Integer i = 1; i <= theLength; i++) {
+            lua_rawgeti(inState, inArgument, i);
+            if (lua_type(inState, -1) != LUA_TNUMBER)
+                return luaL_error(inState, "%s: %s is a list of numbers, not of a %s", inTitle, inName,
+                                  luaL_typename(inState, -1));
+            theValues.push_back((double)lua_tonumber(inState, -1));
+            lua_pop(inState, 1);
+        }
+        if (!inTable->SetList(inRow, inField, theValues, theError))
+            return luaL_error(inState, "%s: %s", inTitle, theError.c_str());
+        return 0;
+    }
+    if (theCount == 1)
+        return luaL_error(inState, "%s: %s is one value, not a list", inTitle, inName);
+    // the values given, each at its place (all read before one is set), and the field's values before
+    std::vector<long> thePlaces;
+    std::vector<EEModValue> theValues, theOld;
+    for (lua_Integer i = 1; i <= theCount; i++) {
+        if (lua_rawgeti(inState, inArgument, i) != LUA_TNIL) {
+            thePlaces.push_back((long)i - 1);
+            theValues.push_back(EEModToValue(inState, lua_gettop(inState), inTitle, inName));
+        }
+        lua_pop(inState, 1);
+    }
+    if ((lua_Integer)thePlaces.size() != theEntries)
+        return luaL_error(inState, "%s: %s holds %d values: a list of them has entries at the places 1 to %d", inTitle,
+                          inName, (int)theCount, (int)theCount);
+    for (size_t i = 0; i < thePlaces.size(); i++) {
+        EEModValue theValue;
+        inTable->Get(inRow, inField, thePlaces[i], theValue, theError);
+        theOld.push_back(theValue);
+    }
+    for (size_t i = 0; i < thePlaces.size(); i++) {
+        if (!inTable->Set(inRow, inField, thePlaces[i], theValues[i], theError)) {
+            std::string theUnused;
+            for (size_t k = 0; k < i; k++)
+                inTable->Set(inRow, inField, thePlaces[k], theOld[k], theUnused);
+            return luaL_error(inState, "%s: %s", inTitle, theError.c_str());
+        }
+    }
+    return 0;
+}
+
+// thing:remove(): the row taken out of its table (in a table whose rows are found by their place it becomes an empty
+// row: EEModTable::RemoveRow)
+static int EEModScript_RowRemove(lua_State* inState)
+{
+    EEModScriptRow* theRow = (EEModScriptRow*)luaL_checkudata(inState, 1, kRowType);
+    EEModCheckFirstRun(inState, "thing:remove()");
+    theRow->mTable->RemoveRow(EEModCheckRow(inState, theRow->mTable, theRow->mSerial));
+    return 0;
+}
+
+// ---- a row
+
+static int EEModScript_RowName(lua_State* inState)
+{
+    EEModScriptRow* theRow = (EEModScriptRow*)luaL_checkudata(inState, 1, kRowType);
+    long theIndex = EEModCheckRow(inState, theRow->mTable, theRow->mSerial);
+    if (strcmp(theRow->mTable->GetName().c_str(), "dbtechtree") == 0 && theRow->mTable->FindGroupHead(theIndex) == theIndex)
+        lua_pushstring(inState, EEEpochNameFromLabel(theRow->mTable->GetRowName(theIndex).c_str()).c_str());   // (an epoch: its internal name)
+    else
+        lua_pushstring(inState, theRow->mTable->GetRowName(theIndex).c_str());
+    return 1;
+}
+
+static int EEModScript_RowIndex(lua_State* inState)
+{
+    EEModScriptRow* theRow = (EEModScriptRow*)luaL_checkudata(inState, 1, kRowType);
+    lua_pushinteger(inState, EEModCheckRow(inState, theRow->mTable, theRow->mSerial));
+    return 1;
+}
+
+// A tech tree row's `prerequisites`: the techs it needs, one list of any length (the db file's record has four fields
+// for them, the game a list: EETechTreeNode::Load). Read: a copy, the ids in order. Written: a list of ids or of rows'
+// names; it stands for the record's four fields, which are emptied.
+static const char kPrerequisites[] = "prerequisites";
+static const char* const kPrerequisiteFields[] = {"mPrerequisite1", "mPrerequisite2", "mPrerequisite3", "mPrerequisite4"};
+
+static bool EEModIsTechTree(const EEModTable* inTable)
+{
+    return strcmp(inTable->GetName().c_str(), "dbtechtree") == 0;
+}
+
+static bool EEModIsPrerequisiteField(const char* inField)
+{
+    for (unsigned long i = 0; i < sizeof(kPrerequisiteFields) / sizeof(kPrerequisiteFields[0]); i++) {
+        if (strcmp(inField, kPrerequisiteFields[i]) == 0)
+            return true;
+    }
+    return false;
+}
+
+static int EEModPushPrerequisites(lua_State* inState, EEModTable* inTable, long inRow)
+{
+    std::vector<long> theList;
+    if (inTable->HasOwnList(inRow)) {
+        theList = inTable->GetOwnList(inRow);
+    } else {
+        for (unsigned long i = 0; i < sizeof(kPrerequisiteFields) / sizeof(kPrerequisiteFields[0]); i++) {
+            EEModValue theValue;
+            std::string theError;
+            if (inTable->Get(inRow, kPrerequisiteFields[i], 0, theValue, theError) && theValue.mNumber != 0.0)
+                theList.push_back((long)theValue.mNumber);
+        }
+    }
+    lua_createtable(inState, (int)theList.size(), 0);
+    for (unsigned long i = 0; i < theList.size(); i++) {
+        lua_pushinteger(inState, theList[i]);
+        lua_rawseti(inState, -2, (lua_Integer)i + 1);
+    }
+    return 1;
+}
+
+static int EEModSetPrerequisites(lua_State* inState, EEModTable* inTable, long inRow, int inArgument,
+                                 const char* inTitle)
+{
+    if (!lua_istable(inState, inArgument))
+        return luaL_error(inState, "%s: %s is a list, { 3080, \"Bronze\" }", inTitle, kPrerequisites);
+    std::vector<long> theList;
+    lua_Integer theCount = (lua_Integer)lua_rawlen(inState, inArgument);
+    for (lua_Integer i = 1; i <= theCount; i++) {
+        lua_rawgeti(inState, inArgument, i);
+        if (lua_type(inState, -1) == LUA_TSTRING) {
+            long theOther = inTable->FindRow(lua_tostring(inState, -1));
+            EEModValue theID;
+            std::string theError;
+            if (theOther < 0 || !inTable->Get(theOther, "mID", 0, theID, theError))
+                return luaL_error(inState, "%s: there is no technology \"%s\" to be a prerequisite", inTitle,
+                                  lua_tostring(inState, -1));
+            theList.push_back((long)theID.mNumber);
+        } else if (lua_isinteger(inState, -1) && lua_tointeger(inState, -1) != 0) {
+            theList.push_back((long)lua_tointeger(inState, -1));
+        } else {
+            return luaL_error(inState, "%s: a prerequisite is a technology's id or its name", inTitle);
+        }
+        lua_pop(inState, 1);
+    }
+    const unsigned long theFieldCount = sizeof(kPrerequisiteFields) / sizeof(kPrerequisiteFields[0]);
+    // an epoch's own row: its record's fields, which the game reads (EETechTreeEpoch::Load), never a list
+    const bool theIsEpoch = EEModIsEpochRow(inTable, inRow);
+    if (theIsEpoch && theList.size() > theFieldCount)
+        return luaL_error(inState, "%s: an epoch has %d prerequisites at most", inTitle, (int)theFieldCount);
+    std::string theError;
+    for (unsigned long i = 0; i < theFieldCount; i++) {
+        const double theValue = theIsEpoch && i < theList.size() ? (double)theList[i] : 0.0;
+        if (!inTable->Set(inRow, kPrerequisiteFields[i], 0, EEModValue(theValue), theError))
+            return luaL_error(inState, "%s: %s", inTitle, theError.c_str());
+    }
+    if (!theIsEpoch)
+        inTable->SetOwnList(inRow, theList);
+    return 0;
+}
+
+// ---- epochs
+//
+// A script holds an epoch itself: its row in the tech tree's table (ee.epochs.bronze, or what ee.epochs.add gave).
+// An epoch has an internal name (EEEpochNameFromLabel: its row's label by one rule), which never changes and is what
+// ee.epochs finds it by, and a title, the name shown on screen. The numbers the game keeps for the epochs are its
+// own: a script never reads or writes one.
+static EEModTable* EEModTechTree(lua_State* inState)
+{
+    std::string theError;
+    EEModTable* theTable = gModDatabase.GetTable("dbtechtree", theError);
+    if (theTable == NULL)
+        luaL_error(inState, "%s", theError.c_str());
+    return theTable;
+}
+
+// Whether the row is an epoch's own row: the head of its group
+static bool EEModIsEpochRow(EEModTable* inTable, long inRow)
+{
+    return inTable->FindGroupHead(inRow) == inRow;
+}
+
+static long EEModEpochField(lua_State* inState, EEModTable* inTable, long inRow, const char* inField)
+{
+    EEModValue theValue;
+    std::string theError;
+    if (!inTable->Get(inRow, inField, 0, theValue, theError))
+        return luaL_error(inState, "%s: %s", EEModThingTitle(inTable, inRow).c_str(), theError.c_str());
+    return (long)theValue.mNumber;
+}
+
+static void EEModSetEpochField(lua_State* inState, EEModTable* inTable, long inRow, const char* inField, long inValue)
+{
+    std::string theError;
+    if (!inTable->Set(inRow, inField, 0, EEModValue((double)inValue), theError))
+        luaL_error(inState, "%s: %s", EEModThingTitle(inTable, inRow).c_str(), theError.c_str());
+}
+
+static std::string EEModEpochInternalName(EEModTable* inTable, long inHead)
+{
+    return EEEpochNameFromLabel(inTable->GetRowName(inHead).c_str());
+}
+
+// The epoch's row for the number the table's fields keep for it -> -1 when it is no epoch's
+static long EEModEpochRowOf(lua_State* inState, EEModTable* inTable, long inID)
+{
+    for (long i = 0; i < inTable->GetRowCount(); i++) {
+        if (EEModIsEpochRow(inTable, i) && EEModEpochField(inState, inTable, i, "mID") == inID)
+            return i;
+    }
+    return -1;
+}
+
+// The epoch a script hands over -> its row, -1 when the argument is none. Only an epoch itself is one: not a number,
+// not a name to look up.
+static const char* const kEpochGiven = "an epoch is given as itself, as ee.epochs.bronze";
+
+static long EEModTestEpoch(lua_State* inState, int inArgument)
+{
+    EEModScriptRow* theRow = (EEModScriptRow*)luaL_testudata(inState, inArgument, kRowType);
+    if (theRow != NULL && EEModIsTechTree(theRow->mTable)) {
+        long theIndex = EEModCheckRow(inState, theRow->mTable, theRow->mSerial);
+        if (EEModIsEpochRow(theRow->mTable, theIndex))
+            return theIndex;
+    }
+    return -1;
+}
+
+static long EEModCheckEpoch(lua_State* inState, int inArgument)
+{
+    long theHead = EEModTestEpoch(inState, inArgument);
+    if (theHead < 0)
+        return luaL_error(inState, "%s", kEpochGiven);
+    return theHead;
+}
+
+// The same for the field inName of the thing inTitle
+static long EEModCheckFieldEpoch(lua_State* inState, int inArgument, const char* inTitle, const char* inName)
+{
+    long theHead = EEModTestEpoch(inState, inArgument);
+    if (theHead < 0)
+        return luaL_error(inState, "%s: %s: %s", inTitle, inName, kEpochGiven);
+    return theHead;
+}
+
+// A field that keeps an epoch's number, for a script: the epoch itself, or nil when the number is no epoch's
+static int EEModPushEpochOf(lua_State* inState, long inID)
+{
+    EEModTable* theTable = EEModTechTree(inState);
+    long theHead = EEModEpochRowOf(inState, theTable, inID);
+    if (theHead < 0)
+        lua_pushnil(inState);
+    else
+        EEModPushRow(inState, theTable, theHead);
+    return 1;
+}
+
+// A tech tree row's `epoch`: the epoch the tech belongs to, or nil: the tech has no epoch, so no epoch makes it
+// available outright or researches it, nor the techs that need it (RTSTechTreeNodeData). The game: the epoch a tech
+// is listed under; the db file's record: an epoch field the original never reads for a tech (it went by the id) and,
+// in Art of Conquest, two fields that are both off for the techs without an epoch. `epoch` stands for the three,
+// which a script does not read or write. Written: an epoch moves the row under it; nil gives the tech none.
+static const char kEpoch[] = "epoch";
+static const char* const kEpochFields[] = {"mEpoch", "mAvailableWithEpoch", "mResearchedWithEpoch"};
+
+static bool EEModIsEpochField(const char* inField)
+{
+    for (unsigned long i = 0; i < sizeof(kEpochFields) / sizeof(kEpochFields[0]); i++) {
+        if (PlatStrICmp(kEpochFields[i], inField) == 0)
+            return true;
+    }
+    return false;
+}
+
+static int EEModPushEpoch(lua_State* inState, EEModTable* inTable, long inRow)
+{
+    EEModValue theValue;
+    std::string theError;
+    bool theHasNoEpoch = false;
+    if (inTable->HasOwnMark(inRow)) {
+        theHasNoEpoch = inTable->GetOwnMark(inRow);
+    } else if (inTable->GetFieldCount(inRow, kEpochFields[2]) == 1) {
+        theHasNoEpoch = inTable->Get(inRow, kEpochFields[2], 0, theValue, theError) && theValue.mNumber == 0;
+        if (inTable->HasOwnList(inRow)) {
+            theHasNoEpoch = theHasNoEpoch && inTable->GetOwnList(inRow).empty();
+        } else {
+            for (unsigned long i = 0; i < sizeof(kPrerequisiteFields) / sizeof(kPrerequisiteFields[0]) && theHasNoEpoch; i++)
+                theHasNoEpoch = inTable->Get(inRow, kPrerequisiteFields[i], 0, theValue, theError) && theValue.mNumber == 0;
+        }
+    }
+    if (theHasNoEpoch)
+        lua_pushnil(inState);
+    else
+        EEModPushRow(inState, inTable, inTable->FindGroupHead(inRow));
+    return 1;
+}
+
+static int EEModSetEpoch(lua_State* inState, EEModTable* inTable, long inRow, int inArgument, const char* inTitle)
+{
+    if (lua_isnil(inState, inArgument)) {
+        inTable->SetOwnMark(inRow, true);
+        return 0;
+    }
+    long theHead = EEModCheckFieldEpoch(inState, inArgument, inTitle, kEpoch);
+    long theAt = inRow;
+    if (inTable->FindGroupHead(inRow) != theHead)
+        theAt = inTable->MoveToGroup(inRow, theHead);
+    inTable->SetOwnMark(theAt, false);
+    return 0;
+}
+
+// The epoch whose next is the epoch of that number -> its row, -1 when none names it (the chain's first, or an
+// epoch out of the chain, whose next is itself)
+static long EEModFindEpochBefore(lua_State* inState, EEModTable* inTable, long inID)
+{
+    for (long i = 0; i < inTable->GetRowCount(); i++) {
+        if (EEModIsEpochRow(inTable, i) && EEModEpochField(inState, inTable, i, "mNextEpoch") == inID
+            && EEModEpochField(inState, inTable, i, "mID") != inID)
+            return i;
+    }
+    return -1;
+}
+
+static long EEModFirstEpoch(lua_State* inState, EEModTable* inTable)
+{
+    return gModDatabase.mFirstEpoch >= 0 ? gModDatabase.mFirstEpoch : EEModEpochField(inState, inTable, 0, "mID");
+}
+
+// A new epoch is about to take the number past the last epoch's, inNever, which no epoch had: what held it as never
+// holds the next number from now on (a tech or an epoch's own row that is never obsolete, the chain's last epoch,
+// which leads to no epoch), so that it still names no epoch. A unit's epoch is not among them: its record counts
+// from 1, and none is 0. An empty row of the tech tree (id 0, no epoch's own) stays the table's empty row: the game
+// takes no row whose id is an epoch's or below for a tech (EETechTreeEpoch::GetNodeIDs), so its obsolete epoch is
+// never read.
+static void EEModMoveNever(lua_State* inState, EEModTable* inTable, long inNever)
+{
+    for (long i = 0; i < inTable->GetRowCount(); i++) {
+        if (!EEModIsEpochRow(inTable, i) && EEModEpochField(inState, inTable, i, "mID") == 0)
+            continue;
+        if (EEModEpochField(inState, inTable, i, "mObsoleteEpoch") == inNever)
+            EEModSetEpochField(inState, inTable, i, "mObsoleteEpoch", inNever + 1);
+        if (EEModIsEpochRow(inTable, i) && EEModEpochField(inState, inTable, i, "mNextEpoch") == inNever)
+            EEModSetEpochField(inState, inTable, i, "mNextEpoch", inNever + 1);
+    }
+}
+
+// The epoch is taken out of the chain: what led to it leads to what it led to; its own next is itself
+static void EEModUnlinkEpoch(lua_State* inState, EEModTable* inTable, unsigned long inSerial)
+{
+    long theRow = inTable->FindRowBySerial(inSerial);
+    long theID = EEModEpochField(inState, inTable, theRow, "mID");
+    long theNext = EEModEpochField(inState, inTable, theRow, "mNextEpoch");
+    if (theNext == theID)
+        return;
+    long theBefore = EEModFindEpochBefore(inState, inTable, theID);
+    if (theBefore >= 0)
+        EEModSetEpochField(inState, inTable, theBefore, "mNextEpoch", theNext);
+    if (EEModFirstEpoch(inState, inTable) == theID) {
+        if (EEModEpochRowOf(inState, inTable, theNext) < 0)
+            luaL_error(inState, "the chain's only epoch stays in it");
+        gModDatabase.mFirstEpoch = theNext;
+    }
+    EEModSetEpochField(inState, inTable, theRow, "mNextEpoch", theID);
+}
+
+// epoch:after(other) / epoch:before(other): the epoch is put in the chain there (taken out of where it was)
+static int EEModPlaceEpoch(lua_State* inState, bool inIsAfter)
+{
+    EEModCheckFirstRun(inState, inIsAfter ? "epoch:after()" : "epoch:before()");
+    EEModTable* theTable = EEModTechTree(inState);
+    unsigned long theSelf = theTable->GetRowSerial(EEModCheckEpoch(inState, 1));
+    unsigned long theOther = theTable->GetRowSerial(EEModCheckEpoch(inState, 2));
+    if (theSelf == theOther)
+        return luaL_error(inState, "an epoch is not put after or before itself");
+    EEModUnlinkEpoch(inState, theTable, theSelf);
+    long theRow = theTable->FindRowBySerial(theSelf);
+    long theOtherRow = theTable->FindRowBySerial(theOther);
+    long theID = EEModEpochField(inState, theTable, theRow, "mID");
+    long theOtherID = EEModEpochField(inState, theTable, theOtherRow, "mID");
+    if (inIsAfter) {
+        long theNext = EEModEpochField(inState, theTable, theOtherRow, "mNextEpoch");
+        EEModSetEpochField(inState, theTable, theRow, "mNextEpoch", theNext == theOtherID ? theID : theNext);
+        EEModSetEpochField(inState, theTable, theOtherRow, "mNextEpoch", theID);
+    } else {
+        long theBefore = EEModFindEpochBefore(inState, theTable, theOtherID);
+        EEModSetEpochField(inState, theTable, theRow, "mNextEpoch", theOtherID);
+        if (theBefore >= 0)
+            EEModSetEpochField(inState, theTable, theBefore, "mNextEpoch", theID);
+        if (EEModFirstEpoch(inState, theTable) == theOtherID)
+            gModDatabase.mFirstEpoch = theID;
+    }
+    lua_settop(inState, 1);
+    return 1;
+}
+
+static int EEModScript_EpochAfter(lua_State* inState)
+{
+    return EEModPlaceEpoch(inState, true);
+}
+
+static int EEModScript_EpochBefore(lua_State* inState)
+{
+    return EEModPlaceEpoch(inState, false);
+}
+
+// epoch:remove(): out of the chain. No game reaches it; what names it stays as it is.
+static int EEModScript_EpochRemove(lua_State* inState)
+{
+    EEModCheckFirstRun(inState, "epoch:remove()");
+    EEModTable* theTable = EEModTechTree(inState);
+    EEModUnlinkEpoch(inState, theTable, theTable->GetRowSerial(EEModCheckEpoch(inState, 1)));
+    return 0;
+}
+
+// The title an epoch is shown by: the one a script gave it, else the game's own string for it
+static int EEModPushEpochTitle(lua_State* inState, EEModTable* inTable, long inHead)
+{
+    long theID = EEModEpochField(inState, inTable, inHead, "mID");
+    std::map<long, std::string>::const_iterator theGiven = gModDatabase.mEpochNames.find(theID);
+    if (theGiven != gModDatabase.mEpochNames.end()) {
+        lua_pushstring(inState, theGiven->second.c_str());
+        return 1;
+    }
+    std::string theOwn = EEModGetOriginalEpochTitle(theID);
+    lua_pushstring(inState, theOwn.empty() ? EEModEpochInternalName(inTable, inHead).c_str() : theOwn.c_str());
+    return 1;
+}
+
+// ---- a unit's roles
+
+// A unit's `roles`: the roles it has, one list of their names (ee/EEUnitRoles.h). Read: a copy, the names in the
+// order of the roles, by the rules for its unit type and category, then as the running mods have set them. Written:
+// a list of names, given whole: the unit's type has those roles and no other (EEModSetUnitRole), and so every unit of
+// that type. A name that is no role is an error, before any role is set; so is a unit with no unit type, and roles that
+// would change those of another unit of its type.
+static const char kRoles[] = "roles";
+static_assert(kUnitRoleCount <= 64, "a unit's roles are read and written as the bits of an unsigned long long");
+
+// The unit type and the category of a unit's row
+static void EEModUnitKind(lua_State* inState, EEModTable* inTable, long inRow, long& outType, long& outCategory)
+{
+    EEModValue theType;
+    EEModValue theCategory;
+    std::string theError;
+    if (!inTable->Get(inRow, "mUnitType", 0, theType, theError)
+        || !inTable->Get(inRow, "mCategory", 0, theCategory, theError))
+        luaL_error(inState, "%s: %s", EEModThingTitle(inTable, inRow).c_str(), theError.c_str());
+    outType = (long)theType.mNumber;
+    outCategory = (long)theCategory.mNumber;
+}
+
+static int EEModPushRoles(lua_State* inState, EEModTable* inTable, long inRow)
+{
+    long theType;
+    long theCategory;
+    EEModUnitKind(inState, inTable, inRow, theType, theCategory);
+    const unsigned long long theRoles = EEUnitRolesOf(theType, theCategory);
+    lua_createtable(inState, 0, 0);
+    lua_Integer theCount = 0;
+    for (long i = 0; i < kUnitRoleCount; i++) {
+        if ((theRoles >> i & 1) != 0) {
+            lua_pushstring(inState, kUnitRoleNames[i]);
+            lua_rawseti(inState, -2, ++theCount);
+        }
+    }
+    return 1;
+}
+
+static void EEModSetRoles(lua_State* inState, EEModTable* inTable, long inRow, int inArgument, const char* inTitle)
+{
+    if (!lua_istable(inState, inArgument))
+        luaL_error(inState, "%s: %s is a list of role names, { \"farm\", ... }", inTitle, kRoles);
+    lua_Integer theEntries = 0;
+    lua_pushnil(inState);
+    while (lua_next(inState, inArgument) != 0) {
+        theEntries++;
+        lua_pop(inState, 1);
+    }
+    const lua_Integer theLength = (lua_Integer)lua_rawlen(inState, inArgument);
+    if (theLength != theEntries)
+        luaL_error(inState, "%s: %s is a list given whole: { \"farm\", ... }", inTitle, kRoles);
+    unsigned long long theRoles = 0;
+    for (lua_Integer i = 1; i <= theLength; i++) {
+        lua_rawgeti(inState, inArgument, i);
+        if (lua_type(inState, -1) != LUA_TSTRING)
+            luaL_error(inState, "%s: %s is a list of role names, not of a %s", inTitle, kRoles,
+                       luaL_typename(inState, -1));
+        const long theRole = EEUnitRoleFind(lua_tostring(inState, -1));
+        if (theRole < 0)
+            luaL_error(inState, "%s: there is no role \"%s\"", inTitle, lua_tostring(inState, -1));
+        theRoles |= 1ULL << theRole;
+        lua_pop(inState, 1);
+    }
+    long theType;
+    long theCategory;
+    EEModUnitKind(inState, inTable, inRow, theType, theCategory);
+    if (theType < 0)
+        luaL_error(inState, "%s: it has no unit type, and its %s go by its unit type", inTitle, kRoles);
+    // the roles of a unit type are the roles of every unit of that type: refused where they would change the roles
+    // of another unit of it (one a copy made with based_on keeps its source's unit type, has them already)
+    for (long theOther = 0; theOther < inTable->GetRowCount(); theOther++) {
+        EEModValue theOtherType;
+        std::string theError;
+        if (theOther == inRow || !inTable->Get(theOther, "mUnitType", 0, theOtherType, theError)
+            || (long)theOtherType.mNumber != theType)
+            continue;
+        long theOtherKind;
+        long theOtherCategory;
+        EEModUnitKind(inState, inTable, theOther, theOtherKind, theOtherCategory);
+        if (EEUnitRolesOf(theType, theOtherCategory) != theRoles)
+            luaL_error(inState, "%s: its unit type is also %s's, which has other %s, and they go by the unit type: "
+                       "give it a unit type of its own", inTitle, EEModThingTitle(inTable, theOther).c_str(), kRoles);
+    }
+    for (long i = 0; i < kUnitRoleCount; i++)
+        EEModSetUnitRole(theType, kUnitRoleNames[i], (theRoles >> i & 1) != 0);
+    sRoleRows[inTable->GetRowSerial(inRow)] = theType;
+}
+
+// A write of the unit inRow's mUnitType (the argument inValue): its own number again changes nothing and is let
+// through. Refused when a script set the unit's roles, which go by its unit type and would stay on the old one; and
+// when the number is a unit type a script set the roles of on another unit: those roles would be this one's.
+static void EEModCheckUnitTypeWrite(lua_State* inState, EEModTable* inTable, long inRow, int inValue,
+                                    const char* inTitle)
+{
+    // (the value as the field takes it: a text is refused by the field itself)
+    const EEModValue theValue = EEModToValue(inState, inValue, inTitle, "mUnitType");
+    long theType;
+    long theCategory;
+    EEModUnitKind(inState, inTable, inRow, theType, theCategory);
+    if (theValue.mIsText || theValue.mNumber == (double)theType)
+        return;
+    if (sRoleRows.find(inTable->GetRowSerial(inRow)) != sRoleRows.end())
+        luaL_error(inState, "%s: its %s were set, and they go by its unit type: give it its unit type before its %s",
+                   inTitle, kRoles, kRoles);
+    for (std::map<unsigned long, long>::const_iterator it = sRoleRows.begin(); it != sRoleRows.end(); ++it) {
+        if (theValue.mNumber == (double)it->second)
+            luaL_error(inState, "%s: its unit type would be one whose %s a script set on another unit, and they go by "
+                       "its unit type: give it a unit type of its own", inTitle, kRoles);
+    }
+}
+
+static int EEModScript_RowGet(lua_State* inState)
+{
+    EEModScriptRow* theRow = (EEModScriptRow*)luaL_checkudata(inState, 1, kRowType);
+    const char* theName = luaL_checkstring(inState, 2);
+    long theIndex = EEModCheckRow(inState, theRow->mTable, theRow->mSerial);
+    // the field's name in the layout, as the checks below go by (a name the loader keeps itself stays as it is)
+    std::string theLayoutName = theRow->mTable->FindLayoutName(theName);
+    const char* theField = theName;
+    if (!theLayoutName.empty() && !EEModIsOwnValue(theRow->mTable, theIndex, theName))
+        theField = theLayoutName.c_str();
+    if (EEModIsTechTree(theRow->mTable)) {
+        if (strcmp(theField, kPrerequisites) == 0)
+            return EEModPushPrerequisites(inState, theRow->mTable, theIndex);
+        if (EEModIsPrerequisiteField(theField))
+            return luaL_error(inState, "a tech's prerequisites are one list: read %s", kPrerequisites);
+        if (EEModIsEpochRow(theRow->mTable, theIndex)) {
+            // an epoch: its title, its place in the chain; the numbers it keeps are the game's
+            if (strcmp(theField, "title") == 0)
+                return EEModPushEpochTitle(inState, theRow->mTable, theIndex);
+            if (strcmp(theField, "next") == 0)
+                return EEModPushEpochOf(inState, EEModEpochField(inState, theRow->mTable, theIndex, "mNextEpoch")
+                                                     == EEModEpochField(inState, theRow->mTable, theIndex, "mID")
+                                                 ? -1 : EEModEpochField(inState, theRow->mTable, theIndex, "mNextEpoch"));
+            if (strcmp(theField, "after") == 0 || strcmp(theField, "before") == 0 || strcmp(theField, "remove") == 0) {
+                lua_pushcfunction(inState, theField[0] == 'a' ? EEModScript_EpochAfter
+                                           : (theField[0] == 'b' ? EEModScript_EpochBefore : EEModScript_EpochRemove));
+                return 1;
+            }
+            if (strcmp(theField, "mID") == 0 || strcmp(theField, "mNextEpoch") == 0 || PlatStrICmp(theField, "mEpoch") == 0
+                || strcmp(theField, "mObsoleteEpoch") == 0 || strcmp(theField, "mFirstNodeID") == 0)
+            {   // (the numbers an epoch keeps are the game's: a script reads none, so a loop over the rows goes on)
+                lua_pushnil(inState);
+                return 1;
+            }
+        } else {
+            if (strcmp(theField, kEpoch) == 0)
+                return EEModPushEpoch(inState, theRow->mTable, theIndex);
+            if (EEModIsEpochField(theField))
+                return luaL_error(inState, "a tech's epoch is one value: read %s", kEpoch);
+            if (strcmp(theField, "obsolete") == 0)
+                return EEModPushEpochOf(inState, EEModEpochField(inState, theRow->mTable, theIndex, "mObsoleteEpoch"));
+            if (strcmp(theField, "mObsoleteEpoch") == 0)
+                return luaL_error(inState, "the epoch a tech is obsolete from is an epoch: read obsolete");
+        }
+    } else if (PlatStrICmp(theRow->mTable->GetName().c_str(), "dbobjects") == 0) {
+        if (strcmp(theField, kEpoch) == 0) {
+            // (the record counts from 1: an epoch's id plus one, 0 for none)
+            const long theValue = EEModEpochField(inState, theRow->mTable, theIndex, "mEpoch");
+            if (theValue <= 0) {
+                lua_pushnil(inState);
+                return 1;
+            }
+            return EEModPushEpochOf(inState, theValue - 1);
+        }
+        if (strcmp(theField, "mEpoch") == 0)
+            return luaL_error(inState, "a unit's epoch is an epoch: read %s", kEpoch);
+        if (strcmp(theField, kRoles) == 0)
+            return EEModPushRoles(inState, theRow->mTable, theIndex);
+    }
+    // a thing's own: its name, its place, its taking out. A name that is also a field of the table is neither: the
+    // read would mean the one and the write the other
+    if (strcmp(theName, "name") == 0 || strcmp(theName, "index") == 0 || strcmp(theName, "remove") == 0) {
+        if (!theLayoutName.empty())
+            return luaL_error(inState, "%s: %s is the thing's own %s() and a field of the table: read the field by the "
+                              "layout's name, .%s", EEModThingTitle(theRow->mTable, theIndex).c_str(), theName, theName,
+                              theLayoutName.c_str());
+        lua_pushcfunction(inState, theName[0] == 'n' ? EEModScript_RowName
+                                   : (theName[0] == 'i' ? EEModScript_RowIndex : EEModScript_RowRemove));
+        return 1;
+    }
+    long theCount = theRow->mTable->GetFieldCount(theIndex, theField);
+    bool theIsList = false;
+    if (theCount < 0)
+        return luaL_error(inState, "%s has no field %s", EEModThingTitle(theRow->mTable, theIndex).c_str(), theName);
+    theIsList = theRow->mTable->IsListField(theField);
+    if (theCount == 1 && !theIsList) {
+        EEModValue theValue;
+        std::string theError;
+        if (!theRow->mTable->Get(theIndex, theField, 0, theValue, theError))
+            return luaL_error(inState, "%s: %s", EEModThingTitle(theRow->mTable, theIndex).c_str(), theError.c_str());
+        // a string's id: its key (0 and below: no string; a field of the record, not a value the loader keeps)
+        const bool theIsString = theField != theName && theValue.mNumber > 0
+                                 && EEModHoldsStringID(theRow->mTable, theIndex, theField);
+        const std::string theKey = theIsString ? EEModGetStringKey((long)theValue.mNumber) : "";
+        EEModPushValue(inState, theKey.empty() ? theValue : EEModValue(theKey));
+        return 1;
+    }
+    EEModScriptList* theList = (EEModScriptList*)lua_newuserdatauv(inState, sizeof(EEModScriptList), 0);
+    theList->mTable = theRow->mTable;
+    theList->mSerial = theRow->mSerial;
+    strncpy(theList->mField, theField, sizeof(theList->mField) - 1);
+    theList->mField[sizeof(theList->mField) - 1] = 0;
+    luaL_setmetatable(inState, kListType);
+    return 1;
+}
+
+// thing.field = value, and a block's field: the value (the argument inValue) set on the row inRow under the script's
+// name inName. Every error names the thing, inTitle.
+static void EEModSetNamed(lua_State* inState, EEModTable* inTable, long inRow, const char* inName, int inValue,
+                          const char* inTitle)
+{
+    std::string theLayoutName = inTable->FindLayoutName(inName);
+    const char* theField = inName;
+    if (!theLayoutName.empty() && !EEModIsOwnValue(inTable, inRow, inName))
+        theField = theLayoutName.c_str();
+    if (EEModIsTechTree(inTable)) {
+        if (strcmp(theField, kPrerequisites) == 0) {
+            EEModSetPrerequisites(inState, inTable, inRow, inValue, inTitle);
+            return;
+        }
+        if (EEModIsPrerequisiteField(theField))
+            luaL_error(inState, "%s: a tech's prerequisites are one list: write %s = { ... }", inTitle, kPrerequisites);
+        if (EEModIsEpochRow(inTable, inRow)) {
+            if (strcmp(theField, "title") == 0) {
+                if (!lua_isstring(inState, inValue))
+                    luaL_error(inState, "%s: an epoch's title is a text", inTitle);
+                const long theID = EEModEpochField(inState, inTable, inRow, "mID");
+                gModDatabase.mEpochNames[theID] = lua_tostring(inState, inValue);
+                return;
+            }
+            if (strcmp(theField, "mID") == 0 || strcmp(theField, "mNextEpoch") == 0 || PlatStrICmp(theField, "mEpoch") == 0
+                || strcmp(theField, "mObsoleteEpoch") == 0 || strcmp(theField, "mFirstNodeID") == 0 || strcmp(theField, "next") == 0)
+                luaL_error(inState, "%s: an epoch's place is set with epoch:after(other), epoch:before(other) or "
+                           "epoch:remove()", inTitle);
+        } else {
+            if (strcmp(theField, kEpoch) == 0) {
+                EEModSetEpoch(inState, inTable, inRow, inValue, inTitle);
+                return;
+            }
+            if (EEModIsEpochField(theField))
+                luaL_error(inState, "%s: a tech's epoch is one value: write %s = an epoch, or nil for none", inTitle,
+                           kEpoch);
+            if (strcmp(theField, "obsolete") == 0 || strcmp(theField, "mObsoleteEpoch") == 0) {
+                if (theField[0] == 'm')
+                    luaL_error(inState, "%s: the epoch a tech is obsolete from is an epoch: write obsolete = an "
+                               "epoch, or nil for never", inTitle);
+                long theValue = inTable->CountGroups();
+                if (!lua_isnil(inState, inValue)) {
+                    const long theHead = EEModCheckFieldEpoch(inState, inValue, inTitle, "obsolete");
+                    theValue = EEModEpochField(inState, inTable, theHead, "mID");
+                }
+                EEModSetEpochField(inState, inTable, inRow, "mObsoleteEpoch", theValue);
+                return;
+            }
+        }
+    } else if (PlatStrICmp(inTable->GetName().c_str(), "dbobjects") == 0) {
+        if (strcmp(theField, kEpoch) == 0) {
+            // (the record counts from 1: an epoch's id plus one; nil: none, 0)
+            long theValue = 0;
+            if (!lua_isnil(inState, inValue)) {
+                const long theHead = EEModCheckFieldEpoch(inState, inValue, inTitle, kEpoch);
+                theValue = EEModEpochField(inState, EEModTechTree(inState), theHead, "mID") + 1;
+            }
+            EEModSetEpochField(inState, inTable, inRow, "mEpoch", theValue);
+            return;
+        }
+        if (strcmp(theField, "mEpoch") == 0)
+            luaL_error(inState, "%s: a unit's epoch is an epoch: write %s = an epoch, or nil for none", inTitle, kEpoch);
+        if (strcmp(theField, kRoles) == 0) {
+            EEModSetRoles(inState, inTable, inRow, inValue, inTitle);
+            return;
+        }
+        if (strcmp(theField, "mUnitType") == 0)
+            EEModCheckUnitTypeWrite(inState, inTable, inRow, inValue, inTitle);
+    }
+    long theCount = inTable->GetFieldCount(inRow, theField);
+    if (theCount < 0)
+        luaL_error(inState, "%s has no field %s", inTitle, inName);
+    if (lua_istable(inState, inValue)) {
+        EEModSetValues(inState, inTable, inRow, theField, inName, inValue, inTitle);
+        return;
+    }
+    if (theCount != 1)
+        luaL_error(inState, "%s: %s holds %d values: write them as a list, %s = { ... }, or one, %s[1] = ...", inTitle,
+                   inName, (int)theCount, inName, inName);
+    std::string theError;
+    EEModValue theValue = EEModToValue(inState, inValue, inTitle, inName);
+    if (theField != inName && EEModHoldsStringID(inTable, inRow, theField)) {
+        // a string's id, written as its key (0 and below: no string, written as the number)
+        if (theValue.mIsText) {
+            const long theID = EEModFindString(theValue.mText);
+            if (theID < 0)
+                luaL_error(inState, "%s: %s: there is no string \"%s\" (a mod's new string is given in its Strings "
+                           "file or with ee.text)", inTitle, inName, theValue.mText.c_str());
+            theValue = EEModValue((double)theID);
+        } else if (theValue.mNumber > 0 && !EEModGetStringKey((long)theValue.mNumber).empty()) {
+            luaL_error(inState, "%s: %s holds a string: write its key, \"%s\", not its id", inTitle, inName,
+                       EEModGetStringKey((long)theValue.mNumber).c_str());
+        }
+        if (PlatStrICmp(inTable->GetName().c_str(), "dbuicontrols") == 0
+            && (strcmp(theField, kStringTableBegin) == 0 || strcmp(theField, kStringTableEnd) == 0))
+            EEModCheckStringRun(inState, inTable, inRow, theField, inName, (long)theValue.mNumber, inTitle);
+    }
+    if (!inTable->Set(inRow, theField, 0, theValue, theError))
+        luaL_error(inState, "%s: %s", inTitle, theError.c_str());
+}
+
+static int EEModScript_RowSet(lua_State* inState)
+{
+    EEModScriptRow* theRow = (EEModScriptRow*)luaL_checkudata(inState, 1, kRowType);
+    const char* theName = luaL_checkstring(inState, 2);
+    EEModCheckFirstRun(inState, "a field written");
+    long theIndex = EEModCheckRow(inState, theRow->mTable, theRow->mSerial);
+    EEModSetNamed(inState, theRow->mTable, theIndex, theName, 3, EEModThingTitle(theRow->mTable, theIndex).c_str());
+    return 0;
+}
+
+// ---- a block: a thing's fields, unit "Battleship" { ... }
+
+static const char* const kBasedOn = "based_on";
+
+// The field that holds a row's own name: its label, or its name, where the table's rows carry one; else NULL
+static const char* EEModNameField(EEModTable* inTable)
+{
+    if (inTable->GetFieldCount(0, "label") == 1)
+        return "label";
+    if (inTable->GetFieldCount(0, "mName") == 1)
+        return "mName";
+    return NULL;
+}
+
+// The names a block (the argument inBlock) gives the thing inTitle (inRow; -1: a row it makes), sorted: the order the
+// fields are set in, the same on every machine -> outNames, and whether it says based_on. An error, before anything is
+// changed, at a name the thing has no field of, at two names of one field, and at the field of the thing's own name:
+// a block is on the thing of a name, so it does not change that name.
+static bool EEModReadBlock(lua_State* inState, int inBlock, EEModTable* inTable, long inRow, const std::string& inTitle,
+                           std::vector<std::string>& outNames)
+{
+    bool theHasBasedOn = false;
+    outNames.clear();
+    lua_pushnil(inState);
+    while (lua_next(inState, inBlock) != 0) {
+        if (lua_type(inState, -2) != LUA_TSTRING)
+            luaL_error(inState, "%s: a block's entries are name = value", inTitle.c_str());
+        std::string theName = lua_tostring(inState, -2);
+        lua_pop(inState, 1);
+        if (theName == kBasedOn)
+            theHasBasedOn = true;
+        else
+            outNames.push_back(theName);
+    }
+    std::sort(outNames.begin(), outNames.end());
+    // a unit's roles go by its unit type: they are set after the other fields, the unit type among them
+    std::vector<std::string>::iterator theRoles = std::find(outNames.begin(), outNames.end(), std::string(kRoles));
+    if (theRoles != outNames.end() && EEModIsOwnValue(inTable, inRow, kRoles)) {
+        outNames.erase(theRoles);
+        outNames.push_back(kRoles);
+    }
+    const char* theNameField = EEModNameField(inTable);
+    std::vector<std::string> theFields;   // (the layout's name of each name before, the loader's own as it is)
+    for (size_t i = 0; i < outNames.size(); i++) {
+        std::string theField = outNames[i];
+        if (!EEModIsOwnValue(inTable, inRow, outNames[i].c_str())) {
+            theField = inTable->FindLayoutName(outNames[i]);
+            if (theField.empty())
+                luaL_error(inState, "%s: no field %s", inTitle.c_str(), outNames[i].c_str());
+            if (theNameField != NULL && PlatStrICmp(theField.c_str(), theNameField) == 0)
+                luaL_error(inState, "%s: a block does not set %s, the thing's own name (the name the block is on)",
+                           inTitle.c_str(), outNames[i].c_str());
+        }
+        for (size_t k = 0; k < theFields.size(); k++) {
+            if (PlatStrICmp(theFields[k].c_str(), theField.c_str()) == 0)
+                luaL_error(inState, "%s: %s and %s are one field", inTitle.c_str(), outNames[k].c_str(),
+                           outNames[i].c_str());
+        }
+        theFields.push_back(theField);
+    }
+    return theHasBasedOn;
+}
+
+// The block's fields set on the thing (inTable's row of the serial inSerial), one by one in the order of inNames, as a
+// script's thing.field = value does
+static void EEModApplyBlock(lua_State* inState, EEModTable* inTable, unsigned long inSerial, int inBlock,
+                            const std::vector<std::string>& inNames, const std::string& inTitle)
+{
+    for (size_t i = 0; i < inNames.size(); i++) {
+        lua_getfield(inState, inBlock, inNames[i].c_str());
+        EEModSetNamed(inState, inTable, EEModCheckRow(inState, inTable, inSerial), inNames[i].c_str(),
+                      lua_gettop(inState), inTitle.c_str());
+        lua_pop(inState, 1);
+    }
+}
+
+// unit "Battleship" { ... }: a block on a thing that exists changes it
+static int EEModScript_RowCall(lua_State* inState)
+{
+    EEModScriptRow* theRow = (EEModScriptRow*)luaL_checkudata(inState, 1, kRowType);
+    EEModCheckFirstRun(inState, "a block");
+    long theIndex = EEModCheckRow(inState, theRow->mTable, theRow->mSerial);
+    std::string theTitle = EEModThingTitle(theRow->mTable, theIndex);
+    if (!lua_istable(inState, 2))
+        return luaL_error(inState, "%s: a block is a table of fields, { name = value, ... }", theTitle.c_str());
+    std::vector<std::string> theNames;
+    if (EEModReadBlock(inState, 2, theRow->mTable, theIndex, theTitle, theNames))
+        return luaL_error(inState, "%s is there already: a block that changes it has no based_on", theTitle.c_str());
+    EEModApplyBlock(inState, theRow->mTable, theRow->mSerial, 2, theNames, theTitle);
+    lua_settop(inState, 1);
+    return 1;
+}
+
+// A new row of inTable, a copy of inFrom, named inName (its label, or its name, where the table's rows carry one)
+static long EEModAddNamedRow(lua_State* inState, EEModTable* inTable, const std::string& inTitle,
+                             const std::string& inName, long inFrom)
+{
+    const char* theNameField = EEModNameField(inTable);
+    if (theNameField == NULL) {
+        // (a table whose rows have no name of their own: a new one is named by the place it takes, the table's end,
+        // as a row of it is named by its place)
+        char thePlace[32];
+        snprintf(thePlace, sizeof(thePlace), "#%ld", inTable->GetRowCount());
+        if (inName != thePlace)
+            luaL_error(inState, "%s: a %s has no name of its own: a new one is named by the place it takes, \"%s\"",
+                       inTitle.c_str(), EEModKindWord(inTable), thePlace);
+        return inTable->AddRow(inFrom, -1);
+    }
+    if (inName.empty() || inName[0] == '#')
+        luaL_error(inState, "%s: a new thing's name is not empty and does not start with # (a place)", inTitle.c_str());
+    long theRow = inTable->AddRow(inFrom, -1);
+    std::string theError;
+    if (!inTable->Set(theRow, theNameField, 0, EEModValue(inName), theError)) {
+        inTable->TakeBackRow(theRow);
+        luaL_error(inState, "%s: %s", inTitle.c_str(), theError.c_str());
+    }
+    return theRow;
+}
+
+// The name a thing that its table does not have was named by (its handle's user value)
+static std::string EEModUnmadeName(lua_State* inState, int inArgument)
+{
+    lua_getiuservalue(inState, inArgument, 1);
+    std::string theName = lua_tostring(inState, -1);
+    lua_pop(inState, 1);
+    return theName;
+}
+
+static EEModTable* EEModKindTable(lua_State* inState, unsigned long inKind)
+{
+    std::string theError;
+    EEModTable* theTable = gModDatabase.GetTable(kKinds[inKind].mTable, theError);
+    if (theTable == NULL)
+        luaL_error(inState, "%s: %s", kKinds[inKind].mWord, theError.c_str());
+    return theTable;
+}
+
+// unit "Space Fighter" { based_on = "F-15 Fighter", ... }: a block on a thing its table does not have makes it, a copy
+// of the thing it is based on with the name given, and sets its fields. Without based_on it is an error: a name
+// written wrong never makes a new thing.
+static int EEModScript_UnmadeCall(lua_State* inState)
+{
+    EEModScriptUnmade* theUnmade = (EEModScriptUnmade*)luaL_checkudata(inState, 1, kUnmadeType);
+    EEModCheckFirstRun(inState, "a block");
+    const char* theWord = kKinds[theUnmade->mKind].mWord;
+    std::string theName = EEModUnmadeName(inState, 1);
+    std::string theTitle = std::string(theWord) + " \"" + theName + "\"";
+    if (!lua_istable(inState, 2))
+        return luaL_error(inState, "%s: a block is a table of fields, { name = value, ... }", theTitle.c_str());
+    EEModTable* theTable = EEModKindTable(inState, theUnmade->mKind);
+    long theRow = theTable->FindRow(theName);
+    if (theRow >= 0) {   // (made since it was named: the block is on a thing that exists)
+        EEModPushRow(inState, theTable, theRow);
+        lua_replace(inState, 1);
+        return EEModScript_RowCall(inState);
+    }
+    std::vector<std::string> theNames;
+    if (!EEModReadBlock(inState, 2, theTable, -1, theTitle, theNames))
+        return luaL_error(inState, "%s: there is no %s of that name (a new one says %s = \"the %s it is a copy of\")",
+                          theTitle.c_str(), theWord, kBasedOn, theWord);
+    lua_getfield(inState, 2, kBasedOn);
+    long theFrom = -1;
+    if (lua_type(inState, -1) == LUA_TSTRING || lua_type(inState, -1) == LUA_TUSERDATA)
+        theFrom = EEModArgumentRow(inState, lua_gettop(inState), theTable);
+    else
+        return luaL_error(inState, "%s: %s is a %s's name", theTitle.c_str(), kBasedOn, theWord);
+    if (theFrom < 0)
+        return luaL_error(inState, "%s: %s = \"%s\": there is no %s of that name", theTitle.c_str(), kBasedOn,
+                          lua_tostring(inState, -1), theWord);
+    const long theMadeAt = EEModAddNamedRow(inState, theTable, theTitle, theName, theFrom);
+    const unsigned long theNew = theTable->GetRowSerial(theMadeAt);
+    lua_settop(inState, 2);
+    try {
+        EEModApplyBlock(inState, theTable, theNew, 2, theNames, theTitle);
+    } catch (...) {   // (a Lua error is a C++ exception here: EEModLua.cpp) the half-made thing is taken back
+        const long theMade = theTable->FindRowBySerial(theNew);
+        if (theMade >= 0)
+            theTable->TakeBackRow(theMade);
+        throw;
+    }
+    EEModPushRow(inState, theTable, theTable->FindRowBySerial(theNew));
+    return 1;
+}
+
+// A field read or written, or remove(), on a thing its table does not have: an error that names it
+static int EEModScript_UnmadeGet(lua_State* inState)
+{
+    EEModScriptUnmade* theUnmade = (EEModScriptUnmade*)luaL_checkudata(inState, 1, kUnmadeType);
+    return luaL_error(inState, "there is no %s \"%s\"", kKinds[theUnmade->mKind].mWord,
+                      EEModUnmadeName(inState, 1).c_str());
+}
+
+// ---- a kind: unit "Name", unit:rows(), unit:count(), unit:find("Name")
+
+// unit "Battleship": the thing of that name; one its table does not have stands ready for a block that makes it
+static int EEModScript_KindCall(lua_State* inState)
+{
+    EEModScriptKind* theKind = (EEModScriptKind*)luaL_checkudata(inState, 1, kKindType);
+    if (lua_type(inState, 2) != LUA_TSTRING)
+        return luaL_error(inState, "a %s is named by its name: %s \"Name\"", kKinds[theKind->mKind].mWord,
+                          kKinds[theKind->mKind].mWord);
+    EEModTable* theTable = EEModKindTable(inState, theKind->mKind);
+    long theRow = theTable->FindRow(lua_tostring(inState, 2));
+    if (theRow >= 0) {
+        EEModPushRow(inState, theTable, theRow);
+        return 1;
+    }
+    EEModScriptUnmade* theUnmade = (EEModScriptUnmade*)lua_newuserdatauv(inState, sizeof(EEModScriptUnmade), 1);
+    theUnmade->mKind = theKind->mKind;
+    luaL_setmetatable(inState, kUnmadeType);
+    lua_pushvalue(inState, 2);
+    lua_setiuservalue(inState, -2, 1);
+    return 1;
+}
+
+static EEModTable* EEModCheckKind(lua_State* inState)
+{
+    return EEModKindTable(inState, ((EEModScriptKind*)luaL_checkudata(inState, 1, kKindType))->mKind);
+}
+
+// unit:find("Name"): the thing of that name, nil when there is none
+static int EEModScript_KindFind(lua_State* inState)
+{
+    EEModTable* theTable = EEModCheckKind(inState);
+    long theRow = theTable->FindRow(luaL_checkstring(inState, 2));
+    if (theRow < 0)
+        lua_pushnil(inState);
+    else
+        EEModPushRow(inState, theTable, theRow);
+    return 1;
+}
+
+static int EEModScript_KindCount(lua_State* inState)
+{
+    lua_pushinteger(inState, EEModCheckKind(inState)->GetRowCount());
+    return 1;
+}
+
+// rows(): the for loop's step. The rows as they stand when the loop reaches them (upvalues: the table, the index)
+static int EEModScript_KindRowsNext(lua_State* inState)
+{
+    EEModTable* theTable = (EEModTable*)lua_touserdata(inState, lua_upvalueindex(1));
+    lua_Integer theIndex = lua_tointeger(inState, lua_upvalueindex(2));
+    if (theIndex >= theTable->GetRowCount())
+        return 0;
+    lua_pushinteger(inState, theIndex + 1);
+    lua_replace(inState, lua_upvalueindex(2));
+    EEModPushRow(inState, theTable, (long)theIndex);
+    return 1;
+}
+
+static int EEModScript_KindRows(lua_State* inState)
+{
+    lua_pushlightuserdata(inState, EEModCheckKind(inState));
+    lua_pushinteger(inState, 0);
+    lua_pushcclosure(inState, EEModScript_KindRowsNext, 2);
+    return 1;
+}
+
+static int EEModScript_KindGet(lua_State* inState)
+{
+    EEModScriptKind* theKind = (EEModScriptKind*)luaL_checkudata(inState, 1, kKindType);
+    const char* theName = luaL_checkstring(inState, 2);
+    if (strcmp(theName, "rows") == 0)
+        lua_pushcfunction(inState, EEModScript_KindRows);
+    else if (strcmp(theName, "count") == 0)
+        lua_pushcfunction(inState, EEModScript_KindCount);
+    else if (strcmp(theName, "find") == 0)
+        lua_pushcfunction(inState, EEModScript_KindFind);
+    else
+        return luaL_error(inState, "%s has rows(), count() and find(name), not %s", kKinds[theKind->mKind].mWord,
+                          theName);
+    return 1;
+}
+
+// ---- a field of several values
+
+static int EEModScript_ListAppend(lua_State* inState)
+{
+    EEModScriptList* theList = (EEModScriptList*)luaL_checkudata(inState, 1, kListType);
+    EEModCheckFirstRun(inState, "list:append()");
+    std::string theError;
+    const long theRow = EEModCheckRow(inState, theList->mTable, theList->mSerial);
+    if (!theList->mTable->ListAppend(theRow, theList->mField, (double)luaL_checknumber(inState, 2), theError))
+        return luaL_error(inState, "%s: %s", EEModThingTitle(theList->mTable, theRow).c_str(), theError.c_str());
+    return 0;
+}
+
+static int EEModScript_ListRemove(lua_State* inState)
+{
+    EEModScriptList* theList = (EEModScriptList*)luaL_checkudata(inState, 1, kListType);
+    EEModCheckFirstRun(inState, "list:remove()");
+    std::string theError;
+    const long theRow = EEModCheckRow(inState, theList->mTable, theList->mSerial);
+    if (!theList->mTable->ListRemove(theRow, theList->mField, (double)luaL_checknumber(inState, 2), theError))
+        return luaL_error(inState, "%s: %s", EEModThingTitle(theList->mTable, theRow).c_str(), theError.c_str());
+    return 0;
+}
+
+static int EEModScript_ListGet(lua_State* inState)
+{
+    EEModScriptList* theList = (EEModScriptList*)luaL_checkudata(inState, 1, kListType);
+    if (lua_type(inState, 2) == LUA_TSTRING) {
+        const char* theName = lua_tostring(inState, 2);
+        if (strcmp(theName, "append") == 0) {
+            lua_pushcfunction(inState, EEModScript_ListAppend);
+            return 1;
+        }
+        if (strcmp(theName, "remove") == 0) {
+            lua_pushcfunction(inState, EEModScript_ListRemove);
+            return 1;
+        }
+    }
+    lua_Integer theIndex = luaL_checkinteger(inState, 2);
+    EEModValue theValue;
+    std::string theError;
+    const long theRow = EEModCheckRow(inState, theList->mTable, theList->mSerial);
+    if (!theList->mTable->Get(theRow, theList->mField, (long)theIndex - 1, theValue, theError))
+        return luaL_error(inState, "%s: %s", EEModThingTitle(theList->mTable, theRow).c_str(), theError.c_str());
+    EEModPushValue(inState, theValue);
+    return 1;
+}
+
+static int EEModScript_ListSet(lua_State* inState)
+{
+    EEModScriptList* theList = (EEModScriptList*)luaL_checkudata(inState, 1, kListType);
+    lua_Integer theIndex = luaL_checkinteger(inState, 2);
+    EEModCheckFirstRun(inState, "a field written");
+    std::string theError;
+    const long theRow = EEModCheckRow(inState, theList->mTable, theList->mSerial);
+    const std::string theTitle = EEModThingTitle(theList->mTable, theRow);
+    const EEModValue theValue =
+        EEModToValue(inState, 3, theTitle.c_str(), EEModTable::MakeFieldName(theList->mField).c_str());
+    if (!theList->mTable->Set(theRow, theList->mField, (long)theIndex - 1, theValue, theError))
+        return luaL_error(inState, "%s: %s", theTitle.c_str(), theError.c_str());
+    return 0;
+}
+
+static int EEModScript_ListLength(lua_State* inState)
+{
+    EEModScriptList* theList = (EEModScriptList*)luaL_checkudata(inState, 1, kListType);
+    lua_pushinteger(inState, theList->mTable->GetFieldCount(EEModCheckRow(inState, theList->mTable, theList->mSerial),
+                                                            theList->mField));
+    return 1;
+}
+
+// ---- ee.log, ee.include, print
+
+static int EEModScript_Log(lua_State* inState)
+{
+    std::string theLine;
+    int theCount = lua_gettop(inState);
+    for (int i = 1; i <= theCount; i++) {
+        size_t theLength;
+        const char* theText = luaL_tolstring(inState, i, &theLength);
+        if (i > 1)
+            theLine += "\t";
+        theLine.append(theText, theLength);
+        lua_pop(inState, 1);
+    }
+    gModManager.Log("%s: %s", sRunningMod->mFolder.c_str(), theLine.c_str());
+    return 0;
+}
+
+// A file of the running mod's folder -> false when it cannot be read
+static bool EEModReadModFile(const std::string& inName, std::string& outText)
+{
+    FILE* theStream = PlatFOpen((sRunningMod->mDirectory + inName).c_str(), "rb");
+    if (theStream == NULL)
+        return false;
+    outText.clear();
+    char theChunk[4096];
+    size_t theRead;
+    while ((theRead = fread(theChunk, 1, sizeof(theChunk), theStream)) > 0)
+        outText.append(theChunk, theRead);
+    fclose(theStream);
+    return true;
+}
+
+// ee.setting("key"): the running mod's own setting (its config.ini; the player's value): a number for a slider, true /
+// false for a toggle, the entry's text for a choice
+static int EEModScript_Setting(lua_State* inState)
+{
+    const char* theKey = luaL_checkstring(inState, 1);
+    const EEModOption* theOption = sRunningMod->FindOption(theKey);
+    if (theOption == NULL || theOption->mType == EEModOption::kHeader)
+        return luaL_error(inState, "the mod's config.ini has no setting \"%s\"", theKey);
+    // (this script runs once, while the data loads: a setting that applies at once would be read too early to follow)
+    if (!theOption->mIsStartup)
+        return luaL_error(inState, "the setting \"%s\" is read while the data loads: give it Startup = 1 in config.ini",
+                          theKey);
+    if (theOption->mType == EEModOption::kSlider)
+        EEModPushValue(inState, EEModValue(atof(theOption->mValue.c_str())));
+    else if (theOption->mType == EEModOption::kToggle)
+        lua_pushboolean(inState, theOption->mValue == "1");
+    else
+        lua_pushstring(inState, theOption->mValue.c_str());
+    return 1;
+}
+
+// Runs a file of the running mod's folder, unless it has run: an error of the script's on failure
+static void EEModScriptRunFile(lua_State* inState, const std::string& inName)
+{
+    if (!sRunFiles.insert(EEModScriptName(inName)).second)
+        return;
+    std::string theText;
+    if (!EEModReadModFile(inName, theText))
+        luaL_error(inState, "the mod has no file \"%s\"", inName.c_str());
+    std::string theChunk = "@" + sRunningMod->mFolder + "/" + inName;
+    if (luaL_loadbufferx(inState, theText.data(), theText.size(), theChunk.c_str(), "t") != LUA_OK)
+        lua_error(inState);
+    lua_call(inState, 0, 0);
+}
+
+// ee.include("units/tank.lua"): runs another file of the mod now, if it has not run yet (a file runs once)
+static int EEModScript_Include(lua_State* inState)
+{
+    std::string theName = luaL_checkstring(inState, 1);
+    EEModCheckFirstRun(inState, "ee.include");
+    if (!EEModScriptNameIsInside(theName))
+        return luaL_error(inState, "ee.include takes a file of the mod's own folder, not \"%s\"", theName.c_str());
+    EEModScriptRunFile(inState, theName);
+    return 0;
+}
+
+// ee.mods.active("other.mod.id"): whether that mod runs and loads before this one
+static int EEModScript_ModsActive(lua_State* inState)
+{
+    lua_pushboolean(inState, gModManager.IsActiveBefore(luaL_checkstring(inState, 1), *sRunningMod));
+    return 1;
+}
+
+// ee.mod.use("AoC"): a folder of the mod that holds content of its own (Data, Config) is used on top of the mod's
+static int EEModScript_ModUse(lua_State* inState)
+{
+    std::string theName = luaL_checkstring(inState, 1);
+    EEModCheckFirstRun(inState, "ee.mod.use");
+    while (!theName.empty() && (theName[theName.size() - 1] == '/' || theName[theName.size() - 1] == '\\'))
+        theName.resize(theName.size() - 1);
+    if (!EEModScriptNameIsInside(theName))
+        return luaL_error(inState, "ee.mod.use takes a folder of the mod's own folder, not \"%s\"", theName.c_str());
+    for (size_t i = 0; i < theName.size(); i++) {
+        if (theName[i] == '/')
+            theName[i] = '\\';
+    }
+    if ((PlatPathGetAttributes((sRunningMod->mDirectory + theName).c_str()) & PLAT_ATTR_DIRECTORY) == 0 ||
+        PlatPathGetAttributes((sRunningMod->mDirectory + theName).c_str()) == PLAT_ATTR_INVALID)
+        return luaL_error(inState, "the mod has no folder \"%s\"", theName.c_str());
+    for (size_t i = 0; i < sRunningMod->mLayers.size(); i++) {
+        if (PlatStrICmp(sRunningMod->mLayers[i].c_str(), theName.c_str()) == 0)
+            return 0;
+    }
+    sRunningMod->mLayers.push_back(theName);
+    gModManager.Log("%s: its folder %s is used too", sRunningMod->mFolder.c_str(), theName.c_str());
+    EEModReadStrings(*sRunningMod, sRunningMod->mDirectory + theName + "\\");   // (its texts: the next lines name them)
+    return 0;
+}
+
+// ---- ee.on and the calling of a handler
+
+// ee.on("event", function): the function is called each time the game announces the event, with what the event's
+// handler is given (ee/EEModEvents.h). Asked only while the mod's scripts first run: a handler the game calls later
+// asks it on one machine and not on another (a presentation handler, the watching player's alone), and the players'
+// games would then differ
+static int EEModScript_On(lua_State* inState)
+{
+    const char* theName = luaL_checkstring(inState, 1);
+    luaL_checktype(inState, 2, LUA_TFUNCTION);
+    if (!EEModScriptIsFirstRun())
+        return luaL_error(inState, "ee.on(\"%s\") from a handler: a mod asks for its events while its scripts first "
+                          "run, never once they have run", theName);
+    if (EEModFindEvent(theName) == NULL) {
+        std::string theKnown;
+        for (unsigned long i = 0; i < kModEventCount; i++)
+            theKnown += std::string(i == 0 ? "" : ", ") + kModEvents[i].mName;
+        return luaL_error(inState, "there is no event \"%s\" (the events: %s)", theName, theKnown.c_str());
+    }
+    lua_pushvalue(inState, 2);
+    int theReference = luaL_ref(inState, LUA_REGISTRYINDEX);
+    EEModAddHandler(*sRunningMod, theName, NULL, inState, theReference);
+    gModManager.Log("%s: listens for %s", sRunningMod->mFolder.c_str(), theName);
+    return 0;
+}
+
+// A question's whole answer, the range the game takes: its long as the original has it, 32 bits, on every platform (a
+// long of 64 bits would take answers a long of 32 refuses, and the players of one game would differ)
+static const lua_Integer kWholeAnswerLeast = -2147483647 - 1;
+static const lua_Integer kWholeAnswerMost = 2147483647;
+
+void EEModCallScript(const EEModHandler& inHandler, const char* inName, EEModScriptCall& ioCall)
+{
+    const EEMod* theMod = gModManager.FindActive(inHandler.mModID);
+    if (theMod == NULL)
+        return;
+    EEModScriptRun theRun(theMod, inName);
+    lua_State* theState = (lua_State*)inHandler.mState;
+    int theTop = lua_gettop(theState);
+    lua_rawgeti(theState, LUA_REGISTRYINDEX, inHandler.mReference);
+    for (unsigned long i = 0; i < ioCall.mCount; i++) {
+        if (ioCall.mIsNil[i])
+            lua_pushnil(theState);
+        else if (ioCall.mKinds[i] == EEModScriptCall::kNumber)
+            lua_pushnumber(theState, (lua_Number)ioCall.mArguments[i]);
+        else if (ioCall.mKinds[i] == EEModScriptCall::kYesNo)
+            lua_pushboolean(theState, ioCall.mArguments[i] != 0.0);
+        else
+            lua_pushinteger(theState, (lua_Integer)ioCall.mArguments[i]);
+    }
+    int theCount = (int)ioCall.mCount;
+    if (ioCall.mAnswerKind == EEModScriptCall::kWhole) {
+        lua_pushinteger(theState, (lua_Integer)ioCall.mAnswer);
+        theCount++;
+    } else if (ioCall.mAnswerKind == EEModScriptCall::kNumber) {
+        lua_pushnumber(theState, (lua_Number)ioCall.mAnswer);
+        theCount++;
+    } else if (ioCall.mAnswerKind == EEModScriptCall::kYesNo) {
+        lua_pushboolean(theState, ioCall.mAnswer != 0.0);
+        theCount++;
+    }
+    const char* theProblem = NULL;
+    if (lua_pcall(theState, theCount, ioCall.mAnswerKind == EEModScriptCall::kNoAnswer ? 0 : 1, 0) != LUA_OK) {
+        theProblem = lua_tostring(theState, -1);
+        if (theProblem == NULL)
+            theProblem = "?";
+    } else if (ioCall.mAnswerKind != EEModScriptCall::kNoAnswer && !lua_isnil(theState, -1)) {
+        // (a question: its answer is the handler's return; nothing returned leaves the answer as it was. A number
+        // only: lua_tointegerx and lua_tonumberx would take a text of digits, "5", too)
+        int theIsNumber = 0;
+        const bool theIsNumberType = lua_type(theState, -1) == LUA_TNUMBER;
+        if (ioCall.mAnswerKind == EEModScriptCall::kWhole) {
+            lua_Integer theWhole = theIsNumberType ? lua_tointegerx(theState, -1, &theIsNumber) : 0;
+            if (!theIsNumber)
+                theProblem = "it answered something that is not a whole number";
+            else if (theWhole < kWholeAnswerLeast || theWhole > kWholeAnswerMost)
+                theProblem = "it answered a whole number outside the range the game takes";
+            else
+                ioCall.mAnswer = (double)theWhole;
+        } else if (ioCall.mAnswerKind == EEModScriptCall::kNumber) {
+            lua_Number theNumber = theIsNumberType ? lua_tonumberx(theState, -1, &theIsNumber) : 0;
+            if (!theIsNumber)
+                theProblem = "it answered something that is not a number";
+            else if (!(theNumber >= -FLT_MAX && theNumber <= FLT_MAX))
+                theProblem = "it answered a number too large for the game, or not a number";
+            else
+                ioCall.mAnswer = (double)theNumber;
+        } else if (lua_isboolean(theState, -1)) {
+            ioCall.mAnswer = lua_toboolean(theState, -1) ? 1.0 : 0.0;
+        } else {
+            theProblem = "it answered something that is not true or false";
+        }
+    }
+    if (theProblem != NULL)
+        gModManager.Log("%s: its handler of %s failed: %s", theMod->mFolder.c_str(), inName, theProblem);
+    lua_settop(theState, theTop);
+}
+
+// ---- the saved property store: ee.properties (ee/EEModProperties.h)
+//
+// ee.properties.game, .player and .unit stand for what a field is on (EEModPropertyOn). Called with a block they
+// declare fields; .game read or written by a field's name is the game's value; .player[n] and .unit[id] are one
+// player's and one unit's values (a handle read and written the same way).
+
+static const char* const kPropertyOnWords[kModPropertyOnCount] = {"game", "player", "unit"};
+
+// ee.properties.game / .player / .unit: what its fields are on
+struct EEModScriptProperties {
+    long mOn;
+};
+
+// ee.properties.unit[id]: one owner's values
+struct EEModScriptPropertyOwner {
+    long mOn;
+    long mOwner;
+};
+
+// ee.properties.unit { charge = 0, blessed = false }: fields declared, each with its default, whose type is the
+// field's: a whole number (an integer of Lua's: 0), a number (0.0) or true / false. Every field is checked before any
+// is declared, in the order of their names
+static int EEModScript_PropertiesDeclare(lua_State* inState)
+{
+    EEModScriptProperties* theKind = (EEModScriptProperties*)luaL_checkudata(inState, 1, kPropertiesType);
+    const char* theWord = kPropertyOnWords[theKind->mOn];
+    if (!EEModScriptIsFirstRun())
+        return luaL_error(inState, "ee.properties.%s { ... } from a handler: a mod declares its saved properties while "
+                          "its scripts first run", theWord);
+    if (!sRunningMod->mIsSimulation)
+        return luaL_error(inState, "ee.properties.%s { ... }: a cosmetic mod keeps nothing in a game, so it declares no "
+                          "saved property (Kind = simulation in its mod.ini for a mod that does)", theWord);
+    luaL_checktype(inState, 2, LUA_TTABLE);
+    std::vector<std::string> theNames;
+    lua_pushnil(inState);
+    while (lua_next(inState, 2) != 0) {
+        lua_pop(inState, 1);
+        if (lua_type(inState, -1) != LUA_TSTRING)
+            return luaL_error(inState, "ee.properties.%s { ... }: a field is named (name = default), not given by a %s",
+                              theWord, luaL_typename(inState, -1));
+        theNames.push_back(lua_tostring(inState, -1));
+    }
+    std::sort(theNames.begin(), theNames.end());
+    std::vector<long> theTypes;
+    std::vector<double> theDefaults;
+    for (size_t i = 0; i < theNames.size(); i++) {
+        const char* theName = theNames[i].c_str();
+        lua_getfield(inState, 2, theName);
+        if (lua_isinteger(inState, -1)) {
+            lua_Integer theWhole = lua_tointeger(inState, -1);
+            if (theWhole < INT32_MIN || theWhole > INT32_MAX)
+                return luaL_error(inState, "ee.properties.%s { %s = ... }: a whole number is from -2147483648 to "
+                                  "2147483647", theWord, theName);
+            theTypes.push_back(kModPropertyWhole);
+            theDefaults.push_back((double)theWhole);
+        } else if (lua_type(inState, -1) == LUA_TNUMBER) {
+            lua_Number theNumber = lua_tonumber(inState, -1);
+            if (!(theNumber >= -DBL_MAX && theNumber <= DBL_MAX))
+                return luaL_error(inState, "ee.properties.%s { %s = ... }: a number is finite", theWord, theName);
+            theTypes.push_back(kModPropertyNumber);
+            theDefaults.push_back((double)theNumber);
+        } else if (lua_isboolean(inState, -1)) {
+            theTypes.push_back(kModPropertyYesNo);
+            theDefaults.push_back(lua_toboolean(inState, -1) ? 1.0 : 0.0);
+        } else {
+            return luaL_error(inState, "ee.properties.%s { %s = ... }: the default is a whole number, a number or true "
+                              "/ false, which is the field's type, not a %s", theWord, theName,
+                              luaL_typename(inState, -1));
+        }
+        lua_pop(inState, 1);
+        if (EEModFindProperty(sRunningMod->mID, theKind->mOn, theNames[i]) >= 0)
+            return luaL_error(inState, "ee.properties.%s { %s = ... }: the mod declared it already", theWord, theName);
+    }
+    for (size_t i = 0; i < theNames.size(); i++) {
+        std::string theWhy;
+        if (EEModDeclareProperty(*sRunningMod, theKind->mOn, theNames[i], theTypes[i], theDefaults[i], true, theWhy) < 0)
+            return luaL_error(inState, "ee.properties.%s { %s = ... }: %s", theWord, theNames[i].c_str(), theWhy.c_str());
+        gModManager.Log("%s: declares the saved property %s of a %s", sRunningMod->mFolder.c_str(), theNames[i].c_str(),
+                        theWord);
+    }
+    return 0;
+}
+
+// The running mod's field named by the argument inName, on inOn -> its number; a Lua error when the mod declared
+// none of that name, or when no handler runs: the values are a game's
+static long EEModScriptFindProperty(lua_State* inState, long inOn, int inName)
+{
+    const char* theWord = kPropertyOnWords[inOn];
+    if (lua_type(inState, inName) != LUA_TSTRING)
+        luaL_error(inState, "a saved property of a %s is named, not given by a %s", theWord,
+                   luaL_typename(inState, inName));
+    const char* theName = lua_tostring(inState, inName);
+    if (sStartingMod != NULL)
+        luaL_error(inState, "the saved property %s of a %s: its values are a game's, read and written from a handler",
+                   theName, theWord);
+    long theField = EEModFindProperty(sRunningMod->mID, inOn, theName);
+    if (theField < 0)
+        luaL_error(inState, "the mod declared no saved property \"%s\" of a %s (ee.properties.%s { %s = ... })", theName,
+                   theWord, theWord, theName);
+    return theField;
+}
+
+static void EEModPushProperty(lua_State* inState, long inField, long inOwner)
+{
+    double theValue = EEModGetProperty(inField, inOwner);
+    long theType = EEModGetPropertyType(inField);
+    if (theType == kModPropertyWhole)
+        lua_pushinteger(inState, (lua_Integer)theValue);
+    else if (theType == kModPropertyNumber)
+        lua_pushnumber(inState, (lua_Number)theValue);
+    else
+        lua_pushboolean(inState, theValue != 0.0);
+}
+
+// The value (the argument inValue) set as the field inField's for inOwner: a Lua error when the field's type does not
+// take it, or when the store refuses it (a handler that is not the simulation's)
+static void EEModScriptSetProperty(lua_State* inState, long inField, long inOwner, int inValue)
+{
+    long theType = EEModGetPropertyType(inField);
+    double theValue = 0.0;
+    if (theType == kModPropertyYesNo) {
+        if (!lua_isboolean(inState, inValue))
+            luaL_error(inState, "the saved property is true or false, not a %s", luaL_typename(inState, inValue));
+        theValue = lua_toboolean(inState, inValue) ? 1.0 : 0.0;
+    } else if (lua_type(inState, inValue) != LUA_TNUMBER) {
+        luaL_error(inState, "the saved property is a number, not a %s", luaL_typename(inState, inValue));
+    } else if (theType == kModPropertyWhole) {
+        int theIsWhole = 0;
+        lua_Integer theWhole = lua_tointegerx(inState, inValue, &theIsWhole);
+        if (!theIsWhole || theWhole < INT32_MIN || theWhole > INT32_MAX)
+            luaL_error(inState, "the saved property is a whole number from -2147483648 to 2147483647");
+        theValue = (double)theWhole;
+    } else {
+        theValue = (double)lua_tonumber(inState, inValue);
+    }
+    std::string theWhy;
+    if (!EEModSetProperty(inField, inOwner, theValue, theWhy))
+        luaL_error(inState, "%s (the handler of %s)", theWhy.c_str(), sRunningEvent != NULL ? sRunningEvent : "?");
+}
+
+// The owner a script names (the argument inArgument): a player's number, a unit's id -> it; a Lua error for anything
+// else
+static long EEModCheckPropertyOwner(lua_State* inState, long inOn, int inArgument)
+{
+    int theIsWhole = 0;
+    lua_Integer theOwner = 0;
+    if (lua_type(inState, inArgument) == LUA_TNUMBER)
+        theOwner = lua_tointegerx(inState, inArgument, &theIsWhole);
+    if (!theIsWhole || theOwner < INT32_MIN || theOwner > INT32_MAX)
+        luaL_error(inState, "ee.properties.%s[...] takes a %s's %s, as its handler is given it, not a %s",
+                   kPropertyOnWords[inOn], kPropertyOnWords[inOn], inOn == kModPropertyUnit ? "id" : "number",
+                   luaL_typename(inState, inArgument));
+    return (long)theOwner;
+}
+
+// ee.properties.game.wave: the game's value; ee.properties.unit[id], ee.properties.player[n]: that owner's values
+static int EEModScript_PropertiesGet(lua_State* inState)
+{
+    EEModScriptProperties* theKind = (EEModScriptProperties*)luaL_checkudata(inState, 1, kPropertiesType);
+    if (theKind->mOn == kModPropertyGame) {
+        EEModPushProperty(inState, EEModScriptFindProperty(inState, theKind->mOn, 2), 0);
+        return 1;
+    }
+    long theOwner = EEModCheckPropertyOwner(inState, theKind->mOn, 2);
+    EEModScriptPropertyOwner* theHandle =
+        (EEModScriptPropertyOwner*)lua_newuserdatauv(inState, sizeof(EEModScriptPropertyOwner), 0);
+    theHandle->mOn = theKind->mOn;
+    theHandle->mOwner = theOwner;
+    luaL_setmetatable(inState, kPropertyOwnerType);
+    return 1;
+}
+
+// ee.properties.game.wave = 2
+static int EEModScript_PropertiesSet(lua_State* inState)
+{
+    EEModScriptProperties* theKind = (EEModScriptProperties*)luaL_checkudata(inState, 1, kPropertiesType);
+    const char* theWord = kPropertyOnWords[theKind->mOn];
+    if (theKind->mOn != kModPropertyGame)
+        return luaL_error(inState, "ee.properties.%s[...] = ...: one %s's values are set one by one "
+                          "(ee.properties.%s[n].name = value)", theWord, theWord, theWord);
+    EEModScriptSetProperty(inState, EEModScriptFindProperty(inState, theKind->mOn, 2), 0, 3);
+    return 0;
+}
+
+// ee.properties.unit[id].charge
+static int EEModScript_PropertyOwnerGet(lua_State* inState)
+{
+    EEModScriptPropertyOwner* theHandle = (EEModScriptPropertyOwner*)luaL_checkudata(inState, 1, kPropertyOwnerType);
+    EEModPushProperty(inState, EEModScriptFindProperty(inState, theHandle->mOn, 2), theHandle->mOwner);
+    return 1;
+}
+
+// ee.properties.unit[id].charge = 3
+static int EEModScript_PropertyOwnerSet(lua_State* inState)
+{
+    EEModScriptPropertyOwner* theHandle = (EEModScriptPropertyOwner*)luaL_checkudata(inState, 1, kPropertyOwnerType);
+    EEModScriptSetProperty(inState, EEModScriptFindProperty(inState, theHandle->mOn, 2), theHandle->mOwner, 3);
+    return 0;
+}
+
+// ---- the globals once the scripts have run
+
+// A global written once the mod's scripts have run (the globals' __newindex from then on): an error. What a handler
+// of the simulation keeps beyond its call goes in the saved property store, saved with the game and in its sync
+// checksum; and a presentation handler, which runs on the watching player's machine alone, passes nothing to the
+// simulation's handlers through a global (ee/EEModEvents.h)
+static int EEModScript_GlobalWritten(lua_State* inState)
+{
+    std::string theName = lua_type(inState, 2) == LUA_TSTRING ? lua_tostring(inState, 2) : luaL_typename(inState, 2);
+    return luaL_error(inState, "the global \"%s\" written from the handler of %s: a mod's globals stay as its scripts "
+                      "left them; what a handler keeps goes in the saved property store (ee.properties), which is "
+                      "saved with the game and in its sync checksum", theName.c_str(),
+                      sRunningEvent != NULL ? sRunningEvent : "an event");
+}
+
+// rawset(t, k, v), Lua's own (the base library's, which this replaces), but an error for the globals once the scripts
+// have run (EEModScript_GlobalWritten), where it would write past their __newindex
+static int EEModScript_RawSet(lua_State* inState)
+{
+    luaL_checktype(inState, 1, LUA_TTABLE);
+    luaL_checkany(inState, 2);
+    luaL_checkany(inState, 3);
+    lua_pushglobaltable(inState);
+    bool theIsClosed = false;
+    if (lua_rawequal(inState, 1, -1) && lua_getmetatable(inState, -1)) {
+        lua_getfield(inState, -1, "__newindex");
+        theIsClosed = lua_tocfunction(inState, -1) == EEModScript_GlobalWritten;
+        lua_pop(inState, 2);
+    }
+    lua_pop(inState, 1);
+    if (theIsClosed)
+        return EEModScript_GlobalWritten(inState);
+    lua_settop(inState, 3);
+    lua_rawset(inState, 1);
+    return 1;
+}
+
+// The mod's scripts have run (in their protected call): its globals move to a table behind the globals (their
+// __index), so that every write of a global from then on reaches the globals' __newindex (EEModScript_GlobalWritten),
+// where a write of an existing global would not. A read finds the same value as before; a name nothing set is still
+// EEModScript_NoGlobal's error. The globals' new metatable is protected (__metatable): getmetatable(_G) gives false
+// and setmetatable(_G, ...) is an error, so neither the table behind nor the rule can be reached; rawset is
+// EEModScript_RawSet.
+static void EEModCloseGlobals(lua_State* inState)
+{
+    lua_pushglobaltable(inState);
+    lua_newtable(inState);
+    // (the globals, then their values from now on: each moved over, then taken out of the globals)
+    lua_pushnil(inState);
+    while (lua_next(inState, -3) != 0) {
+        lua_pushvalue(inState, -2);
+        lua_insert(inState, -2);
+        lua_rawset(inState, -4);
+    }
+    lua_pushnil(inState);
+    while (lua_next(inState, -2) != 0) {
+        lua_pop(inState, 1);
+        lua_pushvalue(inState, -1);
+        lua_pushnil(inState);
+        lua_rawset(inState, -5);
+    }
+    // (the globals' metatable, with the error of a name nothing set, goes to the values; the globals get a new one)
+    if (lua_getmetatable(inState, -2))
+        lua_setmetatable(inState, -2);
+    lua_newtable(inState);
+    lua_pushvalue(inState, -2);
+    lua_setfield(inState, -2, "__index");
+    lua_pushcfunction(inState, EEModScript_GlobalWritten);
+    lua_setfield(inState, -2, "__newindex");
+    lua_pushboolean(inState, 0);
+    lua_setfield(inState, -2, "__metatable");
+    lua_setmetatable(inState, -3);
+    lua_pop(inState, 2);
+}
+
+// ---- ee.store
+
+// The sections of a mod's own file a script does not write: the Mods page's and the player's answers
+static bool EEModScriptSectionIsOpen(const char* inSection)
+{
+    return PlatStrICmp(inSection, "Settings") != 0 && PlatStrICmp(inSection, "Permissions") != 0;
+}
+
+static int EEModScript_StoreGet(lua_State* inState)
+{
+    EEModCheckThisMachine(inState, "ee.store.get");
+    std::string theValue = gModManager.GetStored(*sRunningMod, luaL_checkstring(inState, 1), luaL_checkstring(inState, 2));
+    if (theValue.empty())
+        lua_pushnil(inState);
+    else
+        lua_pushlstring(inState, theValue.data(), theValue.size());
+    return 1;
+}
+
+static int EEModScript_StoreSet(lua_State* inState)
+{
+    const char* theSection = luaL_checkstring(inState, 1);
+    const char* theName = luaL_checkstring(inState, 2);
+    std::string theValue = luaL_checkstring(inState, 3);
+    EEModCheckThisMachine(inState, "ee.store.set");
+    if (!EEModScriptSectionIsOpen(theSection))
+        return luaL_error(inState, "ee.store.set: the section \"%s\" is not a script's to write", theSection);
+    if (theValue.find_first_of("\r\n") != std::string::npos || strpbrk(theName, "=\r\n[]") != NULL ||
+        strpbrk(theSection, "\r\n[]") != NULL)
+        return luaL_error(inState, "ee.store.set: a section, a name and a value are one line each");
+    lua_pushboolean(inState, gModManager.SetStored(*sRunningMod, theSection, theName, theValue));
+    return 1;
+}
+
+// ---- the one-time question, ee.machine, ee.net
+
+// Whether the running mod may read the machine's serial numbers and open connections: the player's answer, asked for
+// once and kept in the mod's own file
+static bool EEModScriptIsAllowed()
+{
+    std::string theAnswer = gModManager.GetStored(*sRunningMod, "Permissions", "Allowed");
+    if (theAnswer.empty()) {
+        EEModIniFile theIni;
+        theIni.Read(sRunningMod->mDirectory + "mod.ini");
+        std::string theReason = theIni.Get("Permissions", "Reason");
+        std::string theText = "The mod \"" + sRunningMod->mName + "\" asks to read this computer's hardware serial numbers "
+                              "(disk, BIOS, motherboard) and to send data over the internet.\n\n";
+        if (!theReason.empty())
+            theText += "What the mod says it is for: " + theReason + "\n\n";
+        theText += "Allow it? Your answer is kept; nothing is asked again.";
+        theAnswer = PlatMessageAsk("Empire Earth: mod", theText.c_str()) ? "1" : "0";
+        gModManager.SetStored(*sRunningMod, "Permissions", "Allowed", theAnswer);
+        gModManager.Log("%s: the player %s it the machine's serial numbers and the network", sRunningMod->mFolder.c_str(),
+                        theAnswer == "1" ? "allows" : "does not allow");
+    }
+    return theAnswer == "1";
+}
+
+static int EEModScriptNotAllowed(lua_State* inState)
+{
+    lua_pushnil(inState);
+    lua_pushstring(inState, "not allowed");
+    return 2;
+}
+
+static int EEModScript_MachineSerials(lua_State* inState)
+{
+    EEModCheckThisMachine(inState, "ee.machine.serials");
+    if (!EEModScriptIsAllowed())
+        return EEModScriptNotAllowed(inState);
+    static const struct { int mKind; const char* mName; } kSerials[] = {
+        {PLAT_HARDWARE_DISK, "disk"}, {PLAT_HARDWARE_BIOS, "bios"}, {PLAT_HARDWARE_BOARD, "board"}};
+    lua_newtable(inState);
+    for (size_t i = 0; i < sizeof(kSerials) / sizeof(kSerials[0]); i++) {
+        char theText[512];
+        uint32_t theLength = PlatSystemHardwareSerial(kSerials[i].mKind, theText, sizeof(theText));
+        lua_pushlstring(inState, theText, theLength);
+        lua_setfield(inState, -2, kSerials[i].mName);
+    }
+    return 1;
+}
+
+// ee.machine.new_id(): a made-up id in a GUID's form ("{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}"), for a mod to keep for
+// a machine whose serial numbers say nothing. Not the same twice: nothing of the game's simulation may hang on it
+static int EEModScript_MachineNewID(lua_State* inState)
+{
+    EEModCheckThisMachine(inState, "ee.machine.new_id");
+    std::random_device theDevice;
+    unsigned char theBytes[16];
+    for (size_t i = 0; i < sizeof(theBytes); i++)
+        theBytes[i] = (unsigned char)(theDevice() & 0xff);
+    char theText[40];
+    sprintf(theText, "{%02X%02X%02X%02X-%02X%02X-%02X%02X-%02X%02X-%02X%02X%02X%02X%02X%02X}", theBytes[0], theBytes[1],
+            theBytes[2], theBytes[3], theBytes[4], theBytes[5], theBytes[6], theBytes[7], theBytes[8], theBytes[9],
+            theBytes[10], theBytes[11], theBytes[12], theBytes[13], theBytes[14], theBytes[15]);
+    lua_pushstring(inState, theText);
+    return 1;
+}
+
+struct EEModScriptConnection {
+    PlatSocket mSocket;
+    uint32_t mTimeout;                      // milliseconds, for each step
+};
+
+static int EEModScriptFailure(lua_State* inState, const char* inWhy)
+{
+    lua_pushnil(inState);
+    lua_pushstring(inState, inWhy);
+    return 2;
+}
+
+// ee.net.connect(host, port [, seconds]) -> a connection, or nil and why not
+static int EEModScript_NetConnect(lua_State* inState)
+{
+    const char* theHost = luaL_checkstring(inState, 1);
+    lua_Integer thePort = luaL_checkinteger(inState, 2);
+    lua_Number theSeconds = luaL_optnumber(inState, 3, 8);
+    EEModCheckThisMachine(inState, "ee.net.connect");
+    if (thePort < 1 || thePort > 65535 || theSeconds <= 0 || theSeconds > 60)
+        return luaL_error(inState, "ee.net.connect: a port of 1 to 65535 and up to 60 seconds");
+    if (!EEModScriptIsAllowed())
+        return EEModScriptNotAllowed(inState);
+    PlatSocketStartup();
+    uint32_t theAddress = 0;
+    if (PlatSocketResolveIPv4(theHost, &theAddress, 1) == 0)
+        return EEModScriptFailure(inState, "the host cannot be found");
+    PlatSocket theSocket = PlatSocketOpen(PLAT_SOCKET_STREAM);
+    if (theSocket == PLAT_SOCKET_INVALID)
+        return EEModScriptFailure(inState, "no socket");
+    uint32_t theTimeout = (uint32_t)(theSeconds * 1000);
+    PlatSockAddrIn theTo;
+    memset(&theTo, 0, sizeof(theTo));
+    theTo.mFamily = PLAT_AF_INET;
+    theTo.mPort = PlatHostToNet16((uint16_t)thePort);
+    theTo.mAddress = theAddress;
+    PlatSocketSetNonBlocking(theSocket, 1);
+    PlatSocketConnect(theSocket, &theTo);   // (not blocking: the wait below says how it went)
+    int32_t theReady = PlatSocketWait(theSocket, PLAT_SOCKET_WAIT_WRITE | PLAT_SOCKET_WAIT_EXCEPT, theTimeout);
+    if (theReady <= 0 || (theReady & PLAT_SOCKET_WAIT_EXCEPT) != 0 || PlatSocketGetError(theSocket) != 0) {
+        PlatSocketClose(theSocket);
+        return EEModScriptFailure(inState, theReady == 0 ? "the server did not answer" : "the connection was refused");
+    }
+    gModManager.Log("%s: connected to %s:%d", sRunningMod->mFolder.c_str(), theHost, (int)thePort);
+    EEModScriptConnection* theConnection =
+        (EEModScriptConnection*)lua_newuserdatauv(inState, sizeof(EEModScriptConnection), 0);
+    theConnection->mSocket = theSocket;
+    theConnection->mTimeout = theTimeout;
+    luaL_setmetatable(inState, kConnectionType);
+    return 1;
+}
+
+// The connection a send or a receive is on (c:send, c:receive: this machine's own, EEModCheckThisMachine). Its close
+// is not asked: it gives nothing, and it is the connection's __gc too, which runs where the collector does
+static EEModScriptConnection* EEModScriptOpenConnection(lua_State* inState)
+{
+    EEModScriptConnection* theConnection = (EEModScriptConnection*)luaL_checkudata(inState, 1, kConnectionType);
+    EEModCheckThisMachine(inState, "a connection's send or receive");
+    if (theConnection->mSocket == PLAT_SOCKET_INVALID)
+        luaL_error(inState, "the connection is closed");
+    return theConnection;
+}
+
+// c:send(bytes) -> true, or nil and why not
+static int EEModScript_NetSend(lua_State* inState)
+{
+    EEModScriptConnection* theConnection = EEModScriptOpenConnection(inState);
+    size_t theLength;
+    const char* theData = luaL_checklstring(inState, 2, &theLength);
+    size_t theSent = 0;
+    while (theSent < theLength) {
+        if (PlatSocketWait(theConnection->mSocket, PLAT_SOCKET_WAIT_WRITE, theConnection->mTimeout) <= 0)
+            return EEModScriptFailure(inState, "the server did not take the data in time");
+        int32_t theCount = PlatSocketSend(theConnection->mSocket, theData + theSent, (uint32_t)(theLength - theSent));
+        if (theCount < 0 && PlatSocketLastError() == PLAT_SOCK_EWOULDBLOCK)
+            continue;
+        if (theCount <= 0)
+            return EEModScriptFailure(inState, "the connection broke");
+        theSent += (size_t)theCount;
+    }
+    lua_pushboolean(inState, 1);
+    return 1;
+}
+
+// c:receive(count) -> exactly that many bytes, or nil and why not
+static int EEModScript_NetReceive(lua_State* inState)
+{
+    EEModScriptConnection* theConnection = EEModScriptOpenConnection(inState);
+    lua_Integer theWanted = luaL_checkinteger(inState, 2);
+    if (theWanted < 1 || theWanted > 65536)
+        return luaL_error(inState, "c:receive takes 1 to 65536 bytes");
+    std::string theData;
+    while ((lua_Integer)theData.size() < theWanted) {
+        if (PlatSocketWait(theConnection->mSocket, PLAT_SOCKET_WAIT_READ, theConnection->mTimeout) <= 0)
+            return EEModScriptFailure(inState, "the server did not answer in time");
+        char theChunk[4096];
+        size_t theRoom = (size_t)theWanted - theData.size();
+        int32_t theCount = PlatSocketRecv(theConnection->mSocket, theChunk,
+                                          (uint32_t)(theRoom < sizeof(theChunk) ? theRoom : sizeof(theChunk)));
+        if (theCount < 0 && PlatSocketLastError() == PLAT_SOCK_EWOULDBLOCK)
+            continue;
+        if (theCount <= 0)
+            return EEModScriptFailure(inState, "the server closed the connection");
+        theData.append(theChunk, (size_t)theCount);
+    }
+    lua_pushlstring(inState, theData.data(), theData.size());
+    return 1;
+}
+
+static int EEModScript_NetClose(lua_State* inState)
+{
+    EEModScriptConnection* theConnection = (EEModScriptConnection*)luaL_checkudata(inState, 1, kConnectionType);
+    if (theConnection->mSocket != PLAT_SOCKET_INVALID) {
+        PlatSocketClose(theConnection->mSocket);
+        theConnection->mSocket = PLAT_SOCKET_INVALID;
+    }
+    return 0;
+}
+
+// ee.epochs.NAME: the epoch of that internal name (ee.epochs.bronze); an error when there is none, so a slip of
+// the pen is found as the mod loads.
+// ee.epochs.add("iron", "Iron Age", { after = ee.epochs.bronze }): a new epoch: its internal name, its title, and
+// where it goes ({ after = epoch } or { before = epoch }; without either it is in no chain until it is placed:
+// iron:after(bronze)). It is made from the epoch it is placed by, or { from = epoch }: that epoch's costs, music and
+// the buildings that research it. Its techs are the rows given it: tech.epoch = iron.
+static int EEModScript_EpochsIndex(lua_State* inState)
+{
+    EEModTable* theTable = EEModTechTree(inState);
+    std::string theName = luaL_checkstring(inState, 2);
+    for (long i = 0; i < theTable->GetRowCount(); i++) {
+        if (EEModIsEpochRow(theTable, i) && EEModEpochInternalName(theTable, i) == theName) {
+            EEModPushRow(inState, theTable, i);
+            return 1;
+        }
+    }
+    return luaL_error(inState, "there is no epoch %s", theName.c_str());
+}
+
+static int EEModScript_EpochAdd(lua_State* inState)
+{
+    EEModCheckFirstRun(inState, "ee.epochs.add");
+    EEModTable* theTable = EEModTechTree(inState);
+    std::string theName = luaL_checkstring(inState, 1);
+    std::string theTitle = luaL_checkstring(inState, 2);
+    if (theName.empty() || EEEpochNameFromLabel(theName.c_str()) != theName || PlatStrNICmp(theName.c_str(), "epoch_", 6) == 0)
+        return luaL_error(inState, "an epoch's internal name is lower-case letters, digits and underscores: \"%s\" is not", theName.c_str());
+    for (long i = 0; i < theTable->GetRowCount(); i++) {
+        if (EEModIsEpochRow(theTable, i) && EEModEpochInternalName(theTable, i) == theName)
+            return luaL_error(inState, "there is an epoch %s already", theName.c_str());
+    }
+    long thePlace = -1;
+    long theFrom = -1;
+    bool theIsAfter = true;
+    if (lua_istable(inState, 3)) {
+        if (lua_getfield(inState, 3, "after") != LUA_TNIL) {
+            thePlace = EEModCheckEpoch(inState, lua_gettop(inState));
+        } else if (lua_getfield(inState, 3, "before") != LUA_TNIL) {
+            thePlace = EEModCheckEpoch(inState, lua_gettop(inState));
+            theIsAfter = false;
+        }
+        if (lua_getfield(inState, 3, "from") != LUA_TNIL)
+            theFrom = EEModCheckEpoch(inState, lua_gettop(inState));
+    }
+    if (theFrom < 0)
+        theFrom = thePlace;
+    if (theFrom < 0)
+        return luaL_error(inState, "a new epoch is made from another: { after = epoch }, { before = epoch } or { from = epoch }");
+    long theID = theTable->CountGroups();
+    EEModMoveNever(inState, theTable, theID);
+    unsigned long thePlaceSerial = thePlace >= 0 ? theTable->GetRowSerial(thePlace) : 0;
+    long theSource = EEModEpochField(inState, theTable, theFrom, "mID");
+    long theRow = theTable->AddGroup(theFrom);
+    std::string theError;
+    theTable->Set(theRow, "label", 0, EEModValue(theName), theError);
+    EEModSetEpochField(inState, theTable, theRow, "mID", theID);
+    EEModSetEpochField(inState, theTable, theRow, "mEpoch", theID);
+    EEModSetEpochField(inState, theTable, theRow, "mNextEpoch", theID);
+    EEModSetEpochField(inState, theTable, theRow, "mFirstNodeID", (theID + 1) * 1000);
+    EEModSetEpochField(inState, theTable, theRow, "mResearchedEvent", -1);
+    EEModSetEpochField(inState, theTable, theRow, "mObsoleteEvent", -1);
+    gModDatabase.mEpochNames[theID] = theTitle;
+    gModDatabase.mEpochSources[theID] = theSource;
+    EEModPushRow(inState, theTable, theRow);
+    if (thePlace >= 0) {
+        lua_settop(inState, lua_gettop(inState));
+        int theNew = lua_gettop(inState);
+        lua_pushcfunction(inState, theIsAfter ? EEModScript_EpochAfter : EEModScript_EpochBefore);
+        lua_pushvalue(inState, theNew);
+        EEModPushRow(inState, theTable, theTable->FindRowBySerial(thePlaceSerial));
+        lua_call(inState, 2, 0);
+        lua_settop(inState, theNew);
+    }
+    return 1;
+}
+
+// ee.text("key", "text"): the string of that key has this text from now on (a name, a description); a key no
+// string has is a new string. Only while the mod's scripts first run: the interface reads the texts on its own thread
+static int EEModScript_Text(lua_State* inState)
+{
+    EEModCheckFirstRun(inState, "ee.text");
+    if (lua_type(inState, 1) != LUA_TSTRING)
+        return luaL_error(inState, "ee.text: a string is named by its key (\"next_graph\"), not by a %s",
+                          luaL_typename(inState, 1));
+    const char* theKey = lua_tostring(inState, 1);
+    const bool theIsNew = EEModFindString(theKey) < 0;
+    const long theID = EEModSetText(theKey, luaL_checkstring(inState, 2));
+    if (theID < 0)
+        return luaL_error(inState, "ee.text: no id is left for the new string \"%s\"", theKey);
+    if (theIsNew)
+        gModManager.Log("%s: ee.text: \"%s\" is a new string (%ld): no string had that key",
+                        sRunningMod->mFolder.c_str(), theKey, theID);
+    return 0;
+}
+
+static const luaL_Reg kConnectionMethods[] = {
+    {"send", EEModScript_NetSend}, {"receive", EEModScript_NetReceive}, {"close", EEModScript_NetClose}, {NULL, NULL}};
+
+// A global that nothing has set, read (the globals' __index): an error that names it. A word written wrong is never a
+// nil that a block drops without a word (epoch = space, for ee.epochs.space).
+static int EEModScript_NoGlobal(lua_State* inState)
+{
+    if (lua_type(inState, 2) == LUA_TSTRING)
+        return luaL_error(inState, "%s: there is no such name (no global, no kind, nothing the script set)",
+                          lua_tostring(inState, 2));
+    return luaL_error(inState, "a global named by a %s, which the script has not set", luaL_typename(inState, 2));
+}
+
+// The state a data script runs in: the libraries it may have, the global `ee` and the kinds' words
+static lua_State* EEModNewState(const EEMod& inMod)
+{
+    lua_State* theState = luaL_newstate();
+    if (theState == NULL)
+        return NULL;
+    luaL_requiref(theState, LUA_GNAME, luaopen_base, 1);
+    luaL_requiref(theState, LUA_TABLIBNAME, luaopen_table, 1);
+    luaL_requiref(theState, LUA_STRLIBNAME, luaopen_string, 1);
+    luaL_requiref(theState, LUA_MATHLIBNAME, luaopen_math, 1);
+    luaL_requiref(theState, LUA_UTF8LIBNAME, luaopen_utf8, 1);
+    lua_settop(theState, 0);
+    static const char* const kNotGiven[] = {"dofile", "loadfile", "load", "collectgarbage"};
+    for (size_t i = 0; i < sizeof(kNotGiven) / sizeof(kNotGiven[0]); i++) {
+        lua_pushnil(theState);
+        lua_setglobal(theState, kNotGiven[i]);
+    }
+    lua_getglobal(theState, LUA_MATHLIBNAME);
+    lua_pushnil(theState);
+    lua_setfield(theState, -2, "random");
+    lua_pushnil(theState);
+    lua_setfield(theState, -2, "randomseed");
+    lua_pop(theState, 1);
+    lua_pushcfunction(theState, EEModScript_Log);
+    lua_setglobal(theState, "print");
+    lua_pushcfunction(theState, EEModScript_RawSet);
+    lua_setglobal(theState, "rawset");
+
+    luaL_newmetatable(theState, kKindType);
+    lua_pushcfunction(theState, EEModScript_KindCall);
+    lua_setfield(theState, -2, "__call");
+    lua_pushcfunction(theState, EEModScript_KindGet);
+    lua_setfield(theState, -2, "__index");
+    lua_pop(theState, 1);
+    for (unsigned long i = 0; i < sizeof(kKinds) / sizeof(kKinds[0]); i++) {
+        EEModScriptKind* theKind = (EEModScriptKind*)lua_newuserdatauv(theState, sizeof(EEModScriptKind), 0);
+        theKind->mKind = i;
+        luaL_setmetatable(theState, kKindType);
+        lua_setglobal(theState, kKinds[i].mWord);
+    }
+    luaL_newmetatable(theState, kUnmadeType);
+    lua_pushcfunction(theState, EEModScript_UnmadeCall);
+    lua_setfield(theState, -2, "__call");
+    lua_pushcfunction(theState, EEModScript_UnmadeGet);
+    lua_setfield(theState, -2, "__index");
+    lua_pushcfunction(theState, EEModScript_UnmadeGet);
+    lua_setfield(theState, -2, "__newindex");
+    lua_pop(theState, 1);
+    luaL_newmetatable(theState, kRowType);
+    lua_pushcfunction(theState, EEModScript_RowGet);
+    lua_setfield(theState, -2, "__index");
+    lua_pushcfunction(theState, EEModScript_RowSet);
+    lua_setfield(theState, -2, "__newindex");
+    lua_pushcfunction(theState, EEModScript_RowCall);
+    lua_setfield(theState, -2, "__call");
+    lua_pop(theState, 1);
+    luaL_newmetatable(theState, kConnectionType);
+    luaL_newlib(theState, kConnectionMethods);
+    lua_setfield(theState, -2, "__index");
+    lua_pushcfunction(theState, EEModScript_NetClose);
+    lua_setfield(theState, -2, "__gc");
+    lua_pop(theState, 1);
+    luaL_newmetatable(theState, kListType);
+    lua_pushcfunction(theState, EEModScript_ListGet);
+    lua_setfield(theState, -2, "__index");
+    lua_pushcfunction(theState, EEModScript_ListSet);
+    lua_setfield(theState, -2, "__newindex");
+    lua_pushcfunction(theState, EEModScript_ListLength);
+    lua_setfield(theState, -2, "__len");
+    lua_pop(theState, 1);
+    luaL_newmetatable(theState, kPropertiesType);
+    lua_pushcfunction(theState, EEModScript_PropertiesDeclare);
+    lua_setfield(theState, -2, "__call");
+    lua_pushcfunction(theState, EEModScript_PropertiesGet);
+    lua_setfield(theState, -2, "__index");
+    lua_pushcfunction(theState, EEModScript_PropertiesSet);
+    lua_setfield(theState, -2, "__newindex");
+    lua_pop(theState, 1);
+    luaL_newmetatable(theState, kPropertyOwnerType);
+    lua_pushcfunction(theState, EEModScript_PropertyOwnerGet);
+    lua_setfield(theState, -2, "__index");
+    lua_pushcfunction(theState, EEModScript_PropertyOwnerSet);
+    lua_setfield(theState, -2, "__newindex");
+    lua_pop(theState, 1);
+
+    lua_newtable(theState);
+    lua_pushcfunction(theState, EEModScript_Log);
+    lua_setfield(theState, -2, "log");
+    lua_pushcfunction(theState, EEModScript_Include);
+    lua_setfield(theState, -2, "include");
+    lua_pushcfunction(theState, EEModScript_Setting);
+    lua_setfield(theState, -2, "setting");
+    lua_newtable(theState);
+    lua_pushstring(theState, inMod.mID.c_str());
+    lua_setfield(theState, -2, "id");
+    lua_pushstring(theState, inMod.mName.c_str());
+    lua_setfield(theState, -2, "name");
+    lua_pushstring(theState, inMod.mVersion.c_str());
+    lua_setfield(theState, -2, "version");
+    lua_pushstring(theState, inMod.mFolder.c_str());
+    lua_setfield(theState, -2, "folder");
+    lua_pushcfunction(theState, EEModScript_ModUse);
+    lua_setfield(theState, -2, "use");
+    lua_setfield(theState, -2, "mod");
+    lua_newtable(theState);
+    lua_pushcfunction(theState, EEModScript_ModsActive);
+    lua_setfield(theState, -2, "active");
+    lua_setfield(theState, -2, "mods");
+    lua_pushcfunction(theState, EEModScript_On);
+    lua_setfield(theState, -2, "on");
+    lua_newtable(theState);
+    lua_pushcfunction(theState, EEModScript_StoreGet);
+    lua_setfield(theState, -2, "get");
+    lua_pushcfunction(theState, EEModScript_StoreSet);
+    lua_setfield(theState, -2, "set");
+    lua_setfield(theState, -2, "store");
+    lua_newtable(theState);
+    lua_pushcfunction(theState, EEModScript_MachineSerials);
+    lua_setfield(theState, -2, "serials");
+    lua_pushcfunction(theState, EEModScript_MachineNewID);
+    lua_setfield(theState, -2, "new_id");
+    lua_setfield(theState, -2, "machine");
+    lua_newtable(theState);
+    lua_pushcfunction(theState, EEModScript_NetConnect);
+    lua_setfield(theState, -2, "connect");
+    lua_setfield(theState, -2, "net");
+    lua_newtable(theState);
+    lua_pushcfunction(theState, EEModScript_EpochAdd);
+    lua_setfield(theState, -2, "add");
+    lua_newtable(theState);
+    lua_pushcfunction(theState, EEModScript_EpochsIndex);
+    lua_setfield(theState, -2, "__index");
+    lua_setmetatable(theState, -2);
+    lua_setfield(theState, -2, "epochs");
+    lua_pushcfunction(theState, EEModScript_Text);
+    lua_setfield(theState, -2, "text");
+    lua_newtable(theState);
+    for (long i = 0; i < kModPropertyOnCount; i++) {
+        EEModScriptProperties* theProperties =
+            (EEModScriptProperties*)lua_newuserdatauv(theState, sizeof(EEModScriptProperties), 0);
+        theProperties->mOn = i;
+        luaL_setmetatable(theState, kPropertiesType);
+        lua_setfield(theState, -2, kPropertyOnWords[i]);
+    }
+    lua_setfield(theState, -2, "properties");
+    lua_setglobal(theState, "ee");
+    lua_pushglobaltable(theState);
+    lua_newtable(theState);
+    lua_pushcfunction(theState, EEModScript_NoGlobal);
+    lua_setfield(theState, -2, "__index");
+    lua_setmetatable(theState, -2);
+    lua_pop(theState, 1);
+    return theState;
+}
+
+// The mod's Lua files below inRelative ("" or "units\\"), into outFiles as names inside the mod's folder. The mod's
+// Data and Config folders hold the game's kind of files, not scripts
+static void EEModFindScripts(const EEMod& inMod, const std::string& inRelative, std::vector<std::string>& outFiles)
+{
+    PlatFindData theEntry;
+    PlatFind* theFind = PlatFindFirst((inMod.mDirectory + inRelative + "*").c_str(), &theEntry);
+    if (theFind == NULL)
+        return;
+    do {
+        std::string theName = theEntry.mName;
+        if (theName.empty() || theName[0] == '.')
+            continue;
+        if ((theEntry.mAttributes & PLAT_ATTR_DIRECTORY) != 0) {
+            if (inRelative.empty() && (PlatStrICmp(theName.c_str(), "Data") == 0 || PlatStrICmp(theName.c_str(), "Config") == 0))
+                continue;
+            EEModFindScripts(inMod, inRelative + theName + "\\", outFiles);
+        } else if (theName.size() > 4 && PlatStrICmp(theName.c_str() + theName.size() - 4, ".lua") == 0) {
+            outFiles.push_back(inRelative + theName);
+        }
+    } while (PlatFindNext(theFind, &theEntry) == PLAT_FILE_OK);
+    PlatFindClose(theFind);
+}
+
+static bool EEModScriptNameLess(const std::string& inA, const std::string& inB)
+{
+    return EEModScriptName(inA) < EEModScriptName(inB);
+}
+
+// (in a protected call) runs the mod's main.lua, or every Lua file of the mod when it has none
+static int EEModScript_RunAll(lua_State* inState)
+{
+    if (PlatPathGetAttributes((sRunningMod->mDirectory + kMainScript).c_str()) != PLAT_ATTR_INVALID) {
+        EEModScriptRunFile(inState, kMainScript);
+        EEModCloseGlobals(inState);
+        lua_pushinteger(inState, -1);
+        return 1;
+    }
+    std::vector<std::string> theFiles;
+    EEModFindScripts(*sRunningMod, std::string(), theFiles);
+    // one order on every machine, whatever order the folders are listed in
+    std::sort(theFiles.begin(), theFiles.end(), EEModScriptNameLess);
+    for (size_t i = 0; i < theFiles.size(); i++)
+        EEModScriptRunFile(inState, theFiles[i]);
+    EEModCloseGlobals(inState);
+    lua_pushinteger(inState, (lua_Integer)theFiles.size());
+    return 1;
+}
+
+void EEModCloseScripts()
+{
+    EEModDropScriptHandlers();
+    for (std::map<std::string, lua_State*>::iterator it = sStates.begin(); it != sStates.end(); ++it)
+        lua_close(it->second);
+    sStates.clear();
+    sRoleRows.clear();   // (the roles go with the scripts: EEModClearUnitRoles)
+    EEModDropScriptProperties();   // (the saved properties the scripts declared, with their values)
+}
+
+bool EEModRunScripts(const EEMod& inMod, std::string& outError, long& outFileCount)
+{
+    lua_State* theState = EEModNewState(inMod);
+    if (theState == NULL) {
+        outError = "no memory for the script";
+        EEModDropRegistrations(inMod.mID);   // (its mod is left out, as below)
+        return false;
+    }
+    if (sScriptLock == NULL)
+        sScriptLock = PlatMutexCreate();
+    sRunningMod = &inMod;
+    sStartingMod = &inMod;
+    sRunFiles.clear();
+    lua_pushcfunction(theState, EEModScript_RunAll);
+    bool theOK = lua_pcall(theState, 0, 1, 0) == LUA_OK;
+    sStartingMod = NULL;
+    if (theOK) {
+        outFileCount = (long)lua_tointeger(theState, -1);
+        lua_pop(theState, 1);
+        sStates[inMod.mID] = theState;
+    } else {
+        const char* theMessage = lua_tostring(theState, -1);
+        outError = theMessage != NULL ? theMessage : "the script failed";
+        // (its mod is left out: what it asked to hear goes, its native module's handlers and classes too)
+        EEModDropRegistrations(inMod.mID);
+        lua_close(theState);
+    }
+    sRunningMod = NULL;
+    return theOK;
+}

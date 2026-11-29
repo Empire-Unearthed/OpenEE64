@@ -1,0 +1,13 @@
+// The program's resources as resource script source (tools/build.py compiles it with tools/rsrc_rebuild.py
+// compile_rc and links the .res): the icon, the start screen's picture and the cursor of the retail Empire Earth.exe.
+// The files under res/ are the retail leaves with their file headers (.ico/.cur directory, BITMAPFILEHEADER) put back;
+// the names are ours.
+// The icon is not retail's (one 32x32 image of 256 colours) but a redrawn one with every size from 16 to 256.
+
+LANGUAGE 0x9, 0x1
+
+102 ICON "res/icon102.ico"
+
+112 BITMAP "res/bitmap112.bmp"
+
+104 CURSOR "res/cursor104.cur"

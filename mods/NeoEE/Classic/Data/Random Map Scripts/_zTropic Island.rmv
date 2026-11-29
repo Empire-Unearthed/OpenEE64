@@ -1,0 +1,182 @@
+////////////////////////////////////////////////////////////////////
+//
+// zTropic Island
+//
+// An island with a tropical climate.
+// Suggested to use one size larger than you normally would.
+// 
+// Author: Matt DeTullio
+// Date: 12/25/2009
+// 
+////////////////////////////////////////////////////////////////////
+
+
+UseMapGenerator		"Default"
+
+
+////////////////////////////////////////////////////////////////////
+// custom terrain, single climate for this map
+#include "zTropic Island\Climate-Terrain"
+
+////////////////////////////////////////////////////////////////////
+// what's left of the standard includes
+#include "Common\Common Conditions"
+#include "Common\Tourney Common Initial Units"
+
+
+#if		IsTinyMap
+#include "zTropic Island\zTropic Island Tiny"
+#elif	IsSmallMap
+#include "zTropic Island\zTropic Island Small"
+#elif	IsMediumMap
+#include "zTropic Island\zTropic Island Medium"
+#elif	IsLargeMap
+#include "zTropic Island\zTropic Island Large"
+#elif	IsHugeMap
+#include "zTropic Island\zTropic Island Huge"
+#elif	IsGiganticMap
+#include "zTropic Island\zTropic Island Gigantic"
+#endif
+
+
+
+//////////////////////////////////////////////////////////////////////
+// map elevation attributes
+MinIntElevation				-10
+MaxIntElevation				2
+InitialElevation			0
+FlatElevation				0
+ElevationScale				0.5
+HeightMapChaos				5
+
+
+//////////////////////////////////////////////////////////////////////
+// land/water attributes
+PercentLand					0.40
+LandElevationThreshold		0
+WaterBorder					10
+RiverWidth					0
+TeamGrowth					true
+//LandfillPercentage			0.1
+
+
+//////////////////////////////////////////////////////////////////////
+// shallows attributes
+CoastalToDeeperWaterPercentage	0.65
+ShallowsElevation				kShallowsElevation
+ShallowsWidth					kShallowsWidth
+MaxShallowConnectionsPerPlayer	kMaxShallowConnectionsPerPlayer
+GenerateShallows				true
+
+
+//////////////////////////////////////////////////////////////////////
+// player attributes
+PlayerInnerRadius				kPlayerInnerRadius
+PlayerOuterRadius				kPlayerOuterRadius
+PlayerPercentFlat				kPlayerPercentFlat
+PlayerTreePercentage			kPlayerTreePercentage
+PlayerLandChaos					kPlayerLandChaos
+PlayerLandClumps				kPlayerLandClumps
+PlayerFlatChaos					kPlayerFlatChaos
+PlayerFlatClumps				kPlayerFlatClumps
+MaxAngleBetweenTeamMembers		kMaxAngleBetweenTeamMembers
+
+
+//////////////////////////////////////////////////////////////////////
+// general pushing attributes
+MinimumStartPositionToMapEdge		kMinimumStartPositionToMapEdge
+OuterPushFromMapCenter			kOuterPushFromMapCenter
+InnerPushFromMapCenter			kInnerPushFromMapCenter
+
+
+//////////////////////////////////////////////////////////////////////
+// general neutral attributes
+NeutralInnerRadius			kNeutralInnerRadius
+NeutralOuterRadius			kNeutralOuterRadius
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral attributes
+NumInnerNeutrals				kNumInnerNeutrals
+InnerNeutralPercentLand			kInnerNeutralPercentLand
+InnerNeutralPercentFlat			kInnerNeutralPercentFlat
+InnerNeutralTreePercentage		kInnerNeutralTreePercentage
+InnerNeutralLandChaos			kInnerNeutralLandChaos
+InnerNeutralLandClumps			kInnerNeutralLandClumps
+InnerNeutralFlatChaos			kInnerNeutralFlatChaos
+InnerNeutralFlatClumps			kInnerNeutralFlatClumps
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral attributes
+NumOuterNeutrals				kNumOuterNeutrals
+OuterNeutralPercentLand			kOuterNeutralPercentLand
+OuterNeutralPercentFlat			kOuterNeutralPercentFlat
+OuterNeutralTreePercentage		kOuterNeutralTreePercentage
+OuterNeutralLandChaos			kOuterNeutralLandChaos
+OuterNeutralLandClumps			kOuterNeutralLandClumps
+OuterNeutralFlatChaos			kOuterNeutralFlatChaos
+OuterNeutralFlatClumps			kOuterNeutralFlatClumps
+
+
+//////////////////////////////////////////////////////////////////////
+// resource attributes
+MaxResourceElevation			kMaxResourceElevation
+ResourceToEdgeDistance			kResourceToEdgeDistance	
+ResourceToWaterDistance			kResourceToWaterDistance	
+
+ResourcePerPlayer				(Animal,			kAnimalPerPlayer)
+ResourcePerNeutralLand			(Animal,			kAnimalPerNeutral)
+											
+ResourcePerPlayer				(Berry,			kBerryPerPlayer)
+ResourcePerNeutralLand			(Berry,			kBerryPerNeutral)
+											
+ResourcePerPlayer				(Fish,			kFishPerPlayer)
+ResourcePerNeutralLand			(Fish,			kFishPerNeutral)
+											
+ResourcePerPlayer				(Gold,			kGoldPerPlayer)
+ResourcePerNeutralLand			(Gold,			kGoldPerNeutral)
+											
+ResourcePerPlayer				(Steel,			kSteelPerPlayer)
+ResourcePerNeutralLand			(Steel,			kSteelPerNeutral)
+											
+ResourcePerPlayer				(Stone,			kStonePerPlayer)
+ResourcePerNeutralLand			(Stone,			kStonePerNeutral)
+											
+ResourcePerPlayer				(Tree,			kTreePerPlayer)
+ResourcePerNeutralLand			(Tree,			kTreePerNeutral)
+
+
+//////////////////////////////////////////////////////////////////////
+// forest attributes
+ForestFreeRadius				kForestFreeRadius
+ForestsPerPlayer				kForestsPerPlayer
+ForestChaosLevel				kForestChaosLevel	
+MaxClumpsPerForest				kMaxClumpsPerForest
+MaximumTreesPerClump			kMaximumTreesPerClump
+MaxTreeLoopCount				kMaxTreeLoopCount
+
+
+//////////////////////////////////////////////////////////////////////
+// misc. attributes
+MaxIterationsClumpGrowth			200				
+MaxLoopCount					200
+MapCharacteristics				IslandMap
+
+#if		DEFINED(kConvergentSampleSize)
+ConvergentSampleSize			kConvergentSampleSize 
+#else
+ConvergentSampleSize				32
+#endif
+
+#if		DEFINED(kConvergentThreshold)
+ConvergentThreshold				kConvergentThreshold 
+#else
+ConvergentThreshold				1.0
+#endif
+
+
+//////////////////////////////////////////////////////////////////////
+// debug flags - for debugging use only
+FilterHeightMap					false
+TestingLandDistribution			false

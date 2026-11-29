@@ -1,0 +1,320 @@
+///DrOrange
+//////////////////////////////////////////////////////////////////////
+// A great map with large islands. Often two or more players will share the same land mass, but not always.
+//////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////
+// Define the map generator we will use
+//////////////////////////////////////////////////////////////////////
+
+UseMapGenerator		"Default"
+
+
+//////////////////////////////////////////////////////////////////////
+// Files we always include
+//////////////////////////////////////////////////////////////////////
+
+#include "Common\Map Climate"
+#include "Common\Common Conditions"
+#include "Common\Common Terrain Painting"
+#include "Common\Tourney Common Initial Units"
+#include "Common\Common Forests"
+
+//////////////////////////////////////////////////////////////////////
+// initialize some defintions. it is possible that an included file 
+// might redefine these.
+//////////////////////////////////////////////////////////////////////
+#define		(kShallowsElevation, -1)
+#define		(kShallowsWidth, 4)
+#define		(kMaxShallowConnectionsPerPlayer, 1)
+#define		(kGenerateShallows, false)
+
+
+//////////////////////////////////////////////////////////////////////
+// Files we include based upon map size - these files will define
+// everything we need to set the random map attributes for continental 
+// random maps.
+//////////////////////////////////////////////////////////////////////
+
+
+//////////////////////////////////////////////////////////////////////
+// Attributes we set
+//////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////
+// map elevation attributes
+MinIntElevation					-7
+MaxIntElevation					4
+InitialElevation				0
+FlatElevation					0
+ElevationScale					.5
+HeightMapChaos					2
+
+
+//////////////////////////////////////////////////////////////////////
+// land/water attributes
+
+LandElevationThreshold			0
+RiverWidth						0
+TeamGrowth						false
+WaterBorder						5
+
+
+
+////////////////////////////////////////////////////////////////
+// map size changes
+#if	EQ($MapSize, TinyMap)
+PercentLand						0.6
+MinimumStartPositionToMapEdge	0
+OuterNeutralPercentLand			0.25
+InnerNeutralPercentLand			0.25
+ResourceToWaterDistance			1
+ForestFreeRadius				7
+
+#elif EQ($MapSize, SmallMap)
+PercentLand						0.5
+MinimumStartPositionToMapEdge	1
+OuterNeutralPercentLand			0.275
+InnerNeutralPercentLand			0.275
+ResourceToWaterDistance			1
+ForestFreeRadius				8
+
+#elif EQ($MapSize, MediumMap)
+PercentLand						Between(0.5,0.55)
+MinimumStartPositionToMapEdge	2
+OuterNeutralPercentLand			Between(0.27,0.31)
+InnerNeutralPercentLand			Between(0.27,0.31)
+ResourceToWaterDistance			2
+ForestFreeRadius				9
+
+#elif EQ($MapSize, LargeMap)
+PercentLand						Between(0.475,0.525)
+MinimumStartPositionToMapEdge	3
+OuterNeutralPercentLand			Between(0.275,0.34)
+InnerNeutralPercentLand			Between(0.275,0.34)
+ResourceToWaterDistance			3
+ForestFreeRadius				10
+
+#elif EQ($MapSize, HugeMap)
+PercentLand						Between(0.475,0.5)
+MinimumStartPositionToMapEdge	4
+OuterNeutralPercentLand			Between(0.3,0.35)
+InnerNeutralPercentLand			Between(0.3,0.35)
+ResourceToWaterDistance			4
+ForestFreeRadius				11
+
+#elif	EQ($MapSize, GiganticMap)
+PercentLand						Between(0.41,0.5)
+MinimumStartPositionToMapEdge	5
+OuterNeutralPercentLand			Between(0.31,0.37)
+InnerNeutralPercentLand			Between(0.31,0.37)
+ResourceToWaterDistance			5
+ForestFreeRadius				12
+
+#endif
+
+
+#if	EQ($MapSize, TinyMap)
+MaxAngleBetweenTeamMembers		40
+#elif 	EQ($MapSize, SmallMap)
+MaxAngleBetweenTeamMembers		35
+#elif	EQ($MapSize, MediumMap)
+MaxAngleBetweenTeamMembers		30
+#elif 	EQ($MapSize, LargeMap)
+MaxAngleBetweenTeamMembers		25
+#elif 	EQ($MapSize, HugeMap)
+MaxAngleBetweenTeamMembers		20
+#elif	EQ($MapSize, GiganticMap)
+MaxAngleBetweenTeamMembers		15
+#endif
+
+
+//////////////////////////////////////////////////////////////////////
+// shallows attributes
+CoastalToDeeperWaterPercentage			1.0
+ShallowsElevation				0
+ShallowsWidth					6
+MaxShallowConnectionsPerPlayer			1
+GenerateShallows				false
+
+
+//////////////////////////////////////////////////////////////////////
+// player attributes
+PlayerInnerRadius				0.5
+PlayerOuterRadius				0.5
+PlayerPercentFlat				0.5
+PlayerTreePercentage			0.5
+PlayerLandChaos					0.5
+PlayerLandClumps				2
+PlayerFlatChaos					0.5
+PlayerFlatClumps				2
+
+
+
+//////////////////////////////////////////////////////////////////////
+// general pushing attributes
+
+OuterPushFromMapCenter			20
+InnerPushFromMapCenter			10
+
+
+//////////////////////////////////////////////////////////////////////
+// general neutral attributes
+NeutralInnerRadius				0.5
+NeutralOuterRadius				0.5
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral attributes
+NumInnerNeutrals				6
+InnerNeutralPercentFlat			0.5
+InnerNeutralTreePercentage		0.1
+InnerNeutralLandChaos			0.5
+InnerNeutralLandClumps			3
+InnerNeutralFlatChaos			0.5
+InnerNeutralFlatClumps			3
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral attributes
+NumOuterNeutrals				6
+OuterNeutralPercentFlat			0.5
+OuterNeutralTreePercentage		0.1
+OuterNeutralLandChaos			0.5
+OuterNeutralLandClumps			3
+OuterNeutralFlatChaos			0.5
+OuterNeutralFlatClumps			3
+
+
+//////////////////////////////////////////////////////////////////////
+// resource attributes
+MaxResourceElevation			5
+ResourceToEdgeDistance			1	
+
+#if	EQ($MapSize, TinyMap)
+ResourcePerPlayer				(Animal,		2)
+ResourcePerNeutralLand			(Animal,		4)	
+ResourcePerPlayer				(Berry,			1)
+ResourcePerNeutralLand			(Berry,			2)		
+ResourcePerPlayer				(Fish,			2)
+ResourcePerNeutralLand			(Fish,			25)		
+ResourcePerPlayer				(Gold,			1)
+ResourcePerNeutralLand			(Gold,			1)						
+ResourcePerPlayer				(Steel,			1)
+ResourcePerNeutralLand			(Steel,			1)			
+ResourcePerPlayer				(Stone,			1)
+ResourcePerNeutralLand			(Stone,			2)		
+ResourcePerPlayer				(Tree,			2)
+ResourcePerNeutralLand			(Tree,			4)
+
+#elif EQ($MapSize, SmallMap)
+ResourcePerPlayer				(Animal,		2)
+ResourcePerNeutralLand			(Animal,		4)	
+ResourcePerPlayer				(Berry,			2)
+ResourcePerNeutralLand			(Berry,			3)		
+ResourcePerPlayer				(Fish,			2)
+ResourcePerNeutralLand			(Fish,			25)		
+ResourcePerPlayer				(Gold,			2)
+ResourcePerNeutralLand			(Gold,			4)						
+ResourcePerPlayer				(Steel,			2)
+ResourcePerNeutralLand			(Steel,			4)			
+ResourcePerPlayer				(Stone,			2)
+ResourcePerNeutralLand			(Stone,			4)		
+ResourcePerPlayer				(Tree,			5)
+ResourcePerNeutralLand			(Tree,			6)
+
+#elif EQ($MapSize, MediumMap)
+ResourcePerPlayer				(Animal,		2)
+ResourcePerNeutralLand			(Animal,		5)	
+ResourcePerPlayer				(Berry,			2)
+ResourcePerNeutralLand			(Berry,			4)		
+ResourcePerPlayer				(Fish,			2)
+ResourcePerNeutralLand			(Fish,			25)		
+ResourcePerPlayer				(Gold,			2)
+ResourcePerNeutralLand			(Gold,			4)						
+ResourcePerPlayer				(Steel,			2)
+ResourcePerNeutralLand			(Steel,			4)			
+ResourcePerPlayer				(Stone,			2)
+ResourcePerNeutralLand			(Stone,			4)		
+ResourcePerPlayer				(Tree,			5)
+ResourcePerNeutralLand			(Tree,			8)
+
+#elif EQ($MapSize, LargeMap)
+ResourcePerPlayer				(Animal,		2)
+ResourcePerNeutralLand			(Animal,		6)	
+ResourcePerPlayer				(Berry,			2)
+ResourcePerNeutralLand			(Berry,			5)		
+ResourcePerPlayer				(Fish,			2)
+ResourcePerNeutralLand			(Fish,			25)		
+ResourcePerPlayer				(Gold,			2)
+ResourcePerNeutralLand			(Gold,			4)						
+ResourcePerPlayer				(Steel,			2)
+ResourcePerNeutralLand			(Steel,			4)			
+ResourcePerPlayer				(Stone,			2)
+ResourcePerNeutralLand			(Stone,			4)		
+ResourcePerPlayer				(Tree,			5)
+ResourcePerNeutralLand			(Tree,			10)
+
+#elif EQ($MapSize, HugeMap)
+ResourcePerPlayer				(Animal,		2)
+ResourcePerNeutralLand			(Animal,		7)	
+ResourcePerPlayer				(Berry,			2)
+ResourcePerNeutralLand			(Berry,			5)		
+ResourcePerPlayer				(Fish,			2)
+ResourcePerNeutralLand			(Fish,			25)		
+ResourcePerPlayer				(Gold,			2)
+ResourcePerNeutralLand			(Gold,			4)						
+ResourcePerPlayer				(Steel,			2)
+ResourcePerNeutralLand			(Steel,			4)			
+ResourcePerPlayer				(Stone,			2)
+ResourcePerNeutralLand			(Stone,			4)		
+ResourcePerPlayer				(Tree,			5)
+ResourcePerNeutralLand			(Tree,			10)
+
+#elif	EQ($MapSize, GiganticMap)
+ResourcePerPlayer				(Animal,		2)
+ResourcePerNeutralLand			(Animal,		8)	
+ResourcePerPlayer				(Berry,			2)
+ResourcePerNeutralLand			(Berry,			5)		
+ResourcePerPlayer				(Fish,			2)
+ResourcePerNeutralLand			(Fish,			25)		
+ResourcePerPlayer				(Gold,			3)
+ResourcePerNeutralLand			(Gold,			5)						
+ResourcePerPlayer				(Steel,			3)
+ResourcePerNeutralLand			(Steel,			5)			
+ResourcePerPlayer				(Stone,			3)
+ResourcePerNeutralLand			(Stone,			5)		
+ResourcePerPlayer				(Tree,			5)
+ResourcePerNeutralLand			(Tree,			10)
+
+#endif
+											
+
+//////////////////////////////////////////////////////////////////////
+// forest attributes
+
+ForestsPerPlayer				2
+ForestChaosLevel				0.1
+MaxClumpsPerForest				2
+MaximumTreesPerClump			100
+MaxTreeLoopCount				200
+
+//////////////////////////////////////////////////////////////////////
+// misc. attributes
+ConvergentSampleSize			32
+ConvergentThreshold				1.0
+MaxIterationsClumpGrowth		200				
+MaxLoopCount					300
+
+ResourceTerrainTexture			(Stone,		Stonework-SmoothStones)
+ResourceTerrainTexture			(Gold,		Stonework-MossyStones)
+ResourceTerrainTexture			(Iron,		Rock2)
+PlaceUnit                 (bHospital,      	-2.5,  	-0.5)
+PlaceUnit                 (bUniversity,      	-0.5,  	1.5)
+PlaceUnit                 (bFortress,      	-2.5,  	1.5)
+
+
+//////////////////////////////////////////////////////////////////////
+// debug flags - for debugging use only
+FilterHeightMap					false
+TestingLandDistribution			false
+

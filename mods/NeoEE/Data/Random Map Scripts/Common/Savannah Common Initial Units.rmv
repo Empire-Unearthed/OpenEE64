@@ -1,0 +1,214 @@
+////////////////////////////////////////////////////////////////////
+//
+// Savannah Common Initial Units.rmv
+//
+//////////////////////////////////////////////////////////////////////
+
+
+#if			NOTDEFINED(TOURNEY_COMMON_INITIAL_UNITS_RMV)
+#define			(TOURNEY_COMMON_INITIAL_UNITS_RMV,1)
+
+#if			DEFINED(kGrassMap)
+
+//////////////////////////////////////////////////////////////////////
+// Animal units
+
+//////////////////////////////////////////////////////////////////////
+//Animals available to the random maps
+
+AvailableAnimals			(Res-Deer, Res-Giraffe, Res-Goat, Res-Horse, Res-Wolf, Res-Elephant, Res-Ostrich, Res-Tiger)
+
+//////////////////////////////////////////////////////////////////////
+// Animals available to be placed as herds
+
+#define		(kDeerHerd,			20)
+#define		(kGiraffeHerd,			22)
+#define		(kElephantHerd,			24)
+#define		(kGoatHerd,			26)
+#define		(kOstrichHerd,			28)
+#define		(kHorseHerd,			32)
+
+//////////////////////////////////////////////////////////////////////
+// Animal herd/# in herd/Min. dist. From TC/Max. dist. From TC
+
+#if		IsTinyMap
+
+DefineHerd	(kDeerHerd,			Res-Deer,			5,	8,	9)
+DefineHerd	(kGiraffeHerd,		Res-Giraffe,		4,	8,	9)
+DefineHerd	(kElephantHerd,		Res-Elephant,		3,	8,	9)
+DefineHerd	(kGoatHerd,			Res-Goat,			5,	8,	9)
+DefineHerd	(kOstrichHerd,		Res-Ostrich,		5,	8,	9)
+DefineHerd	(kHorseHerd,		Res-Horse,			5,	8,	9)
+
+#else
+
+DefineHerd	(kDeerHerd,			Res-Deer,			5,	8,	9)
+DefineHerd	(kGiraffeHerd,		Res-Giraffe,		4,	8,	9)
+DefineHerd	(kElephantHerd,		Res-Elephant,		3,	8,	9)
+DefineHerd	(kGoatHerd,			Res-Goat,			5,	8,	9)
+DefineHerd	(kOstrichHerd,		Res-Ostrich,		5,	8,	9)
+DefineHerd	(kHorseHerd,		Res-Horse,			5,	8,	9)
+
+#endif
+
+//////////////////////////////////////////////////////////////////////
+// Define a set of random herds from which to choose
+
+DefineRandomHerdSet			(kDeerHerd, kGoatHerd, kGiraffeHerd, kElephantHerd, kHorseHerd, kOstrichHerd)
+
+/////////////////////////////////////////////////////////////////////
+// Place random herds per player.  Random herds in neutral land.
+
+RandomHerdPerPlayer				1
+RandomHerdPerNeutral				4
+
+#elif		DEFINED(kWinterMap)
+
+
+//////////////////////////////////////////////////////////////////////
+// Animal units
+
+//////////////////////////////////////////////////////////////////////
+//Animals available to the random maps
+
+AvailableAnimals			(Res-Deer, Res-Goat, Res-Horse)
+
+//////////////////////////////////////////////////////////////////////
+// Animals available to be placed as herds
+
+#define		(kDeerHerd,				20)
+#define		(kGoatHerd,				26)
+#define		(kHorseHerd,				32)
+
+//////////////////////////////////////////////////////////////////////
+// Animal herd/# in herd/Min. dist. From TC/Max. dist. From TC
+
+#if		IsTinyMap
+
+DefineHerd	(kDeerHerd,		Res-Deer,		5,	8,	9)
+DefineHerd	(kGoatHerd,		Res-Goat,		5,	8,	9)
+DefineHerd	(kHorseHerd,	Res-Horse,		5,	8,	9)
+
+#else
+
+DefineHerd	(kDeerHerd,		Res-Deer,		5,	8,	9)
+DefineHerd	(kGoatHerd,		Res-Goat,		5,	8,	9)
+DefineHerd	(kHorseHerd,	Res-Horse,		5,	8,	9)
+
+#endif
+
+//////////////////////////////////////////////////////////////////////
+// Define a set of random herds from which to choose
+
+DefineRandomHerdSet			(kDeerHerd, kGoatHerd, kHorseHerd)
+
+/////////////////////////////////////////////////////////////////////
+// Place random herds per player.  Random herds in neutral land.
+
+RandomHerdPerPlayer				1
+RandomHerdPerNeutral				4
+
+#elif		DEFINED(kDesertMap)
+
+//////////////////////////////////////////////////////////////////////
+// Animal units
+
+//////////////////////////////////////////////////////////////////////
+//Animals available to the random maps
+
+AvailableAnimals			(Res-Giraffe, Res-Goat, Res-Horse, Res-Elephant, Res-Ostrich)
+
+//////////////////////////////////////////////////////////////////////
+// Animals available to be placed as herds
+
+#define		(kGiraffeHerd,			22)
+#define		(kElephantHerd,			24)
+#define		(kGoatHerd,			26)
+#define		(kOstrichHerd,			28)
+#define		(kHorseHerd,			32)
+
+//////////////////////////////////////////////////////////////////////
+// Animal herd/# in herd/Min. dist. From TC/Max. dist. From TC
+
+#if		IsTinyMap
+
+DefineHerd	(kGiraffeHerd,		Res-Giraffe,		4,	8,	9)
+DefineHerd	(kElephantHerd,		Res-Elephant,		3,	8,	9)
+DefineHerd	(kGoatHerd,			Res-Goat,			5,	8,	9)
+DefineHerd	(kOstrichHerd,		Res-Ostrich,		5,	8,	9)
+DefineHerd	(kHorseHerd,		Res-Horse,			5,	8,	9)
+
+#else
+
+DefineHerd	(kGiraffeHerd,		Res-Giraffe,		4,	8,	9)
+DefineHerd	(kElephantHerd,		Res-Elephant,		3,	8,	9)
+DefineHerd	(kGoatHerd,			Res-Goat,			5,	8,	9)
+DefineHerd	(kOstrichHerd,		Res-Ostrich,		5,	8,	9)
+DefineHerd	(kHorseHerd,		Res-Horse,			5,	8,	9)
+
+#endif
+
+//////////////////////////////////////////////////////////////////////
+// Define a set of random herds from which to choose
+
+DefineRandomHerdSet			(kGoatHerd, kGiraffeHerd, kElephantHerd, kHorseHerd, kOstrichHerd)
+
+/////////////////////////////////////////////////////////////////////
+// Place random herds per player.  Random herds in neutral land.
+
+RandomHerdPerPlayer				1
+RandomHerdPerNeutral				4
+
+#endif		// DEFINED(kGrassMap)
+
+//////////////////////////////////////////////////////////////////////
+// Initial units		
+//
+// The common set of initial units is a capitol plus 20 citizens. the 
+// actual number of citizens placed on the map is affected by the citizen
+// handicap specified in the UI of the game.
+// 
+//					unit type		x	y		yaw
+PlaceUnit				(bCapitol,		-0.5,	-0.5)
+PlaceUnit				(bHouse,			-0.5,	-0.5)
+PlaceUnit				(bHouse,			-0.5,	-0.5)
+
+// first row on south side of building
+
+PlaceUnit				(Citizen,		-1,	-2,		180)
+PlaceUnit				(FemaleCitizen,		2,	1,		-90)
+
+PlaceUnit				(Citizen,		0,	-1.5,		180)
+PlaceUnit				(FemaleCitizen,		0.5,	-1.5,		180)
+
+PlaceUnit				(Citizen,		1,	-1.5,		180)
+
+// first row on east side of building
+PlaceUnit				(FemaleCitizen,		1.5,	-1,		-90)
+PlaceUnit				(Citizen,		1.5,	-0.5,		-90)
+
+PlaceUnit				(FemaleCitizen,		1.5,	0,		-90)
+PlaceUnit				(Citizen,		1.5,	0.5,		-90)
+
+PlaceUnit				(FemaleCitizen,		1.5,	1,		-90)
+
+// second row on south side of building
+PlaceUnit				(Citizen,		-1,	-1.5,		180)
+PlaceUnit				(FemaleCitizen,		-0.5,	-2,		180)
+															
+PlaceUnit				(Citizen,		0,	-2,		180)
+PlaceUnit				(FemaleCitizen,		0.5,	-2,		180)
+															
+PlaceUnit				(Citizen,		1,	-2,		180)
+
+// second row on east side of building
+PlaceUnit				(FemaleCitizen,		2,	-1,		-90)
+PlaceUnit				(Citizen,		2,	-0.5,		-90)
+													
+PlaceUnit				(FemaleCitizen,		2,	0,		-90)
+PlaceUnit				(Citizen,		2,	0.5,		-90)
+													
+PlaceUnit				(FemaleCitizen,		-0.5,	-1.5,		180)
+
+
+#endif		// NOTDEFINED(TOURNEY_COMMON_INITIAL_UNITS_RMV)

@@ -1,0 +1,1114 @@
+#if PERCENT(40)
+
+   #if PERCENT(50)
+////////////////////////////////////////////////////////////////////
+//
+// Small Islands.rmv
+//
+// Input file for the small islands map type.
+//
+// Copyright (c) 1998, Stainless Steel Studios, Inc. All rights reserved.
+// PROPRIETARY and CONFIDENTIAL.
+//
+// $Author: Scott Marison $
+// $Date: 7/24/01 3:29p $
+// $Revision: 35 $
+//  Revision: 25 Changed Initial step from 64 to 32 in order to get more cliffs.
+//
+////////////////////////////////////////////////////////////////////
+
+
+//////////////////////////////////////////////////////////////////////
+// Define the map generator we will use
+//////////////////////////////////////////////////////////////////////
+
+UseMapGenerator		"Default"
+
+
+//////////////////////////////////////////////////////////////////////
+// Files we always include
+//////////////////////////////////////////////////////////////////////
+
+#include "Common\Map Climate"
+#include "Common\Common Conditions"
+#include "Common\Common Terrain Painting"
+#include "Common\Common Initial Units"
+#include "Common\Common Forests"
+
+
+//////////////////////////////////////////////////////////////////////
+// initialize some defintions. it is possible that an included file 
+// might redefine these.
+//////////////////////////////////////////////////////////////////////
+#define		(kShallowsElevation, -1)
+#define		(kShallowsWidth, 4)
+#define		(kMaxShallowConnectionsPerPlayer, 1)
+#define		(kGenerateShallows, false)
+
+
+//////////////////////////////////////////////////////////////////////
+// Files we include based upon map size - these files will define
+// everything we need to set the random map attributes for small island 
+// random maps.
+//////////////////////////////////////////////////////////////////////
+#if		IsTinyMap
+#include "Small Islands\Small Islands Tiny"
+#elif	IsSmallMap
+#include "Small Islands\Small Islands Small"
+#elif	IsMediumMap
+#include "Small Islands\Small Islands Medium"
+#elif	IsLargeMap
+#include "Small Islands\Small Islands Large"
+#elif	IsHugeMap
+#include "Small Islands\Small Islands Huge"
+#elif	IsGiganticMap
+#include "Small Islands\Small Islands Gigantic"
+#endif
+
+
+//////////////////////////////////////////////////////////////////////
+// Attributes we set
+//////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////
+// map elevation attributes
+MinIntElevation					kMinIntElevation
+MaxIntElevation					kMaxIntElevation
+InitialElevation				0
+FlatElevation					0
+ElevationScale					kElevationScale
+HeightMapChaos					kHeightMapChaos
+
+
+//////////////////////////////////////////////////////////////////////
+// land/water attributes
+PercentLand						kPercentLand
+LandElevationThreshold			0
+WaterBorder						kWaterBorder
+RiverWidth						kRiverWidth
+TeamGrowth						false
+
+
+//////////////////////////////////////////////////////////////////////
+// shallows attributes
+CoastalToDeeperWaterPercentage	kCoastToDeepWaterPercentage
+ShallowsElevation				kShallowsElevation
+ShallowsWidth					kShallowsWidth
+MaxShallowConnectionsPerPlayer	kMaxShallowConnectionsPerPlayer
+GenerateShallows				kGenerateShallows
+
+
+//////////////////////////////////////////////////////////////////////
+// player attributes
+PlayerInnerRadius				kPlayerInnerRadius
+PlayerOuterRadius				kPlayerOuterRadius
+PlayerPercentFlat				kPlayerPercentFlat
+PlayerTreePercentage			kPlayerTreePercentage
+PlayerLandChaos					kPlayerLandChaos
+PlayerLandClumps				kPlayerLandClumps
+PlayerFlatChaos					kPlayerFlatChaos
+PlayerFlatClumps				kPlayerFlatClumps
+MaxAngleBetweenTeamMembers		kMaxAngleBetweenTeamMembers
+
+
+//////////////////////////////////////////////////////////////////////
+// general pushing attributes
+MinimumStartPositionToMapEdge	kMinimumStartPositionToMapEdge
+OuterPushFromMapCenter			kOuterPushFromMapCenter
+InnerPushFromMapCenter			kInnerPushFromMapCenter
+
+
+//////////////////////////////////////////////////////////////////////
+// general neutral attributes
+NeutralInnerRadius				kNeutralInnerRadius
+NeutralOuterRadius				kNeutralOuterRadius
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral attributes
+NumInnerNeutrals				kNumInnerNeutrals
+InnerNeutralPercentLand			kInnerNeutralPercentLand
+InnerNeutralPercentFlat			kInnerNeutralPercentFlat
+InnerNeutralTreePercentage		kInnerNeutralTreePercentage
+InnerNeutralLandChaos			kInnerNeutralLandChaos
+InnerNeutralLandClumps			kInnerNeutralLandClumps
+InnerNeutralFlatChaos			kInnerNeutralFlatChaos
+InnerNeutralFlatClumps			kInnerNeutralFlatClumps
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral attributes
+NumOuterNeutrals				kNumOuterNeutrals
+OuterNeutralPercentLand			kOuterNeutralPercentLand
+OuterNeutralPercentFlat			kOuterNeutralPercentFlat
+OuterNeutralTreePercentage		kOuterNeutralTreePercentage
+OuterNeutralLandChaos			kOuterNeutralLandChaos
+OuterNeutralLandClumps			kOuterNeutralLandClumps
+OuterNeutralFlatChaos			kOuterNeutralFlatChaos
+OuterNeutralFlatClumps			kOuterNeutralFlatClumps
+
+
+//////////////////////////////////////////////////////////////////////
+// resource attributes
+MaxResourceElevation			kMaxResourceElevation
+ResourceToEdgeDistance			kResourceToEdgeDistance	
+ResourceToWaterDistance			kResourceToWaterDistance	
+
+ResourcePerPlayer				(Animal,		kAnimalPerPlayer)
+ResourcePerNeutralLand			(Animal,		kAnimalPerNeutral)
+											
+ResourcePerPlayer				(Berry,			kBerryPerPlayer)
+ResourcePerNeutralLand			(Berry,			kBerryPerNeutral)
+											
+ResourcePerPlayer				(Fish,			kFishPerPlayer)
+ResourcePerNeutralLand			(Fish,			kFishPerNeutral)
+											
+ResourcePerPlayer				(Gold,			kGoldPerPlayer)
+ResourcePerNeutralLand			(Gold,			kGoldPerNeutral)
+											
+ResourcePerPlayer				(Steel,			kSteelPerPlayer)
+ResourcePerNeutralLand			(Steel,			kSteelPerNeutral)
+											
+ResourcePerPlayer				(Stone,			kStonePerPlayer)
+ResourcePerNeutralLand			(Stone,			kStonePerNeutral)
+											
+ResourcePerPlayer				(Tree,			kTreePerPlayer)
+ResourcePerNeutralLand			(Tree,			kTreePerNeutral)
+											
+
+//////////////////////////////////////////////////////////////////////
+// forest attributes
+ForestFreeRadius				kForestFreeRadius
+ForestsPerPlayer				kForestsPerPlayer
+ForestChaosLevel				kForestChaosLevel	
+MaxClumpsPerForest				kMaxClumpsPerForest
+MaximumTreesPerClump			10000
+MaxTreeLoopCount				200
+
+
+//////////////////////////////////////////////////////////////////////
+// misc. attributes
+ConvergentSampleSize			32
+ConvergentThreshold				1.0
+MaxIterationsClumpGrowth		200				
+MaxLoopCount					200
+MapCharacteristics				IslandMap
+
+
+//////////////////////////////////////////////////////////////////////
+// debug flags - for debugging use only
+FilterHeightMap					false
+TestingLandDistribution			false
+
+   #else
+////////////////////////////////////////////////////////////////////
+//
+// Large Islands.rmv
+//
+// Input file for the large islands map type.
+//
+// Copyright (c) 1998, Stainless Steel Studios, Inc. All rights reserved.
+// PROPRIETARY and CONFIDENTIAL.
+//
+// $Author: Scott Marison $
+// $Date: 7/24/01 3:29p $
+// $Revision: 35 $
+//
+////////////////////////////////////////////////////////////////////
+
+
+//////////////////////////////////////////////////////////////////////
+// Define the map generator we will use
+//////////////////////////////////////////////////////////////////////
+
+UseMapGenerator		"Default"
+
+
+//////////////////////////////////////////////////////////////////////
+// Files we always include
+//////////////////////////////////////////////////////////////////////
+
+#include "Common\Map Climate"
+#include "Common\Common Conditions"
+#include "Common\Common Terrain Painting"
+#include "Common\Common Initial Units"
+#include "Common\Common Forests"
+
+
+//////////////////////////////////////////////////////////////////////
+// initialize some defintions. it is possible that an included file 
+// might redefine these.
+//////////////////////////////////////////////////////////////////////
+#define		(kShallowsElevation, -1)
+#define		(kShallowsWidth, 4)
+#define		(kMaxShallowConnectionsPerPlayer, 1)
+#define		(kGenerateShallows, false)
+
+
+//////////////////////////////////////////////////////////////////////
+// Files we include based upon map size - these files will define
+// everything we need to set the random map attributes for large island 
+// random maps.
+//////////////////////////////////////////////////////////////////////
+#if		IsTinyMap
+#include "Large Islands\Large Islands Tiny"
+#elif	IsSmallMap
+#include "Large Islands\Large Islands Small"
+#elif	IsMediumMap
+#include "Large Islands\Large Islands Medium"
+#elif	IsLargeMap
+#include "Large Islands\Large Islands Large"
+#elif	IsHugeMap
+#include "Large Islands\Large Islands Huge"
+#elif	IsGiganticMap
+#include "Large Islands\Large Islands Gigantic"
+#endif
+
+
+//////////////////////////////////////////////////////////////////////
+// Attributes we set
+//////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////
+// map elevation attributes
+MinIntElevation					kMinIntElevation
+MaxIntElevation					kMaxIntElevation
+InitialElevation				0
+FlatElevation					0
+ElevationScale					kElevationScale
+HeightMapChaos					kHeightMapChaos
+
+
+//////////////////////////////////////////////////////////////////////
+// land/water attributes
+PercentLand						kPercentLand
+LandElevationThreshold			0
+WaterBorder						kWaterBorder
+RiverWidth						kRiverWidth
+TeamGrowth						false
+
+
+//////////////////////////////////////////////////////////////////////
+// shallows attributes
+CoastalToDeeperWaterPercentage	kCoastToDeepWaterPercentage
+ShallowsElevation				kShallowsElevation
+ShallowsWidth					kShallowsWidth
+MaxShallowConnectionsPerPlayer	kMaxShallowConnectionsPerPlayer
+GenerateShallows				kGenerateShallows
+
+
+//////////////////////////////////////////////////////////////////////
+// player attributes
+PlayerInnerRadius				kPlayerInnerRadius
+PlayerOuterRadius				kPlayerOuterRadius
+PlayerPercentFlat				kPlayerPercentFlat
+PlayerTreePercentage			kPlayerTreePercentage
+PlayerLandChaos					kPlayerLandChaos
+PlayerLandClumps				kPlayerLandClumps
+PlayerFlatChaos					kPlayerFlatChaos
+PlayerFlatClumps				kPlayerFlatClumps
+MaxAngleBetweenTeamMembers		kMaxAngleBetweenTeamMembers
+
+
+//////////////////////////////////////////////////////////////////////
+// general pushing attributes
+MinimumStartPositionToMapEdge	kMinimumStartPositionToMapEdge
+OuterPushFromMapCenter			kOuterPushFromMapCenter
+InnerPushFromMapCenter			kInnerPushFromMapCenter
+
+
+//////////////////////////////////////////////////////////////////////
+// general neutral attributes
+NeutralInnerRadius				kNeutralInnerRadius
+NeutralOuterRadius				kNeutralOuterRadius
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral attributes
+NumInnerNeutrals				kNumInnerNeutrals
+InnerNeutralPercentLand			kInnerNeutralPercentLand
+InnerNeutralPercentFlat			kInnerNeutralPercentFlat
+InnerNeutralTreePercentage		kInnerNeutralTreePercentage
+InnerNeutralLandChaos			kInnerNeutralLandChaos
+InnerNeutralLandClumps			kInnerNeutralLandClumps
+InnerNeutralFlatChaos			kInnerNeutralFlatChaos
+InnerNeutralFlatClumps			kInnerNeutralFlatClumps
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral attributes
+NumOuterNeutrals				kNumOuterNeutrals
+OuterNeutralPercentLand			kOuterNeutralPercentLand
+OuterNeutralPercentFlat			kOuterNeutralPercentFlat
+OuterNeutralTreePercentage		kOuterNeutralTreePercentage
+OuterNeutralLandChaos			kOuterNeutralLandChaos
+OuterNeutralLandClumps			kOuterNeutralLandClumps
+OuterNeutralFlatChaos			kOuterNeutralFlatChaos
+OuterNeutralFlatClumps			kOuterNeutralFlatClumps
+
+
+//////////////////////////////////////////////////////////////////////
+// resource attributes
+MaxResourceElevation			kMaxResourceElevation
+ResourceToEdgeDistance			kResourceToEdgeDistance	
+ResourceToWaterDistance			kResourceToWaterDistance	
+
+ResourcePerPlayer				(Animal,		kAnimalPerPlayer)
+ResourcePerNeutralLand			(Animal,		kAnimalPerNeutral)
+											
+ResourcePerPlayer				(Berry,			kBerryPerPlayer)
+ResourcePerNeutralLand			(Berry,			kBerryPerNeutral)
+											
+ResourcePerPlayer				(Fish,			kFishPerPlayer)
+ResourcePerNeutralLand			(Fish,			kFishPerNeutral)
+											
+ResourcePerPlayer				(Gold,			kGoldPerPlayer)
+ResourcePerNeutralLand			(Gold,			kGoldPerNeutral)
+											
+ResourcePerPlayer				(Steel,			kSteelPerPlayer)
+ResourcePerNeutralLand			(Steel,			kSteelPerNeutral)
+											
+ResourcePerPlayer				(Stone,			kStonePerPlayer)
+ResourcePerNeutralLand			(Stone,			kStonePerNeutral)
+											
+ResourcePerPlayer				(Tree,			kTreePerPlayer)
+ResourcePerNeutralLand			(Tree,			kTreePerNeutral)
+											
+
+//////////////////////////////////////////////////////////////////////
+// forest attributes
+ForestFreeRadius				kForestFreeRadius
+ForestsPerPlayer				kForestsPerPlayer
+ForestChaosLevel				kForestChaosLevel	
+MaxClumpsPerForest				kMaxClumpsPerForest
+MaximumTreesPerClump			10000
+MaxTreeLoopCount				200
+
+
+//////////////////////////////////////////////////////////////////////
+// misc. attributes
+ConvergentSampleSize			32
+ConvergentThreshold				1.0
+MaxIterationsClumpGrowth		200				
+MaxLoopCount					200
+MapCharacteristics				IslandMap
+
+
+//////////////////////////////////////////////////////////////////////
+// debug flags - for debugging use only
+FilterHeightMap					false
+TestingLandDistribution			false
+
+#elif PERCENT(40)
+
+   #if PERCENT(50)
+///DrOrange
+//////////////////////////////////////////////////////////////////////
+// A great map with large islands. Often two or more players will share the same land mass, but not always.
+//////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////
+// Define the map generator we will use
+//////////////////////////////////////////////////////////////////////
+
+UseMapGenerator		"Default"
+
+
+//////////////////////////////////////////////////////////////////////
+// Files we always include
+//////////////////////////////////////////////////////////////////////
+
+#include "Common\Map Climate"
+#include "Common\Common Conditions"
+#include "Common\Common Terrain Painting"
+#include "Common\Tourney Common Initial Units"
+#include "Common\Common Forests"
+
+//////////////////////////////////////////////////////////////////////
+// initialize some defintions. it is possible that an included file 
+// might redefine these.
+//////////////////////////////////////////////////////////////////////
+#define		(kShallowsElevation, -1)
+#define		(kShallowsWidth, 4)
+#define		(kMaxShallowConnectionsPerPlayer, 1)
+#define		(kGenerateShallows, false)
+
+
+//////////////////////////////////////////////////////////////////////
+// Files we include based upon map size - these files will define
+// everything we need to set the random map attributes for continental 
+// random maps.
+//////////////////////////////////////////////////////////////////////
+
+
+//////////////////////////////////////////////////////////////////////
+// Attributes we set
+//////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////
+// map elevation attributes
+MinIntElevation					-7
+MaxIntElevation					4
+InitialElevation				0
+FlatElevation					0
+ElevationScale					.5
+HeightMapChaos					2
+
+
+//////////////////////////////////////////////////////////////////////
+// land/water attributes
+
+LandElevationThreshold			0
+RiverWidth						0
+TeamGrowth						false
+WaterBorder						5
+
+
+
+////////////////////////////////////////////////////////////////
+// map size changes
+#if	EQ($MapSize, TinyMap)
+PercentLand						0.6
+MinimumStartPositionToMapEdge	0
+OuterNeutralPercentLand			0.25
+InnerNeutralPercentLand			0.25
+ResourceToWaterDistance			1
+ForestFreeRadius				7
+
+#elif EQ($MapSize, SmallMap)
+PercentLand						0.5
+MinimumStartPositionToMapEdge	1
+OuterNeutralPercentLand			0.275
+InnerNeutralPercentLand			0.275
+ResourceToWaterDistance			1
+ForestFreeRadius				8
+
+#elif EQ($MapSize, MediumMap)
+PercentLand						Between(0.5,0.55)
+MinimumStartPositionToMapEdge	2
+OuterNeutralPercentLand			Between(0.27,0.31)
+InnerNeutralPercentLand			Between(0.27,0.31)
+ResourceToWaterDistance			2
+ForestFreeRadius				9
+
+#elif EQ($MapSize, LargeMap)
+PercentLand						Between(0.475,0.525)
+MinimumStartPositionToMapEdge	3
+OuterNeutralPercentLand			Between(0.275,0.34)
+InnerNeutralPercentLand			Between(0.275,0.34)
+ResourceToWaterDistance			3
+ForestFreeRadius				10
+
+#elif EQ($MapSize, HugeMap)
+PercentLand						Between(0.475,0.5)
+MinimumStartPositionToMapEdge	4
+OuterNeutralPercentLand			Between(0.3,0.35)
+InnerNeutralPercentLand			Between(0.3,0.35)
+ResourceToWaterDistance			4
+ForestFreeRadius				11
+
+#elif	EQ($MapSize, GiganticMap)
+PercentLand						Between(0.41,0.5)
+MinimumStartPositionToMapEdge	5
+OuterNeutralPercentLand			Between(0.31,0.37)
+InnerNeutralPercentLand			Between(0.31,0.37)
+ResourceToWaterDistance			5
+ForestFreeRadius				12
+
+#endif
+
+
+#if	EQ($MapSize, TinyMap)
+MaxAngleBetweenTeamMembers		40
+#elif 	EQ($MapSize, SmallMap)
+MaxAngleBetweenTeamMembers		35
+#elif	EQ($MapSize, MediumMap)
+MaxAngleBetweenTeamMembers		30
+#elif 	EQ($MapSize, LargeMap)
+MaxAngleBetweenTeamMembers		25
+#elif 	EQ($MapSize, HugeMap)
+MaxAngleBetweenTeamMembers		20
+#elif	EQ($MapSize, GiganticMap)
+MaxAngleBetweenTeamMembers		15
+#endif
+
+
+//////////////////////////////////////////////////////////////////////
+// shallows attributes
+CoastalToDeeperWaterPercentage			1.0
+ShallowsElevation				0
+ShallowsWidth					6
+MaxShallowConnectionsPerPlayer			1
+GenerateShallows				false
+
+
+//////////////////////////////////////////////////////////////////////
+// player attributes
+PlayerInnerRadius				0.5
+PlayerOuterRadius				0.5
+PlayerPercentFlat				0.5
+PlayerTreePercentage			0.5
+PlayerLandChaos					0.5
+PlayerLandClumps				2
+PlayerFlatChaos					0.5
+PlayerFlatClumps				2
+
+
+
+//////////////////////////////////////////////////////////////////////
+// general pushing attributes
+
+OuterPushFromMapCenter			20
+InnerPushFromMapCenter			10
+
+
+//////////////////////////////////////////////////////////////////////
+// general neutral attributes
+NeutralInnerRadius				0.5
+NeutralOuterRadius				0.5
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral attributes
+NumInnerNeutrals				6
+InnerNeutralPercentFlat			0.5
+InnerNeutralTreePercentage		0.1
+InnerNeutralLandChaos			0.5
+InnerNeutralLandClumps			3
+InnerNeutralFlatChaos			0.5
+InnerNeutralFlatClumps			3
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral attributes
+NumOuterNeutrals				6
+OuterNeutralPercentFlat			0.5
+OuterNeutralTreePercentage		0.1
+OuterNeutralLandChaos			0.5
+OuterNeutralLandClumps			3
+OuterNeutralFlatChaos			0.5
+OuterNeutralFlatClumps			3
+
+
+//////////////////////////////////////////////////////////////////////
+// resource attributes
+MaxResourceElevation			5
+ResourceToEdgeDistance			1	
+
+#if	EQ($MapSize, TinyMap)
+ResourcePerPlayer				(Animal,		2)
+ResourcePerNeutralLand			(Animal,		4)	
+ResourcePerPlayer				(Berry,			1)
+ResourcePerNeutralLand			(Berry,			2)		
+ResourcePerPlayer				(Fish,			2)
+ResourcePerNeutralLand			(Fish,			25)		
+ResourcePerPlayer				(Gold,			1)
+ResourcePerNeutralLand			(Gold,			1)						
+ResourcePerPlayer				(Steel,			1)
+ResourcePerNeutralLand			(Steel,			1)			
+ResourcePerPlayer				(Stone,			1)
+ResourcePerNeutralLand			(Stone,			2)		
+ResourcePerPlayer				(Tree,			2)
+ResourcePerNeutralLand			(Tree,			4)
+
+#elif EQ($MapSize, SmallMap)
+ResourcePerPlayer				(Animal,		2)
+ResourcePerNeutralLand			(Animal,		4)	
+ResourcePerPlayer				(Berry,			2)
+ResourcePerNeutralLand			(Berry,			3)		
+ResourcePerPlayer				(Fish,			2)
+ResourcePerNeutralLand			(Fish,			25)		
+ResourcePerPlayer				(Gold,			2)
+ResourcePerNeutralLand			(Gold,			4)						
+ResourcePerPlayer				(Steel,			2)
+ResourcePerNeutralLand			(Steel,			4)			
+ResourcePerPlayer				(Stone,			2)
+ResourcePerNeutralLand			(Stone,			4)		
+ResourcePerPlayer				(Tree,			5)
+ResourcePerNeutralLand			(Tree,			6)
+
+#elif EQ($MapSize, MediumMap)
+ResourcePerPlayer				(Animal,		2)
+ResourcePerNeutralLand			(Animal,		5)	
+ResourcePerPlayer				(Berry,			2)
+ResourcePerNeutralLand			(Berry,			4)		
+ResourcePerPlayer				(Fish,			2)
+ResourcePerNeutralLand			(Fish,			25)		
+ResourcePerPlayer				(Gold,			2)
+ResourcePerNeutralLand			(Gold,			4)						
+ResourcePerPlayer				(Steel,			2)
+ResourcePerNeutralLand			(Steel,			4)			
+ResourcePerPlayer				(Stone,			2)
+ResourcePerNeutralLand			(Stone,			4)		
+ResourcePerPlayer				(Tree,			5)
+ResourcePerNeutralLand			(Tree,			8)
+
+#elif EQ($MapSize, LargeMap)
+ResourcePerPlayer				(Animal,		2)
+ResourcePerNeutralLand			(Animal,		6)	
+ResourcePerPlayer				(Berry,			2)
+ResourcePerNeutralLand			(Berry,			5)		
+ResourcePerPlayer				(Fish,			2)
+ResourcePerNeutralLand			(Fish,			25)		
+ResourcePerPlayer				(Gold,			2)
+ResourcePerNeutralLand			(Gold,			4)						
+ResourcePerPlayer				(Steel,			2)
+ResourcePerNeutralLand			(Steel,			4)			
+ResourcePerPlayer				(Stone,			2)
+ResourcePerNeutralLand			(Stone,			4)		
+ResourcePerPlayer				(Tree,			5)
+ResourcePerNeutralLand			(Tree,			10)
+
+#elif EQ($MapSize, HugeMap)
+ResourcePerPlayer				(Animal,		2)
+ResourcePerNeutralLand			(Animal,		7)	
+ResourcePerPlayer				(Berry,			2)
+ResourcePerNeutralLand			(Berry,			5)		
+ResourcePerPlayer				(Fish,			2)
+ResourcePerNeutralLand			(Fish,			25)		
+ResourcePerPlayer				(Gold,			2)
+ResourcePerNeutralLand			(Gold,			4)						
+ResourcePerPlayer				(Steel,			2)
+ResourcePerNeutralLand			(Steel,			4)			
+ResourcePerPlayer				(Stone,			2)
+ResourcePerNeutralLand			(Stone,			4)		
+ResourcePerPlayer				(Tree,			5)
+ResourcePerNeutralLand			(Tree,			10)
+
+#elif	EQ($MapSize, GiganticMap)
+ResourcePerPlayer				(Animal,		2)
+ResourcePerNeutralLand			(Animal,		8)	
+ResourcePerPlayer				(Berry,			2)
+ResourcePerNeutralLand			(Berry,			5)		
+ResourcePerPlayer				(Fish,			2)
+ResourcePerNeutralLand			(Fish,			25)		
+ResourcePerPlayer				(Gold,			3)
+ResourcePerNeutralLand			(Gold,			5)						
+ResourcePerPlayer				(Steel,			3)
+ResourcePerNeutralLand			(Steel,			5)			
+ResourcePerPlayer				(Stone,			3)
+ResourcePerNeutralLand			(Stone,			5)		
+ResourcePerPlayer				(Tree,			5)
+ResourcePerNeutralLand			(Tree,			10)
+
+#endif
+											
+
+//////////////////////////////////////////////////////////////////////
+// forest attributes
+
+ForestsPerPlayer				2
+ForestChaosLevel				0.1
+MaxClumpsPerForest				2
+MaximumTreesPerClump			100
+MaxTreeLoopCount				200
+
+//////////////////////////////////////////////////////////////////////
+// misc. attributes
+ConvergentSampleSize			32
+ConvergentThreshold				1.0
+MaxIterationsClumpGrowth		200				
+MaxLoopCount					300
+
+ResourceTerrainTexture			(Stone,		Stonework-SmoothStones)
+ResourceTerrainTexture			(Gold,		Stonework-MossyStones)
+ResourceTerrainTexture			(Iron,		Rock2)
+PlaceUnit                 (bHospital,      	-2.5,  	-0.5)
+PlaceUnit                 (bUniversity,      	-0.5,  	1.5)
+PlaceUnit                 (bFortress,      	-2.5,  	1.5)
+
+
+//////////////////////////////////////////////////////////////////////
+// debug flags - for debugging use only
+FilterHeightMap					false
+TestingLandDistribution			false
+
+   #else
+////////////////////////////////////////////////////////////////////
+//
+// Tortured Rivers
+//
+// Copyright (c) 2009, bInArY iNcUrSiOnS Inc. All rights reserved.
+// 
+// Author: 10010 1111 10
+// Date: 3/24/2009
+// 
+////////////////////////////////////////////////////////////////////
+
+
+
+UseMapGenerator		"Default"
+
+
+#include "Common\Map Climate"
+#include "Common\Common Conditions"
+#include "Common\Common Terrain Painting"
+#include "Common\Common Initial Units"
+#include "Common\Common Forests"
+
+
+//////////////////////////////////////////////////////////////////////
+// initialize some defintions. it is possible that an included file 
+// might redefine these.
+//////////////////////////////////////////////////////////////////////
+#define		(kShallowsElevation, -1)
+#define		(kShallowsWidth, 4)
+#define		(kMaxShallowConnectionsPerPlayer, 1)
+#define		(kGenerateShallows, false)
+
+
+//////////////////////////////////////////////////////////////////////
+// Files we include based upon map size - these files will define
+// everything we need to set the random map attributes for large island 
+// random maps.
+//////////////////////////////////////////////////////////////////////
+#if		IsTinyMap
+#include "Rivers\Rivers Tiny"
+#elif	IsSmallMap
+#include "Rivers\Rivers Small"
+#elif	IsMediumMap
+#include "Rivers\Rivers Medium"
+#elif	IsLargeMap
+#include "Rivers\Rivers Large"
+#elif	IsHugeMap
+#include "Rivers\Rivers Huge"
+#elif	IsGiganticMap
+#include "Rivers\Rivers Gigantic"
+#endif
+
+
+//////////////////////////////////////////////////////////////////////
+// Attributes we set
+//////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////
+// map elevation attributes
+MinIntElevation					kMinIntElevation
+MaxIntElevation					kMaxIntElevation
+InitialElevation				0
+FlatElevation					0
+ElevationScale					kElevationScale
+HeightMapChaos					kHeightMapChaos
+
+
+//////////////////////////////////////////////////////////////////////
+// land/water attributes
+PercentLand						kPercentLand
+LandElevationThreshold			0
+WaterBorder						kWaterBorder
+RiverWidth						kRiverWidth
+TeamGrowth						false
+
+
+//////////////////////////////////////////////////////////////////////
+// shallows attributes
+CoastalToDeeperWaterPercentage	kCoastToDeepWaterPercentage
+ShallowsElevation				kShallowsElevation
+ShallowsWidth					kShallowsWidth
+MaxShallowConnectionsPerPlayer	kMaxShallowConnectionsPerPlayer
+GenerateShallows				kGenerateShallows
+
+
+//////////////////////////////////////////////////////////////////////
+// player attributes
+PlayerInnerRadius				kPlayerInnerRadius
+PlayerOuterRadius				kPlayerOuterRadius
+PlayerPercentFlat				kPlayerPercentFlat
+PlayerTreePercentage			kPlayerTreePercentage
+PlayerLandChaos					kPlayerLandChaos
+PlayerLandClumps				kPlayerLandClumps
+PlayerFlatChaos					kPlayerFlatChaos
+PlayerFlatClumps				kPlayerFlatClumps
+MaxAngleBetweenTeamMembers		kMaxAngleBetweenTeamMembers
+
+
+//////////////////////////////////////////////////////////////////////
+// general pushing attributes
+MinimumStartPositionToMapEdge	kMinimumStartPositionToMapEdge
+OuterPushFromMapCenter			kOuterPushFromMapCenter
+InnerPushFromMapCenter			kInnerPushFromMapCenter
+
+
+//////////////////////////////////////////////////////////////////////
+// general neutral attributes
+NeutralInnerRadius				kNeutralInnerRadius
+NeutralOuterRadius				kNeutralOuterRadius
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral attributes
+NumInnerNeutrals				kNumInnerNeutrals
+InnerNeutralPercentLand			kInnerNeutralPercentLand
+InnerNeutralPercentFlat			kInnerNeutralPercentFlat
+InnerNeutralTreePercentage		kInnerNeutralTreePercentage
+InnerNeutralLandChaos			kInnerNeutralLandChaos
+InnerNeutralLandClumps			kInnerNeutralLandClumps
+InnerNeutralFlatChaos			kInnerNeutralFlatChaos
+InnerNeutralFlatClumps			kInnerNeutralFlatClumps
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral attributes
+NumOuterNeutrals				kNumOuterNeutrals
+OuterNeutralPercentLand			kOuterNeutralPercentLand
+OuterNeutralPercentFlat			kOuterNeutralPercentFlat
+OuterNeutralTreePercentage		kOuterNeutralTreePercentage
+OuterNeutralLandChaos			kOuterNeutralLandChaos
+OuterNeutralLandClumps			kOuterNeutralLandClumps
+OuterNeutralFlatChaos			kOuterNeutralFlatChaos
+OuterNeutralFlatClumps			kOuterNeutralFlatClumps
+
+
+//////////////////////////////////////////////////////////////////////
+// resource attributes
+MaxResourceElevation			kMaxResourceElevation
+ResourceToEdgeDistance			kResourceToEdgeDistance	
+ResourceToWaterDistance			kResourceToWaterDistance	
+
+ResourcePerPlayer				(Animal,		kAnimalPerPlayer)
+ResourcePerNeutralLand			(Animal,		kAnimalPerNeutral)
+											
+ResourcePerPlayer				(Berry,			kBerryPerPlayer)
+ResourcePerNeutralLand			(Berry,			kBerryPerNeutral)
+											
+ResourcePerPlayer				(Fish,			kFishPerPlayer)
+ResourcePerNeutralLand			(Fish,			kFishPerNeutral)
+											
+ResourcePerPlayer				(Gold,			kGoldPerPlayer)
+ResourcePerNeutralLand			(Gold,			kGoldPerNeutral)
+											
+ResourcePerPlayer				(Steel,			kSteelPerPlayer)
+ResourcePerNeutralLand			(Steel,			kSteelPerNeutral)
+											
+ResourcePerPlayer				(Stone,			kStonePerPlayer)
+ResourcePerNeutralLand			(Stone,			kStonePerNeutral)
+											
+ResourcePerPlayer				(Tree,			kTreePerPlayer)
+ResourcePerNeutralLand			(Tree,			kTreePerNeutral)
+											
+
+//////////////////////////////////////////////////////////////////////
+// forest attributes
+ForestFreeRadius				kForestFreeRadius
+ForestsPerPlayer				kForestsPerPlayer
+ForestChaosLevel				kForestChaosLevel	
+MaxClumpsPerForest				kMaxClumpsPerForest
+MaximumTreesPerClump			10000
+MaxTreeLoopCount				200
+
+
+//////////////////////////////////////////////////////////////////////
+// misc. attributes
+ConvergentSampleSize			32
+ConvergentThreshold				1.0
+MaxIterationsClumpGrowth		200				
+MaxLoopCount					200
+MapCharacteristics				IslandMap
+
+
+//////////////////////////////////////////////////////////////////////
+// debug flags - for debugging use only
+FilterHeightMap					false
+TestingLandDistribution			false
+
+#else
+////////////////////////////////////////////////////////////////////
+//
+// Tournament Islands.rmv
+//
+// Input file for the small islands map type.
+//
+// Copyright (c) 1998, Stainless Steel Studios, Inc. All rights reserved.
+// PROPRIETARY and CONFIDENTIAL.
+//
+// $Author: Scott Marison $
+// $Date: 7/24/01 3:29p $
+// $Revision: 5 $
+//  Revision: 25 Changed Initial step from 64 to 32 in order to get more cliffs.
+//
+////////////////////////////////////////////////////////////////////
+
+ResourceSeperation	3
+
+//////////////////////////////////////////////////////////////////////
+// Define the map generator we will use
+//////////////////////////////////////////////////////////////////////
+
+UseMapGenerator		"Default"
+
+
+//////////////////////////////////////////////////////////////////////
+// Files we always include
+//////////////////////////////////////////////////////////////////////
+
+#include "Common\Map Climate"
+#include "Common\Common Conditions"
+#include "Common\Common Terrain Painting"
+#include "Common\Tourney Common Initial Units"
+#include "Common\Common Forests"
+
+
+//////////////////////////////////////////////////////////////////////
+// initialize some defintions. it is possible that an included file 
+// might redefine these.
+//////////////////////////////////////////////////////////////////////
+#define		(kShallowsElevation, -1)
+#define		(kShallowsWidth, 4)
+#define		(kMaxShallowConnectionsPerPlayer, 1)
+#define		(kGenerateShallows, false)
+
+
+//////////////////////////////////////////////////////////////////////
+// Files we include based upon map size - these files will define
+// everything we need to set the random map attributes for small island 
+// random maps.
+//////////////////////////////////////////////////////////////////////
+#if		IsTinyMap
+#include "Tournament Islands\Tournament Islands Tiny"
+#elif	IsSmallMap
+#include "Tournament Islands\Tournament Islands Small"
+#elif	IsMediumMap
+#include "Tournament Islands\Tournament Islands Medium"
+#elif	IsLargeMap
+#include "Tournament Islands\Tournament Islands Large"
+#elif	IsHugeMap
+#include "Tournament Islands\Tournament Islands Huge"
+#elif	IsGiganticMap
+#include "Tournament Islands\Tournament Islands Gigantic"
+#endif
+
+
+//////////////////////////////////////////////////////////////////////
+// Attributes we set
+//////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////
+// map elevation attributes
+MinIntElevation						kMinIntElevation
+MaxIntElevation						kMaxIntElevation
+InitialElevation					0
+FlatElevation						0
+ElevationScale						kElevationScale
+HeightMapChaos						kHeightMapChaos
+
+
+//////////////////////////////////////////////////////////////////////
+// land/water attributes
+PercentLand						kPercentLand
+LandElevationThreshold					0
+WaterBorder						kWaterBorder
+RiverWidth						kRiverWidth
+TeamGrowth						false
+
+
+//////////////////////////////////////////////////////////////////////
+// shallows attributes
+CoastalToDeeperWaterPercentage			kCoastToDeepWaterPercentage
+ShallowsElevation				kShallowsElevation
+ShallowsWidth					kShallowsWidth
+MaxShallowConnectionsPerPlayer			kMaxShallowConnectionsPerPlayer
+GenerateShallows			kGenerateShallows
+
+
+//////////////////////////////////////////////////////////////////////
+// player attributes
+PlayerInnerRadius			kPlayerInnerRadius
+PlayerOuterRadius			kPlayerOuterRadius
+PlayerPercentFlat			kPlayerPercentFlat
+PlayerTreePercentage			kPlayerTreePercentage
+PlayerLandChaos				kPlayerLandChaos
+PlayerLandClumps			kPlayerLandClumps
+PlayerFlatChaos				kPlayerFlatChaos
+PlayerFlatClumps			kPlayerFlatClumps
+MaxAngleBetweenTeamMembers		kMaxAngleBetweenTeamMembers
+
+
+//////////////////////////////////////////////////////////////////////
+// general pushing attributes
+MinimumStartPositionToMapEdge		kMinimumStartPositionToMapEdge
+OuterPushFromMapCenter			kOuterPushFromMapCenter
+InnerPushFromMapCenter			kInnerPushFromMapCenter
+
+
+//////////////////////////////////////////////////////////////////////
+// general neutral attributes
+NeutralInnerRadius			kNeutralInnerRadius
+NeutralOuterRadius			kNeutralOuterRadius
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral attributes
+NumInnerNeutrals			kNumInnerNeutrals
+InnerNeutralPercentLand			kInnerNeutralPercentLand
+InnerNeutralPercentFlat			kInnerNeutralPercentFlat
+InnerNeutralTreePercentage		kInnerNeutralTreePercentage
+InnerNeutralLandChaos			kInnerNeutralLandChaos
+InnerNeutralLandClumps			kInnerNeutralLandClumps
+InnerNeutralFlatChaos			kInnerNeutralFlatChaos
+InnerNeutralFlatClumps			kInnerNeutralFlatClumps
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral attributes
+NumOuterNeutrals				kNumOuterNeutrals
+OuterNeutralPercentLand			kOuterNeutralPercentLand
+OuterNeutralPercentFlat			kOuterNeutralPercentFlat
+OuterNeutralTreePercentage		kOuterNeutralTreePercentage
+OuterNeutralLandChaos			kOuterNeutralLandChaos
+OuterNeutralLandClumps			kOuterNeutralLandClumps
+OuterNeutralFlatChaos			kOuterNeutralFlatChaos
+OuterNeutralFlatClumps			kOuterNeutralFlatClumps
+
+
+//////////////////////////////////////////////////////////////////////
+// resource attributes
+MaxResourceElevation			kMaxResourceElevation
+ResourceToEdgeDistance			kResourceToEdgeDistance	
+ResourceToWaterDistance			kResourceToWaterDistance	
+
+ResourcePerPlayer			(Animal,		kAnimalPerPlayer)
+ResourcePerNeutralLand			(Animal,		kAnimalPerNeutral)
+											
+ResourcePerPlayer			(Berry,			kBerryPerPlayer)
+ResourcePerNeutralLand			(Berry,			kBerryPerNeutral)
+											
+ResourcePerPlayer			(Fish,			kFishPerPlayer)
+ResourcePerNeutralLand			(Fish,			kFishPerNeutral)
+											
+ResourcePerPlayer			(Gold,			kGoldPerPlayer)
+ResourcePerNeutralLand			(Gold,			kGoldPerNeutral)
+											
+ResourcePerPlayer			(Steel,			kSteelPerPlayer)
+ResourcePerNeutralLand			(Steel,			kSteelPerNeutral)
+											
+ResourcePerPlayer			(Stone,			kStonePerPlayer)
+ResourcePerNeutralLand			(Stone,			kStonePerNeutral)
+											
+ResourcePerPlayer			(Tree,			kTreePerPlayer)
+ResourcePerNeutralLand			(Tree,			kTreePerNeutral)
+											
+
+//////////////////////////////////////////////////////////////////////
+// forest attributes
+ForestFreeRadius			kForestFreeRadius
+ForestsPerPlayer			kForestsPerPlayer
+ForestChaosLevel			kForestChaosLevel	
+MaxClumpsPerForest			kMaxClumpsPerForest
+MaximumTreesPerClump			10000
+MaxTreeLoopCount			200
+
+
+//////////////////////////////////////////////////////////////////////
+// misc. attributes
+ConvergentSampleSize			32
+ConvergentThreshold			1.0
+MaxIterationsClumpGrowth		200				
+MaxLoopCount				200
+MapCharacteristics			IslandMap
+
+
+//////////////////////////////////////////////////////////////////////
+// debug flags - for debugging use only
+FilterHeightMap				false
+TestingLandDistribution			false
+
+#endif

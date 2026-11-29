@@ -1,0 +1,5 @@
+; NeoEE's names of its three game variants of its own (its tables.lua): new strings of the mod. NeoEE's Language.dll
+; gave these texts to the ids of three heroes' names, which keep the game's texts here.
+game_variant_extreme = Extreme
+game_variant_hybrid = Hybrid
+game_variant_hyperactive = Hyperactive

@@ -1,0 +1,84 @@
+; The build of the Art of Conquest mod's native module (aoc.dll; tools/build.py's native module step reads this file,
+; the built mod has no copy of it). Besides this folder's units, the module compiles Art of Conquest's text of every
+; function the game marks for override (EE_OVERRIDABLE): the folder below names the tree that holds those texts, laid
+; out as src/ (src/Art of Conquest: its unit of a marked function's path, else the one unit that defines it). Which
+; functions come, and which are left out and why, follows from the marks and the texts (tools/override_texts.py; its
+; list: python -I tools/override_texts.py list <the build>).
+Overrides = ..
+
+; The functions whose two texts are one for their callers (Same, names separated by commas): the exe's text, with
+; what this module brings to it, does what Art of Conquest's does, so a carried caller is not refused for calling it.
+; This file is Tak 4's (wave 7): each entry says why it is here and what would break without it.
+;   EEPlayer::CanAffordSingleResource, EEPlayer::CanAffordScaled: the exe's text asks can_afford, which this module's
+;     Metallurgy handler answers as Art of Conquest's text does; without them EEPlayer::Pay and its callers are refused.
+;   EECalamityManager::LoadCalamityClasses: the exe's text asks gCalamityClasses before its switch, and this module
+;     registers Art of Conquest's nine classes there; without it EEInitializeDatabase and EEInitializePart1 are refused.
+; Not here, and why: StartAction is the module's own (EEAoCCivPowers.cpp); no text the module carries calls AIStep; the
+; epoch's and the tech tree's Loads are judged by the overload called (the saved game's Load is one text).
+Same = EEPlayer::CanAffordSingleResource, EEPlayer::CanAffordScaled, EECalamityManager::LoadCalamityClasses
+
+; The readers and writers of Art of Conquest's saved record, and what makes and frees what they save (the player's
+; air traffic controls): they come together or not at all, as a game that wrote the record with half of them could
+; not read it with the other half. The module registers its save layout only when they came (EEAoCSaveLayout.cpp).
+Together = EEPlayer::Reset, EEPlayer::~EEPlayer, EEPlayer::Load, EEPlayer::Save, EEPlayer::RepairPointers, EEComputerPlayer::Load, EEComputerPlayer::Save, EEComputerPlayer::RepairPointers, EEComplexUnit::Load, EEComplexUnit::Save, EEComplexUnit::RepairPointers, EECPBuildManager::Load, EECPDefenseCommander::Load, EECPDefenseCommander::Save, EECPResearchManager::Load, EECPUnitManager::Load, EETechTree::Load, EEPWorldHelper::Load, EEPWorldHelper::Save, EEPhysics::Load, EEPhysics::Save, EEUGAttackUnit::Load, EEUGAttackUnit::Save, EEE2DImpact::Load, EEE2DImpact::Save, EEEDamagedEffect::Load, EEEDamagedEffect::Save, EEE3DTracerBeam::Load, EEE3DTracerBeam::Save
+
+; An epoch's techs (EETechTreeEpoch): the game keeps them in a vector (mNodes), Art of Conquest in a map by id
+; (mNodesByID); both members are in both games, each game's texts reading its own. Every function that reads or writes
+; either comes together or not at all, so that under the mod only Art of Conquest's texts and its map run (the vector
+; stays empty). The tech tree file's Load by its decorated name (the saved game's Load is one text of the same name).
+Together.epoch = EETechTreeEpoch::~EETechTreeEpoch, ?Load@EETechTreeEpoch@@QEAAJAEAVFSFile@@PEAVEETechTree@@@Z, EETechTreeEpoch::Unload, EETechTreeEpoch::IndexPlacedNodes, EETechTreeEpoch::GetNodeIDs, EETechTreeEpoch::LoadMedia, EETechTreeEpoch::LoadMediaOfKind, EETechTreeEpoch::MakeObsolete, EETechTreeEpoch::ObsoleteOutdatedNodes, EETechTreeEpoch::SetPrerequisite, EETechTreeEpoch::Unlock, EETechTreeEpoch::UpdateAvailability, EETechTreeEpoch::ResearchAll, EETechTreeEpoch::ResearchKind, EETechTreeEpoch::Research, EETechTreeEpoch::UnloadMediaOfKind, EETechTreeEpoch::Get, EETechTreeEpoch::operator=
+
+; The module's headers every unit it writes of the tree includes first (Headers, paths in this folder, separated by
+; commas): EEAoCHeaders.h names Art of Conquest's own headers of the classes this module compiles (its include_alias
+; lines), so a text of the tree that includes one finds it, and its names are this module's (tools/override_texts.py).
+Headers = EEAoCHeaders.h
+; The functions that share state each half of which would run another game's text (phase4/handoff/wave7/
+; half_families.md): each group all of Art of Conquest's texts under the mod, or none.
+; (The scenario editor is Empire Earth's under the mod, laid out as the game lays it out: its form, its upgrade panel
+; and its game page are not open to override. The game page's Use Carbon Resource check box is this module's own,
+; added through the page's hooks: EEAoCEditor.cpp.)
+; A unit swapped: Art of Conquest's GetUnitSwapKind gives the kinds 5..8 (a citizen swapped for a non-citizen and
+; back), which its Kill and KillCargo count apart from a death, and Empire Earth's count as one.
+Together.swap = EEPhysics::GetUnitSwapKind, EEComplexUnit::Kill, EEComplexUnit::KillCargo
+; A unit class: Art of Conquest's ctor gives space units the space domain (mDomains) and reads the special attack, which
+; its readers of those test.
+Together.unitclass = EEUnitClass::EEUnitClass, EEUnitClass::ActionChanged, EEUnitClass::PathToGoal, EEUnitClass::LaunchShot, EECPExplorationManager::Update
+; The Settlement and Town Center techs' mIsAllowed under Expansionism: Art of Conquest's AddUnit, UnitTaken and
+; RepairPointers allow the Town Center where the Settlement is obsolete; Empire Earth's AddUnit allows the Settlement.
+; (RepairPointers is in the save group too: while AddUnit cannot come, neither can that group.)
+Together.capitol = EEPlayer::AddUnit, EEPlayer::UnitTaken, EEPlayer::RepairPointers
+; A citizen's research (Bundeswehr): Art of Conquest's Retaliate starts it, through QueueResearch, one text in both
+; games; only Art of Conquest's UpdateCitizen counts its time down and finishes it (phase4/handoff/wave7/
+; half_families_units.md).
+Together.citizen = EEUCBasicCitizen::UpdateCitizen, EECPDefenseCommander::Retaliate
+
+; The terrain's drawing (wave 7, the twelfth join's crash as the game starts drawing): Art of Conquest's terrain mesh
+; (UpdateVisibleTerrain, AddWaterPolys, UpdateWaterAnimation, and EERenderObject::Fn10E8D1, which calls the first)
+; writes visibilities and alphas that only Art of Conquest's DX7Rasterizer::DrawTerrainMaterial reads right (it draws
+; in batches of 0x960 vertices; Empire Earth's locks one buffer for the whole list). All of it Art of Conquest's under
+; the mod, or none of it (Empire Earth's terrain whole): never the mesh's writers with the exe's reader. The water
+; list's two accessors come too: the exe's DrawWater and TransformToCamera (one text) read the drawn list through them,
+; and only Art of Conquest's name the list its mesh fills and sizes (with Empire Earth's, a null list: EXE+0x2352b0).
+Together.terrain = GETerrainMesh::UpdateVisibleTerrain, GETerrainMesh::AddWaterPolys, GETerrainMesh::UpdateWaterAnimation, EERenderObject::Fn10E8D1, DX7Rasterizer::DrawTerrainMaterial, GETerrainMesh::GetWaterMaterialList, GETerrainMesh::GetWaterMaterialCount
+
+; The Attack Unit message's size, writer and reader: Art of Conquest's is one byte longer (the conversion flag), and a
+; writer of 11 bytes with a size of 10 would run past its buffer.
+Together.attackorder = EEMAttackUnit::ExportSize, EEMAttackUnit::ExportMessage, EEMAttackUnit::ImportMessage
+; The trigger objects' family numbers: Art of Conquest's texts number them 15 epochs, its families to 0x4b, its AI
+; kinds to 0x74, and a scenario's objects hold the numbers: the four that read them come together
+; (phase4/handoff/wave7/two_valued.md).
+Together.families = EESMObject::AcceptsClass, EESMObject::PickUnitType, EESMEffect::BuildObject, EESMEffect::CreateAIMilitaryGroup
+; The editor's object panel, which writes those numbers: its ctor, Store and Load come together, and stay out whole
+; while its ctor asks for the family names by number in a block of strings Art of Conquest renumbered
+; (IDS_UNIT_FAMILY_FIRST: two_valued.md). Until then a scenario built in the editor with the mod on writes Empire
+; Earth's family numbers.
+Together.familypanel = EESETSObject::EESETSObject, EESETSObject::Store, EESETSObject::Load
+; The functions this module must carry (Required, plain or decorated names, separated by commas): one not carried
+; FAILS the build, naming what refused it, because without it the game runs Empire Earth's text silently and wrongly,
+; not merely without a feature:
+;   EEInitializeDatabase, EEInitializePart1: Art of Conquest's order of the database's loads (the world table before
+;     the civilizations and the damage tables): with Empire Earth's, the module's civilization Load reads world value
+;     0x56 before the table is loaded (the boot crash) and the damage scales take their defaults (f0's difference).
+;   EEUnitAction::RegisterAll: Art of Conquest's unit actions (HitTarget, ...): with Empire Earth's, its data sends
+;     units to actions no one registered, and they stand still (the Rock at PT 2550).
+Required = EEInitializeDatabase, EEInitializePart1, EEUnitAction::RegisterAll

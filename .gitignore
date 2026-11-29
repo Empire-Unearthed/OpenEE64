@@ -1,0 +1,10 @@
+build/
+toolchain/
+__pycache__/
+*.pyc
+data/
+# a mod's own Data folder is part of the mod (the game's data/ stays out)
+!/mods/**/Data/
+# the game's own files that the original's data lacks (the build puts them beside the exe)
+!/src/Empire Earth/Data/
+!/src/Art of Conquest/Data/

@@ -1,0 +1,77 @@
+////////////////////////////////////////////////////////////////////
+//
+// zTropic Island Custom Climate and Terrian
+//
+// Uses some custom jungle grass terrain with the palm forest.
+// 
+// Author: Matt DeTullio
+// Date: 12/3/2009
+// 
+////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////
+// set climate to desert for herds
+#define		(kDesertMap,	1)
+
+
+////////////////////////////////////////////////////////////////////
+// declare the terrains for grass 
+
+#define				(kGrassTerrain,				100)
+#define				(kGrassTuftsTerrain,		101)
+#define				(kGrassTallTerrain,			102)
+#define				(kGrassPatchesTerrain,		103)
+
+DeclareRandomMapTerrain			(kGrassTerrain,				Grass-Tall)
+RandomMapTerrainRange			(kGrassTerrain,				-2,			-1,			Beach)
+RandomMapTerrainRange			(kGrassTerrain,				-8,			-3,			Underwater)
+RandomMapTerrainRange			(kGrassTerrain,				-10,		-9,			Rock1)
+
+DeclareRandomMapTerrain			(kGrassTuftsTerrain,		Grass-Overgrown)
+RandomMapTerrainRange			(kGrassTuftsTerrain,		-2,			-1,			Beach)
+RandomMapTerrainRange			(kGrassTuftsTerrain,		-10,		-3,			Rock1)
+
+DeclareRandomMapTerrain			(kGrassTallTerrain,			Grass)
+RandomMapTerrainRange			(kGrassTallTerrain,			-2,			-1,			Beach)
+RandomMapTerrainRange			(kGrassTallTerrain,			-10,		-3,			Rock1)
+
+DeclareRandomMapTerrain			(kGrassPatchesTerrain,		Grass-Overgrown)
+RandomMapTerrainRange			(kGrassPatchesTerrain,		-2,			-1,			Beach)
+RandomMapTerrainRange			(kGrassPatchesTerrain,		-10,		-3,			Rock1)
+
+
+////////////////////////////////////////////////////////////////////
+// grass terrain attributes		lower		upper		terrain type
+TerrainRegion					(0,			25,			kGrassTerrain)
+TerrainRegion					(26,		32,			kGrassTuftsTerrain)
+TerrainRegion					(33,		50,			kGrassTerrain)
+TerrainRegion					(51,		53,			kGrassTallTerrain)
+TerrainRegion					(54,		75,			kGrassTerrain)
+TerrainRegion					(76,		81,			kGrassPatchesTerrain)
+TerrainRegion					(82,		100,		kGrassTerrain)
+
+TerrainChaos					2.0
+
+CliffTexture					DefaultCliff
+
+ResourceTerrainTexture			(Tree,		Grass-Sparse)
+ResourceTerrainTexture			(Berry,		Grass-Sparse)
+ResourceTerrainTexture			(Stone,		Stonework-SmoothStones)
+ResourceTerrainTexture			(Gold,		Stonework-MossyStones)
+ResourceTerrainTexture			(Iron,		Rock2)
+
+
+//////////////////////////////////////////////////////////////////////
+// define the forest names
+#define				(kPalmForest,		3000)
+
+
+//////////////////////////////////////////////////////////////////////
+// define the trees that belong to each forest
+DefineForest		(kPalmForest,		Grass-Overgrown,		Tree21[Palm],	Tree22[Palm],	Tree23[Palm],	Tree26[Palm])
+
+
+//////////////////////////////////////////////////////////////////////
+// decide which forests to use in the map
+AvailableForests	(kPalmForest)

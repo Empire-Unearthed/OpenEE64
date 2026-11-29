@@ -1,0 +1,182 @@
+////////////////////////////////////////////////////////////////////
+//
+// Vicious Isthmi
+//
+// Copyright (c) 2009, bInArY iNcUrSiOnS Inc. All rights reserved.
+// 
+// Author: 10010 1111 10
+// Date: 3/27/2009
+// 
+////////////////////////////////////////////////////////////////////
+
+
+UseMapGenerator		"Default"
+
+#include "Common\Map Climate"
+#include "Common\Common Conditions"
+#include "Common\Common Terrain Painting"
+#include "Common\Common Initial Units"
+#include "Common\Common Forests"
+
+
+#define		(kShallowsElevation, 0)
+#define		(kShallowsWidth, 6)
+#define		(kMaxShallowConnectionsPerPlayer, 5)
+#define		(kGenerateShallows, true)
+
+
+#if		IsTinyMap
+#include "Vicious Isthmi\Vicious Isthmi Tiny"
+#elif	IsSmallMap
+#include "Vicious Isthmi\Vicious Isthmi Small"
+#elif	IsMediumMap
+#include "Vicious Isthmi\Vicious Isthmi Medium"
+#elif	IsLargeMap
+#include "Vicious Isthmi\Vicious Isthmi Large"
+#elif	IsHugeMap
+#include "Vicious Isthmi\Vicious Isthmi Huge"
+#elif	IsGiganticMap
+#include "Vicious Isthmi\Vicious Isthmi Gigantic"
+#endif
+
+
+
+//////////////////////////////////////////////////////////////////////
+// map elevation attributes
+MinIntElevation				kMinIntElevation
+MaxIntElevation				kMaxIntElevation
+InitialElevation				0
+FlatElevation				0
+ElevationScale				kElevationScale
+HeightMapChaos				kHeightMapChaos
+
+
+//////////////////////////////////////////////////////////////////////
+// land/water attributes
+PercentLand					kPercentLand
+LandElevationThreshold			0
+WaterBorder					kWaterBorder
+RiverWidth					18
+TeamGrowth					false
+LandfillPercentage			.10
+
+
+//////////////////////////////////////////////////////////////////////
+// shallows attributes
+CoastalToDeeperWaterPercentage	0.0
+ShallowsElevation				kShallowsElevation
+ShallowsWidth				kShallowsWidth
+MaxShallowConnectionsPerPlayer	kMaxShallowConnectionsPerPlayer
+GenerateShallows				kGenerateShallows
+
+
+//////////////////////////////////////////////////////////////////////
+// player attributes
+PlayerInnerRadius				kPlayerInnerRadius
+PlayerOuterRadius				kPlayerOuterRadius
+PlayerPercentFlat				kPlayerPercentFlat
+PlayerTreePercentage			kPlayerTreePercentage
+PlayerLandChaos				kPlayerLandChaos
+PlayerLandClumps				kPlayerLandClumps
+PlayerFlatChaos				kPlayerFlatChaos
+PlayerFlatClumps				kPlayerFlatClumps
+MaxAngleBetweenTeamMembers		kMaxAngleBetweenTeamMembers
+
+
+//////////////////////////////////////////////////////////////////////
+// general pushing attributes
+MinimumStartPositionToMapEdge		kMinimumStartPositionToMapEdge
+OuterPushFromMapCenter			kOuterPushFromMapCenter
+InnerPushFromMapCenter			kInnerPushFromMapCenter
+
+
+//////////////////////////////////////////////////////////////////////
+// general neutral attributes
+NeutralInnerRadius			kNeutralInnerRadius
+NeutralOuterRadius			kNeutralOuterRadius
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral attributes
+NumInnerNeutrals				kNumInnerNeutrals
+InnerNeutralPercentLand			kInnerNeutralPercentLand
+InnerNeutralPercentFlat			kInnerNeutralPercentFlat
+InnerNeutralTreePercentage		kInnerNeutralTreePercentage
+InnerNeutralLandChaos			kInnerNeutralLandChaos
+InnerNeutralLandClumps			kInnerNeutralLandClumps
+InnerNeutralFlatChaos			kInnerNeutralFlatChaos
+InnerNeutralFlatClumps			kInnerNeutralFlatClumps
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral attributes
+NumOuterNeutrals				kNumOuterNeutrals
+OuterNeutralPercentLand			kOuterNeutralPercentLand
+OuterNeutralPercentFlat			kOuterNeutralPercentFlat
+OuterNeutralTreePercentage		kOuterNeutralTreePercentage
+OuterNeutralLandChaos			kOuterNeutralLandChaos
+OuterNeutralLandClumps			kOuterNeutralLandClumps
+OuterNeutralFlatChaos			kOuterNeutralFlatChaos
+OuterNeutralFlatClumps			kOuterNeutralFlatClumps
+
+
+//////////////////////////////////////////////////////////////////////
+// resource attributes
+MaxResourceElevation			kMaxResourceElevation
+ResourceToEdgeDistance			kResourceToEdgeDistance	
+ResourceToWaterDistance			kResourceToWaterDistance	
+
+ResourcePerPlayer				(Animal,			kAnimalPerPlayer)
+ResourcePerNeutralLand			(Animal,			kAnimalPerNeutral)
+											
+ResourcePerPlayer				(Berry,			kBerryPerPlayer)
+ResourcePerNeutralLand			(Berry,			kBerryPerNeutral)
+											
+ResourcePerPlayer				(Fish,			kFishPerPlayer)
+ResourcePerNeutralLand			(Fish,			kFishPerNeutral)
+											
+ResourcePerPlayer				(Gold,			kGoldPerPlayer)
+ResourcePerNeutralLand			(Gold,			kGoldPerNeutral)
+											
+ResourcePerPlayer				(Steel,			kSteelPerPlayer)
+ResourcePerNeutralLand			(Steel,			kSteelPerNeutral)
+											
+ResourcePerPlayer				(Stone,			kStonePerPlayer)
+ResourcePerNeutralLand			(Stone,			kStonePerNeutral)
+											
+ResourcePerPlayer				(Tree,			kTreePerPlayer)
+ResourcePerNeutralLand			(Tree,			kTreePerNeutral)
+											
+
+//////////////////////////////////////////////////////////////////////
+// forest attributes
+ForestFreeRadius				kForestFreeRadius
+ForestsPerPlayer				kForestsPerPlayer
+ForestChaosLevel				kForestChaosLevel	
+MaxClumpsPerForest			kMaxClumpsPerForest
+MaximumTreesPerClump			10000
+MaxTreeLoopCount				200
+
+
+//////////////////////////////////////////////////////////////////////
+// misc. attributes
+MaxIterationsClumpGrowth			200				
+MaxLoopCount					200
+
+#if		DEFINED(kConvergentSampleSize)
+ConvergentSampleSize			kConvergentSampleSize 
+#else
+ConvergentSampleSize				32
+#endif
+
+#if		DEFINED(kConvergentThreshold)
+ConvergentThreshold				kConvergentThreshold 
+#else
+ConvergentThreshold				1.0
+#endif
+
+
+//////////////////////////////////////////////////////////////////////
+// debug flags - for debugging use only
+FilterHeightMap					false
+TestingLandDistribution			false

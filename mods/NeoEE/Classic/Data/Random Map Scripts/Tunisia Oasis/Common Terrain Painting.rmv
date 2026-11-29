@@ -1,0 +1,60 @@
+//////////////////////////////////////////////////////////////////////
+//
+// Common Terrain Painting.rmv
+//
+//////////////////////////////////////////////////////////////////////
+
+
+#if			NOTDEFINED(COMMON_TERRAIN_PAINTING_RMV)
+#define		(COMMON_TERRAIN_PAINTING_RMV,1)
+
+
+// desert map only
+
+
+#define					(kDesertTerrain,				300)
+#define					(kSandCrackedTerrain,			301)
+#define					(kSandFineTerrain,			302)
+#define					(kSandMediumTerrain,			303)
+#define					(kDesertGrassPatchesTerrain,		304)
+
+DeclareRandomMapTerrain			(kSandFineTerrain,									Sand-Fine)
+RandomMapTerrainRange			(kSandFineTerrain,				-2,		-1,			Desert)
+RandomMapTerrainRange			(kSandFineTerrain,				-8,		-3,			Underwater)
+RandomMapTerrainRange			(kSandFineTerrain,				-10,		-9,			Rock1)
+																
+DeclareRandomMapTerrain			(kSandCrackedTerrain,									Sand-Cracked)
+RandomMapTerrainRange			(kSandCrackedTerrain,				-2,		-1,			Desert)
+RandomMapTerrainRange			(kSandCrackedTerrain,				-10,		-3,			Rock1)
+																
+DeclareRandomMapTerrain			(kDesertTerrain,										Desert)
+RandomMapTerrainRange			(kDesertTerrain,					-2,		-1,			Desert)
+RandomMapTerrainRange			(kDesertTerrain,					-10,		-3,			Rock1)
+																
+DeclareRandomMapTerrain			(kSandMediumTerrain,									Sand-Medium)
+RandomMapTerrainRange			(kSandMediumTerrain,				-2,		-1,			Desert)
+RandomMapTerrainRange			(kSandMediumTerrain,				-10,		-3,			Rock1)
+
+DeclareRandomMapTerrain			(kDesertGrassPatchesTerrain,								Grass-Patches)
+RandomMapTerrainRange			(kDesertGrassPatchesTerrain,			-2,		-1,			Desert)
+RandomMapTerrainRange			(kDesertGrassPatchesTerrain,			-10,		-3,			Rock1)
+
+
+////////////////////////////////////////////////////////////////////
+// grass terrain attributes			lower		upper			terrain type
+TerrainRegion					(0,		2,			kSandFineTerrain)
+TerrainRegion					(2,		100,			kSandCrackedTerrain)
+
+TerrainChaos					2.0
+
+CliffTexture					DefaultCliff
+
+ResourceTerrainTexture			(Tree,		Grass-Tufts)
+ResourceTerrainTexture			(Berry,		Grass-Sparse)
+ResourceTerrainTexture			(Stone,		Pebbles-Small)
+ResourceTerrainTexture			(Gold,		Pebbles-Small)
+ResourceTerrainTexture			(Iron,		Pebbles-Small)
+
+
+
+#endif		// NOTDEFINED(COMMON_TERRAIN_PAINTING_RMV)

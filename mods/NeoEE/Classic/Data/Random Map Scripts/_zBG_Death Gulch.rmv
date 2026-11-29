@@ -1,0 +1,737 @@
+
+//////// DrOrange
+
+
+UseMapGenerator			"Default"
+ 
+
+#include "Common\Map Climate"
+#include "Common\Common Conditions"
+#include "Common\Common Terrain Painting"
+#include "Common\Common Initial Units"
+#include "Common\Common Forests"
+
+InitialElevation		1
+FlatElevation			1
+MinIntElevation			1
+MaxIntElevation			12
+ElevationScale			1.0
+
+	WaterBorder			0
+
+LandElevationThreshold		1
+ConvergentSampleSize,		32
+
+ConvergentThreshold,		20
+MaxIterationsClumpGrowth	200
+
+MaxLoopCount			250
+
+// shallows attributes
+CoastalToDeeperWaterPercentage		Between(0.1, 0.9)
+
+ShallowsWidth				1
+MaxShallowConnectionsPerPlayer		1
+GenerateShallows			false
+ShallowsElevation			0
+
+// PerMapSize Definitions
+
+	
+PlayerTreePercentage				Between(0.01, 0.05)
+PlayerLandChaos					Between(0.1, 0.5)
+PlayerFlatChaos					Between(0.1, 0.5)
+
+
+	HeightMapChaos			99
+	PercentLand			1.0
+	RiverWidth			0
+
+#if	EQ($MapSize, TinyMap)
+MaximumTreesPerClump			10
+#if Is2Players
+	ResourcePerPlayer		(Gold, 1)
+	ResourcePerPlayer		(Steel,1)
+	ResourcePerPlayer		(Stone, 1)
+#elif Is3Players
+	ResourcePerPlayer		(Gold, 1)
+	ResourcePerPlayer		(Steel,1)
+	ResourcePerPlayer		(Stone, 1)
+#else
+	ResourcePerPlayer		(Gold, 0)
+	ResourcePerPlayer		(Steel,0)
+	ResourcePerPlayer		(Stone, 0)
+#endif	
+	ResourcePerPlayer		(Animal, 2)
+	ResourcePerPlayer		(Berry, 2)
+ForestFreeRadius				3
+ResourcePerPlayer		(Tree,	5)
+
+#if Is2Players
+
+PlayerInnerRadius		0.25
+PlayerOuterRadius				0.25
+PlayerPercentFlat				0.5
+
+#elif Is3Players
+
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.5, 0.5)
+
+#elif Is4Players
+
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+
+#elif Is5Players
+
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+
+#elif Is6Players
+
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+
+#elif Is7Players
+
+#if 	PERCENT(45)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+#else
+PlayerInnerRadius		Between(0.2, 0.2)
+PlayerOuterRadius				Between(0.2, 0.2)
+PlayerPercentFlat				Between(0.4, 0.4)
+#endif
+
+#elif Is8Players
+
+#if 	PERCENT(45)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+#else
+PlayerInnerRadius		Between(0.2, 0.2)
+PlayerOuterRadius				Between(0.2, 0.2)
+PlayerPercentFlat				Between(0.4, 0.4)
+#endif
+
+#else
+
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				0.5
+
+
+#endif
+
+
+#elif EQ($MapSize, SmallMap)
+MaximumTreesPerClump			10
+	ResourcePerPlayer		(Animal, 2)
+	ResourcePerPlayer		(Berry, 3)
+
+#if Is2Players
+
+ForestFreeRadius				10
+	ResourcePerPlayer		(Gold, 3)
+	ResourcePerPlayer		(Steel,3)
+	ResourcePerPlayer		(Stone, 4)
+	ResourcePerPlayer		(Tree,	25)
+PlayerInnerRadius		0.25
+PlayerOuterRadius				0.25
+PlayerPercentFlat				0.5
+
+#elif Is3Players
+
+ForestFreeRadius				8
+	ResourcePerPlayer		(Gold, Between(2, 3))
+	ResourcePerPlayer		(Steel,Between(2, 3))
+	ResourcePerPlayer		(Stone, Between(2, 3))
+	ResourcePerPlayer		(Tree,	17)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.5, 0.5)
+
+#elif Is4Players
+ForestFreeRadius				6
+	ResourcePerPlayer		(Gold, 2)
+	ResourcePerPlayer		(Steel,2)
+	ResourcePerPlayer		(Stone, 2)
+	ResourcePerPlayer		(Tree,	10)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+
+#elif Is5Players
+
+ForestFreeRadius				4
+	ResourcePerPlayer		(Gold, 1)
+	ResourcePerPlayer		(Steel,1)
+	ResourcePerPlayer		(Stone,1)
+	ResourcePerPlayer		(Tree,	6)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+
+#elif Is6Players
+
+ForestFreeRadius				3
+	ResourcePerPlayer		(Gold, Between(0, 1))
+	ResourcePerPlayer		(Steel,Between(0, 1))
+	ResourcePerPlayer		(Stone, Between(0, 1))
+	ResourcePerPlayer		(Tree,	4)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+
+#elif Is7Players
+
+ForestFreeRadius				3
+	ResourcePerPlayer		(Gold, 0)
+	ResourcePerPlayer		(Steel,0)
+	ResourcePerPlayer		(Stone, 0)
+	ResourcePerPlayer		(Tree,	4)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+
+#elif Is8Players
+
+ForestFreeRadius				3
+	ResourcePerPlayer		(Gold, 0)
+	ResourcePerPlayer		(Steel,0)
+	ResourcePerPlayer		(Stone, 0)
+	ResourcePerPlayer		(Tree,	4)
+
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+
+
+#else
+
+ForestFreeRadius				3
+	ResourcePerPlayer		(Gold, 0)
+	ResourcePerPlayer		(Steel,0)
+	ResourcePerPlayer		(Stone, 0)
+	ResourcePerPlayer		(Tree,	3)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				0.5
+
+
+#endif
+
+#elif EQ($MapSize, MediumMap)
+MaximumTreesPerClump			20
+	ResourcePerPlayer		(Animal, Between(2, 3))
+	ResourcePerPlayer		(Berry, Between(2, 3))
+
+#if Is2Players
+
+ForestFreeRadius				13
+	ResourcePerPlayer		(Gold, Between(3, 4))
+	ResourcePerPlayer		(Steel,Between(3, 4))
+	ResourcePerPlayer		(Stone, Between(3, 4))
+	ResourcePerPlayer		(Tree,	40)
+PlayerInnerRadius		0.25
+PlayerOuterRadius				0.25
+PlayerPercentFlat				0.5
+
+#elif Is3Players
+
+ForestFreeRadius				11
+	ResourcePerPlayer		(Gold, Between(3, 3))
+	ResourcePerPlayer		(Steel,Between(3, 3))
+	ResourcePerPlayer		(Stone, Between(3, 3))
+	ResourcePerPlayer		(Tree,	26)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.275)
+PlayerPercentFlat				Between(0.25, 0.5)
+
+#elif Is4Players
+
+ForestFreeRadius				9
+	ResourcePerPlayer		(Gold, Between(2, 3))
+	ResourcePerPlayer		(Steel,Between(2, 3))
+	ResourcePerPlayer		(Stone, Between(2, 3))
+	ResourcePerPlayer		(Tree,	20)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+
+#elif Is5Players
+
+ForestFreeRadius				7
+	ResourcePerPlayer		(Gold, Between(2, 2))
+	ResourcePerPlayer		(Steel,Between(2, 2))
+	ResourcePerPlayer		(Stone,Between(2, 2))
+	ResourcePerPlayer		(Tree,	16)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+
+#elif Is6Players
+
+ForestFreeRadius				5
+	ResourcePerPlayer		(Gold, Between(1, 2))
+	ResourcePerPlayer		(Steel,Between(1, 2))
+	ResourcePerPlayer		(Stone, Between(1, 2))
+	ResourcePerPlayer		(Tree,	13)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+
+#elif Is7Players
+
+ForestFreeRadius				4
+	ResourcePerPlayer		(Gold, Between(1, 1))
+	ResourcePerPlayer		(Steel,Between(1, 1))
+	ResourcePerPlayer		(Stone, Between(1, 1))
+	ResourcePerPlayer		(Tree,	11)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+
+#elif Is8Players
+
+ForestFreeRadius				3
+	ResourcePerPlayer		(Gold, Between(0, 1))
+	ResourcePerPlayer		(Steel,Between(0, 1))
+	ResourcePerPlayer		(Stone, Between(0, 1))
+	ResourcePerPlayer		(Tree,	10)
+
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.5)
+
+
+#else
+
+ForestFreeRadius				3
+	ResourcePerPlayer		(Gold, 0)
+	ResourcePerPlayer		(Steel,0)
+	ResourcePerPlayer		(Stone, 0)
+	ResourcePerPlayer		(Tree,	3)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				0.5
+
+
+#endif
+
+#elif EQ($MapSize, LargeMap)
+MaximumTreesPerClump			30
+	ResourcePerPlayer		(Animal, Between(2, 10))
+	ResourcePerPlayer		(Berry, Between(2, 10))
+
+#if Is2Players
+
+ForestFreeRadius				15
+	ResourcePerPlayer		(Gold, Between(4, 4))
+	ResourcePerPlayer		(Steel,Between(4, 4))
+	ResourcePerPlayer		(Stone, Between(4, 4))
+	ResourcePerPlayer		(Tree,	100)
+PlayerInnerRadius		0.25
+PlayerOuterRadius				0.25
+PlayerPercentFlat				0.5
+
+#elif Is3Players
+
+ForestFreeRadius				13
+	ResourcePerPlayer		(Gold, Between(3, 4))
+	ResourcePerPlayer		(Steel,Between(3, 4))
+	ResourcePerPlayer		(Stone, Between(3, 4))
+	ResourcePerPlayer		(Tree,	66)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.275)
+PlayerPercentFlat				Between(0.25, 0.5)
+
+#elif Is4Players
+
+ForestFreeRadius				12
+	ResourcePerPlayer		(Gold, Between(3, 3))
+	ResourcePerPlayer		(Steel,Between(3, 3))
+	ResourcePerPlayer		(Stone, Between(3, 3))
+	ResourcePerPlayer		(Tree,	50)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+#elif Is5Players
+
+ForestFreeRadius				11
+	ResourcePerPlayer		(Gold, Between(2, 3))
+	ResourcePerPlayer		(Steel,Between(2, 3))
+	ResourcePerPlayer		(Stone,Between(2, 3))
+	ResourcePerPlayer		(Tree,	40)
+PlayerInnerRadius		Between(0.25, 0.35)
+PlayerOuterRadius				Between(0.25, 0.35)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+#elif Is6Players
+
+ForestFreeRadius				10
+	ResourcePerPlayer		(Gold, Between(2, 2))
+	ResourcePerPlayer		(Steel,Between(2, 2))
+	ResourcePerPlayer		(Stone, Between(2, 2))
+	ResourcePerPlayer		(Tree,	33)
+PlayerInnerRadius		Between(0.25, 0.4)
+PlayerOuterRadius				Between(0.25, 0.4)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+#elif Is7Players
+
+ForestFreeRadius				9
+	ResourcePerPlayer		(Gold, Between(1, 2))
+	ResourcePerPlayer		(Steel,Between(1, 2))
+	ResourcePerPlayer		(Stone, Between(1, 2))
+	ResourcePerPlayer		(Tree,	28)
+PlayerInnerRadius		Between(0.25, 0.4)
+PlayerOuterRadius				Between(0.25, 0.4)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+#elif Is8Players
+
+ForestFreeRadius				8
+	ResourcePerPlayer		(Gold, Between(1, 1))
+	ResourcePerPlayer		(Steel,Between(1, 1))
+	ResourcePerPlayer		(Stone, Between(1, 1))
+	ResourcePerPlayer		(Tree,	25)
+
+PlayerInnerRadius		Between(0.25, 0.4)
+PlayerOuterRadius				Between(0.25, 0.4)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+
+#else
+
+ForestFreeRadius				5
+	ResourcePerPlayer		(Gold, 0)
+	ResourcePerPlayer		(Steel,0)
+	ResourcePerPlayer		(Stone, 0)
+	ResourcePerPlayer		(Tree,	13)
+PlayerInnerRadius		Between(0.25, 0.4)
+PlayerOuterRadius				Between(0.25, 0.4)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+
+#endif
+
+#elif EQ($MapSize, HugeMap)
+MaximumTreesPerClump			40
+	ResourcePerPlayer		(Animal, Between(2, 10))
+	ResourcePerPlayer		(Berry, Between(2, 10))
+
+#if Is2Players
+
+ForestFreeRadius				17
+	ResourcePerPlayer		(Gold, Between(4, 5))
+	ResourcePerPlayer		(Steel,Between(4, 5))
+	ResourcePerPlayer		(Stone, Between(4, 5))
+	ResourcePerPlayer		(Tree,	150)
+PlayerInnerRadius		0.25
+PlayerOuterRadius				0.25
+PlayerPercentFlat				0.5
+
+#elif Is3Players
+
+ForestFreeRadius				16
+	ResourcePerPlayer		(Gold, Between(4, 4))
+	ResourcePerPlayer		(Steel,Between(4, 4))
+	ResourcePerPlayer		(Stone, Between(4, 4))
+	ResourcePerPlayer		(Tree,	100)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.275)
+PlayerPercentFlat				Between(0.25, 0.5)
+
+#elif Is4Players
+
+ForestFreeRadius				15
+	ResourcePerPlayer		(Gold, Between(3, 4))
+	ResourcePerPlayer		(Steel,Between(3, 4))
+	ResourcePerPlayer		(Stone, Between(3, 4))
+	ResourcePerPlayer		(Tree,	75)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+#elif Is5Players
+
+ForestFreeRadius				14
+	ResourcePerPlayer		(Gold, Between(3, 3))
+	ResourcePerPlayer		(Steel,Between(3, 3))
+	ResourcePerPlayer		(Stone,Between(3, 3))
+	ResourcePerPlayer		(Tree,	60)
+PlayerInnerRadius		Between(0.25, 0.35)
+PlayerOuterRadius				Between(0.25, 0.35)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+#elif Is6Players
+
+ForestFreeRadius				13
+	ResourcePerPlayer		(Gold, Between(2, 3))
+	ResourcePerPlayer		(Steel,Between(2, 3))
+	ResourcePerPlayer		(Stone, Between(2, 3))
+	ResourcePerPlayer		(Tree,	50)
+PlayerInnerRadius		Between(0.25, 0.4)
+PlayerOuterRadius				Between(0.25, 0.4)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+#elif Is7Players
+
+ForestFreeRadius				12
+	ResourcePerPlayer		(Gold, Between(2, 2))
+	ResourcePerPlayer		(Steel,Between(2, 2))
+	ResourcePerPlayer		(Stone, Between(2, 2))
+	ResourcePerPlayer		(Tree,	42)
+PlayerInnerRadius		Between(0.25, 0.4)
+PlayerOuterRadius				Between(0.25, 0.4)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+#elif Is8Players
+
+ForestFreeRadius				11
+	ResourcePerPlayer		(Gold, Between(1, 2))
+	ResourcePerPlayer		(Steel,Between(1, 2))
+	ResourcePerPlayer		(Stone, Between(1, 2))
+	ResourcePerPlayer		(Tree,	37)
+
+PlayerInnerRadius		Between(0.25, 0.4)
+PlayerOuterRadius				Between(0.25, 0.4)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+
+#else
+
+ForestFreeRadius				6
+	ResourcePerPlayer		(Gold, Between(0, 1))
+	ResourcePerPlayer		(Steel,Between(0, 1))
+	ResourcePerPlayer		(Stone, Between(0, 1))
+	ResourcePerPlayer		(Tree,	19)
+PlayerInnerRadius		Between(0.25, 0.4)
+PlayerOuterRadius				Between(0.25, 0.4)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+
+#endif
+
+#elif	EQ($MapSize, GiganticMap)
+MaximumTreesPerClump			50
+	ResourcePerPlayer		(Animal, Between(2, 10))
+	ResourcePerPlayer		(Berry, Between(2, 10))
+
+#if Is2Players
+
+ForestFreeRadius				20
+	ResourcePerPlayer		(Gold, Between(4, 5))
+	ResourcePerPlayer		(Steel,Between(4, 5))
+	ResourcePerPlayer		(Stone, Between(4, 5))
+	ResourcePerPlayer		(Tree,	200)
+PlayerInnerRadius		0.25
+PlayerOuterRadius				0.25
+PlayerPercentFlat				0.5
+
+#elif Is3Players
+
+ForestFreeRadius				20
+	ResourcePerPlayer		(Gold, Between(4, 5))
+	ResourcePerPlayer		(Steel,Between(4, 5))
+	ResourcePerPlayer		(Stone, Between(4, 5))
+	ResourcePerPlayer		(Tree,	133)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.275)
+PlayerPercentFlat				Between(0.25, 0.5)
+
+#elif Is4Players
+
+ForestFreeRadius				19
+	ResourcePerPlayer		(Gold, Between(4, 4))
+	ResourcePerPlayer		(Steel,Between(4, 4))
+	ResourcePerPlayer		(Stone, Between(4, 4))
+	ResourcePerPlayer		(Tree,	100)
+PlayerInnerRadius		Between(0.25, 0.3)
+PlayerOuterRadius				Between(0.25, 0.3)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+#elif Is5Players
+
+ForestFreeRadius				19
+	ResourcePerPlayer		(Gold, Between(3, 4))
+	ResourcePerPlayer		(Steel,Between(3, 4))
+	ResourcePerPlayer		(Stone,Between(3, 4))
+	ResourcePerPlayer		(Tree,	80)
+PlayerInnerRadius		Between(0.25, 0.35)
+PlayerOuterRadius				Between(0.25, 0.35)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+#elif Is6Players
+
+ForestFreeRadius				18
+	ResourcePerPlayer		(Gold, Between(3, 3))
+	ResourcePerPlayer		(Steel,Between(3, 3))
+	ResourcePerPlayer		(Stone, Between(3, 3))
+	ResourcePerPlayer		(Tree,	66)
+PlayerInnerRadius		Between(0.25, 0.4)
+PlayerOuterRadius				Between(0.25, 0.4)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+#elif Is7Players
+
+ForestFreeRadius				18
+	ResourcePerPlayer		(Gold, Between(2, 3))
+	ResourcePerPlayer		(Steel,Between(2, 3))
+	ResourcePerPlayer		(Stone, Between(2, 3))
+	ResourcePerPlayer		(Tree,	57)
+PlayerInnerRadius		Between(0.25, 0.4)
+PlayerOuterRadius				Between(0.25, 0.4)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+#elif Is8Players
+
+ForestFreeRadius				17
+	ResourcePerPlayer		(Gold, Between(2, 2))
+	ResourcePerPlayer		(Steel,Between(2, 2))
+	ResourcePerPlayer		(Stone, Between(2, 2))
+	ResourcePerPlayer		(Tree,	50)
+
+PlayerInnerRadius		Between(0.25, 0.4)
+PlayerOuterRadius				Between(0.25, 0.4)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+
+#else
+
+ForestFreeRadius				11
+	ResourcePerPlayer		(Gold, Between(1, 1))
+	ResourcePerPlayer		(Steel,Between(1, 1))
+	ResourcePerPlayer		(Stone, Between(1, 1))
+	ResourcePerPlayer		(Tree,	28)
+PlayerInnerRadius		Between(0.25, 0.4)
+PlayerOuterRadius				Between(0.25, 0.4)
+PlayerPercentFlat				Between(0.4, 0.6)
+
+
+#endif
+		
+#endif
+
+	PlayerLandClumps		1
+	PlayerFlatClumps		1
+
+	MinimumStartPositionToMapEdge			6
+
+	NeutralInnerRadius		1.
+	NeutralOuterRadius		1.0
+
+	NumInnerNeutrals		0
+	InnerNeutralLandClumps		0
+	InnerNeutralFlatClumps		0
+
+	NumOuterNeutrals		0
+	OuterNeutralLandClumps		0
+	OuterNeutralFlatClumps		0
+
+	ResourcePerNeutralLand		(Gold, 1)
+	ResourcePerNeutralLand		(Steel, 1)
+	ResourcePerNeutralLand		(Stone, 1)
+	ResourcePerNeutralLand		(Tree,	1)
+	ResourcePerNeutralLand		(Animal, 1)
+
+OuterNeutralPercentLand				0.0
+OuterNeutralPercentFlat				0.0
+OuterNeutralTreePercentage			0.00
+OuterNeutralLandChaos				0.7
+OuterNeutralFlatChaos				0.6
+
+
+InnerNeutralPercentFlat				0.01
+InnerNeutralTreePercentage			0.01
+InnerNeutralLandChaos				.1
+InnerNeutralFlatChaos				.1
+
+InnerNeutralPercentLand				0.5
+
+
+
+
+
+// Other Definitions  //
+
+MaxResourceElevation			12
+MaxTreeElevation			9
+ResourceToEdgeDistance			2
+ResourceToWaterDistance			4
+
+ForestsPerPlayer			4
+ForestChaosLevel			.5
+MaxClumpsPerForest			1
+MaximumTreesPerClump			10
+MaxTreeLoopCount			1
+
+	MaxAngleBetweenTeamMembers			Between(45, 50)
+
+ResourcePlacementLimit			(Gold,		100,	399)
+ResourcePlacementLimit			(Iron,		100,	399)
+ResourcePlacementLimit			(Stone,		100,	399)
+ResourcePlacementLimit			(Berry,		100,	399)
+ResourcePlacementLimit			(Tree,		100,	399)
+ResourcePlacementLimit			(Animal,	350,	399)
+
+ResourcePerPlayer			(Fish,		0)
+ResourcePerNeutralLand			(Fish,		0)
+
+ResourceSeperation				4
+TeamGrowth					true
+
+
+
+OuterPushFromMapCenter				5
+InnerPushFromMapCenter				0
+
+#if 	PERCENT(55)
+PlaceUnit                     (bBarracks,       2.51,  -0.5)
+PlaceUnit                     (bBarracks,       2.5,  -0.5)
+#endif
+
+#if 	PERCENT(55)
+PlaceUnit                   (bSiegeFactory,        -3.5, -0.5)
+PlaceUnit                   (bSiegeFactory,       -3.51,  -0.5)
+#endif
+
+PlaceUnit				(bCapitol,			-0.51,	-0.5)
+
+PlaceWorldUnitInRing (Res-Elephant, 3, 9)
+PlaceWorldUnitInRing (Res-Elephant, 5, 6)
+
+PlaceResourceInRing (Gold, 5, 5)
+PlaceResourceInRing (Steel, 5,6)
+PlaceResourceInRing (Stone, 4, 6)
+PlaceResourceInRing (Tree, 5, 3)
+PlaceResourceInRing (Tree, 4, 3)
+PlaceResourceInRing (Berry, 5, 7)
+
+PlaceWorldUnitInRing          (Res-Chicken,     7,    15,   225)
+PlaceWorldUnitInRing          (Res-Chicken,     6,    14,   135)
+PlaceWorldUnitInRing          (Res-Chicken,     5,    13,   315)
+PlaceWorldUnitInRing          (Res-Chicken,     4,    12,   225)
+
+
+ResourceTerrainTexture			(Tree,		Grass-Sparse)
+ResourceTerrainTexture			(Berry,		Grass-Sparse)
+ResourceTerrainTexture			(Stone,		Stonework-SmoothStones)
+ResourceTerrainTexture			(Gold,		Stonework-MossyStones)
+ResourceTerrainTexture			(Iron,		Rock2)
+
+
+/////animals/////
+
+// debug flags (not used)////
+FilterHeightMap				false
+TestingLandDistribution			false

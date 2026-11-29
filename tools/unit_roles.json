@@ -1,0 +1,1029 @@
+[
+ {
+  "property": "air base",
+  "file": "src/Empire Earth/Actions/EEAMouseClick.cpp",
+  "function": "EEUnitClass::IsAirBase",
+  "now": "this->mAirTrafficType != 0 && this->IsBuilding()",
+  "ee": null,
+  "aoc": "mAirTrafficType != 0 && (mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding)"
+ },
+ {
+  "property": "carrier",
+  "file": "src/Empire Earth/Actions/EEAMouseClick.cpp",
+  "function": "EEAMouseClick::Execute",
+  "now": "(theSelectedClass->IsAirBase() && !theSelectedClass->IsLandBuilding())",
+  "ee": "mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "(mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding) && mAirTrafficType != 0"
+ },
+ {
+  "property": "air base",
+  "file": "src/Empire Earth/Actions/EEAMouseClick.cpp",
+  "function": "EEAMouseClick::Execute",
+  "now": "theClass->IsAirBase()",
+  "ee": "mUnitType == kUnitTypeAirport || mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mAirTrafficType != 0 && (mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding)"
+ },
+ {
+  "property": "naval air base",
+  "file": "src/Empire Earth/AI Thread/EEAIAStarPathfindingGoalBase.cpp",
+  "function": "EEAIPathBlockerCollector::Add",
+  "now": "inUnit->mUnitClass->mCategory == kUnitCategoryNavalBuilding && inUnit->mUnitClass->mAirTrafficType != 0",
+  "ee": "mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mCategory == kUnitCategoryNavalBuilding && mAirTrafficType != 0"
+ },
+ {
+  "property": "naval air base",
+  "file": "src/Empire Earth/AI Thread/EEAIFunctionObjects.cpp",
+  "function": "EECPUGatheAircraftCarriersCount::CountRequest",
+  "now": "inClass->mCategory == kUnitCategoryNavalBuilding && inClass->mAirTrafficType",
+  "ee": "mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mCategory == kUnitCategoryNavalBuilding && mAirTrafficType != 0"
+ },
+ {
+  "property": "naval air base",
+  "file": "src/Empire Earth/AI Thread/EEAIFunctionObjects.cpp",
+  "function": "EECPUGatheAircraftCarriersCount::CountUnit",
+  "now": "inUnit->mUnitClass->mCategory == kUnitCategoryNavalBuilding && inUnit->mUnitClass->mAirTrafficType",
+  "ee": "mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mCategory == kUnitCategoryNavalBuilding && mAirTrafficType != 0"
+ },
+ {
+  "property": "naval air base",
+  "file": "src/Empire Earth/AI Thread/EEAIFunctionObjects.cpp",
+  "function": "EECPUGatheAircraftCarriersCount::CountUnits",
+  "now": "inClass->mCategory == kUnitCategoryNavalBuilding && inClass->mAirTrafficType",
+  "ee": "mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mCategory == kUnitCategoryNavalBuilding && mAirTrafficType != 0"
+ },
+ {
+  "property": "naval air base",
+  "file": "src/Empire Earth/AI Thread/EEAIFunctionObjects.cpp",
+  "function": "EEAIFOCurrentlyBuildableUnitScreener::Screen",
+  "now": "theBuilder->GetCategory() == kUnitCategoryNavalBuilding && theBuilder->GetAirTrafficType()",
+  "ee": "mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mCategory == kUnitCategoryNavalBuilding && mAirTrafficType != 0"
+ },
+ {
+  "property": "carrier",
+  "file": "src/Empire Earth/Communications/EEMessage.cpp",
+  "function": "EEMClearAirportCommands::Execute",
+  "now": "theClass->IsAirBase() && !theClass->IsLandBuilding()",
+  "ee": "mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "(mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding) && mAirTrafficType != 0"
+ },
+ {
+  "property": "air base",
+  "file": "src/Empire Earth/Scenario Manager/EESMEffect.cpp",
+  "function": "EESMEffect::TaskUnitsToArea",
+  "now": "theComplex->GetUnitClass()->IsAirBase()",
+  "ee": "mUnitType == kUnitTypeAirport || mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mAirTrafficType != 0 && (mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding)"
+ },
+ {
+  "property": "air base",
+  "file": "src/Empire Earth/Scenario Manager/EESMEffect.cpp",
+  "function": "EESMEffect::TaskUnitsToArea",
+  "now": "theComplex->GetUnitClass()->IsAirBase()",
+  "ee": "mUnitType == kUnitTypeAirport || mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mAirTrafficType != 0 && (mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding)"
+ },
+ {
+  "property": "air base",
+  "file": "src/Empire Earth/Scenario Manager/EESMEffect.cpp",
+  "function": "EESMEffect::TaskUnitsToArea",
+  "now": "theComplex->GetUnitClass()->IsAirBase()",
+  "ee": "mUnitType == kUnitTypeAirport || mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mAirTrafficType != 0 && (mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding)"
+ },
+ {
+  "property": "air base",
+  "file": "src/Empire Earth/Units/EEComplexUnit.cpp",
+  "function": "EEComplexUnit::ClearGoalQueue",
+  "now": "this->GetUnitClass()->IsAirBase()",
+  "ee": "mUnitType == kUnitTypeAirport || mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mAirTrafficType != 0 && (mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding)"
+ },
+ {
+  "property": "air base",
+  "file": "src/Empire Earth/Units/EEComplexUnit.cpp",
+  "function": "EEComplexUnit::SetDisabled",
+  "now": "this->GetUnitClass()->IsAirBase()",
+  "ee": "mUnitType == kUnitTypeAirport || mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mAirTrafficType != 0 && (mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding)"
+ },
+ {
+  "property": "air base",
+  "file": "src/Empire Earth/Units/EEComplexUnit.cpp",
+  "function": "EEComplexUnit::Halt",
+  "now": "this->GetUnitClass()->IsAirBase()",
+  "ee": "mUnitType == kUnitTypeAirport || mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mAirTrafficType != 0 && (mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding)"
+ },
+ {
+  "property": "carrier",
+  "file": "src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp",
+  "function": "EEAddBuildingRegion",
+  "now": "inUnit->GetUnitClass()->IsAirBase() && !inUnit->GetUnitClass()->IsLandBuilding()",
+  "ee": "mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "(mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding) && mAirTrafficType != 0"
+ },
+ {
+  "property": "air base",
+  "file": "src/Empire Earth/User Interface Thread/EEUICUnitIconBar.cpp",
+  "function": "EEUICUnitIconBar::MouseLButtonUp",
+  "now": "theFirst->GetUnitClass()->IsAirBase()",
+  "ee": "mUnitType == kUnitTypeAirport || mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mAirTrafficType != 0 && (mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding)"
+ },
+ {
+  "property": "air base",
+  "file": "src/Empire Earth/User Interface Thread/EEUIFMainGame.cpp",
+  "function": "EEGetAttackRangeKind",
+  "now": "theUnit->GetUnitClass()->IsAirBase()",
+  "ee": "mUnitType == kUnitTypeAirport || mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "mAirTrafficType != 0 && (mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding)"
+ },
+ {
+  "property": "carrier",
+  "file": "src/Empire Earth/Graphics Thread/EEGraphicalGoalManager.cpp",
+  "function": "EEGraphicalGoalManager::Rebuild",
+  "now": "theClass->IsAirBase() && !theClass->IsLandBuilding()",
+  "ee": "mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "(mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding) && mAirTrafficType != 0"
+ },
+ {
+  "property": "carrier",
+  "file": "src/Empire Earth/Units/EEUnitClass.cpp",
+  "function": "EEUnitClass::GetNumGoalQueues",
+  "now": "(this->IsAirBase() && !this->IsLandBuilding())",
+  "ee": "mUnitType == kUnitTypeS11EnterpriseAircraftCarrier || mUnitType == 0x7f",
+  "aoc": "(mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding) && mAirTrafficType != 0"
+ },
+ {
+  "property": "carrier",
+  "file": "include/ee/EEUnit.h",
+  "function": "EEUnitClass::HasRallyPoint",
+  "now": "(this->IsAirBase() && !this->IsLandBuilding())",
+  "ee": "(mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding) && mAirTrafficType != 0",
+  "aoc": "(mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategorySpaceBuilding) && mAirTrafficType != 0"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Calamities/EECCTimeWarp.cpp",
+  "function": "EECCTimeWarp::Stop",
+  "now": "theUnit->mUnitClass->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Communications/EEMessage.cpp",
+  "function": "EEMClearAirportCommands::Execute",
+  "now": "theClass->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Communications/EEMessage.cpp",
+  "function": "EEMReturnToBase::Execute",
+  "now": "theUnit->GetUnitClass()->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Communications/EEMessage.cpp",
+  "function": "EEMScrambleAircraft::Execute",
+  "now": "theAircraft->mUnitClass->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Communications/EEMessage.cpp",
+  "function": "EEMSetRallyGoal::Execute",
+  "now": "!theBuilding->mUnitClass->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory != kUnitCategoryAirplane",
+  "aoc": "mCategory != kUnitCategoryAirplane && mCategory != kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Communications/EEMessage.cpp",
+  "function": "EEMSetRallyGoal::Execute",
+  "now": "theUnit->mUnitClass->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Communications/EEMessage.cpp",
+  "function": "EEMStopActiveGroup::Execute",
+  "now": "theUnit->mUnitClass->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Scenario Manager/EESMEffect.cpp",
+  "function": "EESMEffect::FreezeUnits",
+  "now": "theClass->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Scenario Manager/EESMEffect.cpp",
+  "function": "EESMEffect::SetUnitsStance",
+  "now": "theUnit->GetUnitClass()->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Scenario Manager/EESMEffect.cpp",
+  "function": "EESMEffect::TaskUnitsToObject",
+  "now": "theFirst->GetUnitClass()->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Scenario Manager/EESMEffect.cpp",
+  "function": "EESMEffect::TaskUnitsToArea",
+  "now": "theUnit->GetUnitClass()->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Scenario Manager/EESMEffect.cpp",
+  "function": "EESMEffect::TaskUnitsToArea",
+  "now": "theUnit->GetUnitClass()->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Scenario Manager/EESMEffect.cpp",
+  "function": "EESMEffect::TaskUnitsToArea",
+  "now": "theFirst->GetUnitClass()->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Units/EESelectedGroup.cpp",
+  "function": "EESelectedGroup::Validate",
+  "now": "this->GetUnit(i)->mUnitClass->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Units/EEUGLocation.cpp",
+  "function": "EEUGLocation::Start",
+  "now": "!inUnit->mUnitClass->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory != kUnitCategoryAirplane",
+  "aoc": "mCategory != kUnitCategoryAirplane && mCategory != kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Physics Thread/EEAirTrafficControl.cpp",
+  "function": "EEAirTrafficControl::ReplaceUnits",
+  "now": "theOld->GetUnitClass()->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Physics Thread/EEAirTrafficControl.cpp",
+  "function": "EEAirTrafficControl::ReplaceUnits",
+  "now": "theNew->GetUnitClass()->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Units/EEComplexUnit.cpp",
+  "function": "EEComplexUnit::Halt",
+  "now": "this->GetUnitClass()->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Graphics Thread/EEGraphicalGoalManager.cpp",
+  "function": "EEGraphicalGoalManager::Rebuild",
+  "now": "theClass->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/UI Events/EEUIEHotKeyEvents.cpp",
+  "function": "IsSelectableAircraft",
+  "now": "theUnit->mUnitClass->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Units/EEUnit.cpp",
+  "function": "EEUnit::TakeHit",
+  "now": "theComplex->mUnitClass->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/Units/EEUnitClass.cpp",
+  "function": "EEUnitClass::GetNumGoalQueues",
+  "now": "this->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/AI Thread/EECPASGLand.cpp",
+  "function": "EECPASGLand::ChooseAirUnloadPoint",
+  "now": "!theUnits[i]->GetClass()->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType != kUnitTypeFarm",
+  "aoc": "mUnitType != kUnitTypeFarm && mUnitType != kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/AI Thread/EECPCivilizationManager.cpp",
+  "function": "EECPCivilizationManager::RepairBuildings",
+  "now": "!theClass->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType != kUnitTypeFarm",
+  "aoc": "mUnitType != kUnitTypeFarm && mUnitType != kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/AI Thread/EECPDefenseCommander.cpp",
+  "function": "EECPUGatherBuildingUnitsCount::CountUnit",
+  "now": "!theClass->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType != kUnitTypeFarm",
+  "aoc": "mUnitType != kUnitTypeFarm && mUnitType != kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/Units/EEGhostUnit.cpp",
+  "function": "EEPreviewPlacement",
+  "now": "theGhost->mUnitClass->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType == kUnitTypeFarm",
+  "aoc": "mUnitType == kUnitTypeFarm || mUnitType == kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/Units/EEUCBasicCitizen.cpp",
+  "function": "EEUCBasicCitizen::IsTileHeld",
+  "now": "!theUnit->mUnitClass->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType != kUnitTypeFarm",
+  "aoc": "mUnitType != kUnitTypeFarm && mUnitType != kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/Units/EEUGBuildRepair.cpp",
+  "function": "EEUGBuildRepair::IsAtBuildSite",
+  "now": "!theTarget->mUnitClass->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType != kUnitTypeFarm",
+  "aoc": "mUnitType != kUnitTypeFarm && mUnitType != kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/Units/EEUGBuildRepair.cpp",
+  "function": "EEUGBuildRepair::EvaluateCondition",
+  "now": "!this->mTarget->mUnitClass->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType != kUnitTypeFarm",
+  "aoc": "mUnitType != kUnitTypeFarm && mUnitType != kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/Units/EEUGBuildRepair.cpp",
+  "function": "EEUGBuildRepair::BeginRepair",
+  "now": "!this->mTarget->mUnitClass->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType != kUnitTypeFarm",
+  "aoc": "mUnitType != kUnitTypeFarm && mUnitType != kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp",
+  "function": "EEFindPlaceOnTile",
+  "now": "theClass->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType == kUnitTypeFarm",
+  "aoc": "mUnitType == kUnitTypeFarm || mUnitType == kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp",
+  "function": "EEMakeBuilding",
+  "now": "!theUnit->mUnitClass->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType != kUnitTypeFarm",
+  "aoc": "mUnitType != kUnitTypeFarm && mUnitType != kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp",
+  "function": "EEFindFreeFarm",
+  "now": "!theOther->GetClass()->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType != kUnitTypeFarm",
+  "aoc": "mUnitType != kUnitTypeFarm && mUnitType != kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/User Interface Thread/EEUIFMGStatusButton.cpp",
+  "function": "EEModeBuild",
+  "now": "theGhost->mUnitClass->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType == kUnitTypeFarm",
+  "aoc": "mUnitType == kUnitTypeFarm || mUnitType == kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/User Interface Thread/EEUIFMGStatusButton.cpp",
+  "function": "EEModeBuild",
+  "now": "!theGhost->mUnitClass->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType != kUnitTypeFarm",
+  "aoc": "mUnitType != kUnitTypeFarm && mUnitType != kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "transport class",
+  "file": "src/Empire Earth/Actions/EEAMouseClick.cpp",
+  "function": "EEUnitClass::IsTransport",
+  "now": "dynamic_cast<EEUCTransport*>(this) != NULL",
+  "ee": "mCategory == kUnitCategoryLandTransport || mCategory == kUnitCategoryHelicopterTransport || mCategory == kUnitCategoryNavalTransport || mCategory == kUnitCategoryFortress",
+  "aoc": "mCategory == kUnitCategoryLandTransport || mCategory == kUnitCategoryHelicopterTransport || mCategory == kUnitCategoryNavalTransport || mCategory == kUnitCategorySpaceTransport || mCategory == kUnitCategoryFortress"
+ },
+ {
+  "property": "land building class",
+  "file": "src/Empire Earth/Units/EEUnitClass.cpp",
+  "function": "EEUnitClass::GetElevationFactor",
+  "now": "(inTarget->mUnitClass->IsBuilding() && inTarget->mUnitClass->IsLandBuilding())",
+  "ee": "mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryBuilding19 || mCategory == kUnitCategoryMiningBuilding || mCategory == kUnitCategoryGate",
+  "aoc": "mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryBuilding19 || mCategory == kUnitCategoryMiningBuilding || mCategory == kUnitCategoryBuildingPriest || mCategory == kUnitCategoryGate"
+ },
+ {
+  "property": "priest",
+  "file": "src/Empire Earth/AI Thread/EECPASGUMechProphet.cpp",
+  "function": "EEUnitClass::IsPriest",
+  "now": "this->HasRole(kUnitRolePriest)",
+  "ee": "mCategory == kUnitCategoryLandPriest || mCategory == kUnitCategoryNavalPriest || mCategory == kUnitCategoryHelicopterPriest",
+  "aoc": "mCategory == kUnitCategoryLandPriest || mCategory == kUnitCategoryNavalPriest || mCategory == kUnitCategoryHelicopterPriest || mCategory == kUnitCategoryBuildingPriest"
+ },
+ {
+  "property": "player_missile",
+  "file": "src/Empire Earth/Graphics Thread/EEUnitPicker.cpp",
+  "function": "EEUnitPicker::PickUnitsOfType",
+  "now": "!theUnit->mUnitClass->HasRole(kUnitRolePlayerMissile)",
+  "ee": "true",
+  "aoc": "mUnitType != kUnitTypeCpICBM"
+ },
+ {
+  "property": "player_missile",
+  "file": "src/Empire Earth/Graphics Thread/EEUnitPicker.cpp",
+  "function": "EEUnitPicker::PickUnitsInRectangle",
+  "now": "!theClass->HasRole(kUnitRolePlayerMissile)",
+  "ee": "true",
+  "aoc": "mUnitType != kUnitTypeCpICBM"
+ },
+ {
+  "property": "player_missile",
+  "file": "src/Empire Earth/Graphics Thread/EEUnitPicker.cpp",
+  "function": "EEUnitPicker::AddUnit",
+  "now": "!theClass->HasRole(kUnitRolePlayerMissile)",
+  "ee": "true",
+  "aoc": "mUnitType != kUnitTypeCpICBM"
+ },
+ {
+  "property": "player_missile",
+  "file": "src/Empire Earth/Units/EEUCMissile.cpp",
+  "function": "EEUCMissile::UnitCreated",
+  "now": "inUnit->mUnitClass->HasRole(kUnitRolePlayerMissile)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeCpICBM"
+ },
+ {
+  "property": "carrier aircraft",
+  "file": "src/Empire Earth/Physics Thread/EEPMAirplane.cpp",
+  "function": "EEPMAirplane::Step0",
+  "now": "theClass->mAirTrafficType == 2 || theClass->mAirTrafficType == 4",
+  "ee": "mAirTrafficType == 2",
+  "aoc": "mAirTrafficType == 2 || mAirTrafficType == 4"
+ },
+ {
+  "property": "carrier aircraft",
+  "file": "src/Empire Earth/Physics Thread/EEPMAirplane.cpp",
+  "function": "EEPMAirplane::Step1",
+  "now": "theClass->mAirTrafficType == 2 || theClass->mAirTrafficType == 4",
+  "ee": "mAirTrafficType == 2",
+  "aoc": "mAirTrafficType == 2 || mAirTrafficType == 4"
+ },
+ {
+  "property": "carrier aircraft",
+  "file": "src/Empire Earth/Physics Thread/EEPMAirplane.cpp",
+  "function": "EEPMAirplane::SpeedMode",
+  "now": "inUnit->mUnitClass->mAirTrafficType == 2 || inUnit->mUnitClass->mAirTrafficType == 4",
+  "ee": "mAirTrafficType == 2",
+  "aoc": "mAirTrafficType == 2 || mAirTrafficType == 4"
+ },
+ {
+  "property": "carrier aircraft",
+  "file": "src/Empire Earth/Physics Thread/EEPMAirplane.cpp",
+  "function": "EEPMAirplane::Step2",
+  "now": "theClass->mAirTrafficType == 2 || theClass->mAirTrafficType == 4",
+  "ee": "mAirTrafficType == 2",
+  "aoc": "mAirTrafficType == 2 || mAirTrafficType == 4"
+ },
+ {
+  "property": "carrier aircraft",
+  "file": "src/Empire Earth/Physics Thread/EEPMAirplane.cpp",
+  "function": "EEPMAirplane::IsDocked",
+  "now": "(inUnit->mUnitClass->mAirTrafficType == 2 || inUnit->mUnitClass->mAirTrafficType == 4)",
+  "ee": "mAirTrafficType == 2",
+  "aoc": "mAirTrafficType == 2 || mAirTrafficType == 4"
+ },
+ {
+  "property": "carrier aircraft",
+  "file": "src/Empire Earth/Physics Thread/EEPMAirplane.cpp",
+  "function": "EEPMAirplane::Step4",
+  "now": "theClass->mAirTrafficType == 2 || theClass->mAirTrafficType == 4",
+  "ee": "mAirTrafficType == 2",
+  "aoc": "mAirTrafficType == 2 || mAirTrafficType == 4"
+ },
+ {
+  "property": "carrier aircraft",
+  "file": "src/Empire Earth/Units/EEUCAirplane.cpp",
+  "function": "EEUCAirplane::ActionChanged",
+  "now": "inUnit->mUnitClass->mAirTrafficType == 2 || inUnit->mUnitClass->mAirTrafficType == 4",
+  "ee": "mAirTrafficType == 2",
+  "aoc": "mAirTrafficType == 2 || mAirTrafficType == 4"
+ },
+ {
+  "property": "carrier aircraft",
+  "file": "src/Empire Earth/Units/EEUCAirplane.cpp",
+  "function": "EEUCAirplane::ActionChanged",
+  "now": "(inUnit->mUnitClass->mAirTrafficType == 2 || inUnit->mUnitClass->mAirTrafficType == 4)",
+  "ee": "mAirTrafficType == 2",
+  "aoc": "mAirTrafficType == 2 || mAirTrafficType == 4"
+ },
+ {
+  "property": "carrier aircraft",
+  "file": "src/Empire Earth/Units/EEUCAirplane.cpp",
+  "function": "EEUCAirplane::HasArrived",
+  "now": "this->mAirTrafficType != 2 && this->mAirTrafficType != 4",
+  "ee": "mAirTrafficType != 2",
+  "aoc": "mAirTrafficType != 2 && mAirTrafficType != 4"
+ },
+ {
+  "property": "carrier aircraft",
+  "file": "src/Empire Earth/Units/EEUCAirplane.cpp",
+  "function": "EEUCAirplane::EvaluateCondition",
+  "now": "inUnit->GetUnitClass()->mAirTrafficType == 2 || inUnit->GetUnitClass()->mAirTrafficType == 4",
+  "ee": "mAirTrafficType == 2",
+  "aoc": "mAirTrafficType == 2 || mAirTrafficType == 4"
+ },
+ {
+  "property": "carrier aircraft",
+  "file": "src/Empire Earth/Units/EEUCAirplane.cpp",
+  "function": "EEUCAirplane::EvaluateCondition",
+  "now": "inUnit->GetUnitClass()->mAirTrafficType == 2 || inUnit->GetUnitClass()->mAirTrafficType == 4",
+  "ee": "mAirTrafficType == 2",
+  "aoc": "mAirTrafficType == 2 || mAirTrafficType == 4"
+ },
+ {
+  "property": "space carrier",
+  "file": "src/Empire Earth/AI Thread/EEAIFunctionObjects.cpp",
+  "function": "EEAIFOUnitsToKillForMilitary::CanKill",
+  "now": "inUnit->mUnitClass->mAIKind != kAIKindSpaceCarrier",
+  "ee": "true",
+  "aoc": "mUnitType != kUnitTypeSp15SpaceCarrier"
+ },
+ {
+  "property": "space carrier",
+  "file": "src/Empire Earth/AI Thread/EEAIFunctionObjects.cpp",
+  "function": "EEAIFOUnitsToKillForMilitary::GetKillScore",
+  "now": "inUnit->mUnitClass->mAIKind != kAIKindSpaceCarrier",
+  "ee": "true",
+  "aoc": "mUnitType != kUnitTypeSp15SpaceCarrier"
+ },
+ {
+  "property": "space carrier",
+  "file": "src/Empire Earth/Units/EEUCBuilding.cpp",
+  "function": "EEUCBuilding::ActionChanged",
+  "now": "inUnit->mUnitClass->mAIKind == kAIKindAircraftCarrier || inUnit->mUnitClass->mAIKind == kAIKindSpaceCarrier",
+  "ee": "mAIKind == kAIKindAircraftCarrier",
+  "aoc": "mAIKind == kAIKindAircraftCarrier || mUnitType == kUnitTypeSp15SpaceCarrier"
+ },
+ {
+  "property": "space carrier",
+  "file": "src/Empire Earth/Communications/EEClient.cpp",
+  "function": "EESendGroupCommand",
+  "now": "theClass->mAIKind == kAIKindAircraftCarrier || theClass->mAIKind == kAIKindSpaceCarrier || theClass->mUnitType == kUnitTypeAirport",
+  "ee": "mAIKind == kAIKindAircraftCarrier || mUnitType == kUnitTypeAirport",
+  "aoc": "mAIKind == kAIKindAircraftCarrier || mAIKind == kAIKindSpaceCarrier || mUnitType == kUnitTypeAirport"
+ },
+ {
+  "property": "stores_missiles",
+  "file": "src/Empire Earth/Units/EEActiveGroup.cpp",
+  "function": "EEActiveGroup::SpreadAroundUnit",
+  "now": "theUnit->mUnitClass->mUnitType == kUnitTypeAirport || theUnit->mUnitClass->mAIKind == kAIKindAircraftCarrier || theUnit->mUnitClass->mAIKind == kAIKindSpaceCarrier || theUnit->mUnitClass->HasRole(kUnitRoleStoresMissiles)",
+  "ee": "mUnitType == kUnitTypeAirport || mAIKind == kAIKindAircraftCarrier",
+  "aoc": "mUnitType == kUnitTypeAirport || mAIKind == kAIKindAircraftCarrier || mAIKind == kAIKindSpaceCarrier || mUnitType == kUnitTypeCpMissileBase"
+ },
+ {
+  "property": "stores_missiles",
+  "file": "src/Empire Earth/User Interface Thread/EEUIFMainGame.cpp",
+  "function": "EEGetAttackRangeKind",
+  "now": "theUnit->GetUnitClass()->HasRole(kUnitRoleStoresMissiles)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeCpMissileBase"
+ },
+ {
+  "property": "unloads_anywhere",
+  "file": "src/Empire Earth/Units/EEUGUnloadTransport.cpp",
+  "function": "EEUGUnloadTransport::IsInUnloadRange",
+  "now": "this->mTransport->mUnitClass->HasRole(kUnitRoleUnloadsAnywhere)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeTeleporter"
+ },
+ {
+  "property": "unloads_anywhere",
+  "file": "src/Empire Earth/Units/EEUCFortress.cpp",
+  "function": "EEUCFortress::FindUnloadTiles",
+  "now": "!this->HasRole(kUnitRoleUnloadsAnywhere)",
+  "ee": "true",
+  "aoc": "mUnitType != kUnitTypeTeleporter"
+ },
+ {
+  "property": "unloads_anywhere",
+  "file": "src/Empire Earth/Units/EEUCFortress.cpp",
+  "function": "EEUCFortress::CanUnloadAt",
+  "now": "!this->HasRole(kUnitRoleUnloadsAnywhere)",
+  "ee": "true",
+  "aoc": "mUnitType != kUnitTypeTeleporter"
+ },
+ {
+  "property": "unloads_anywhere",
+  "file": "src/Empire Earth/Units/EEComplexUnit.cpp",
+  "function": "EEComplexUnit::UnloadCargoAtTile",
+  "now": "this->GetUnitClass()->HasRole(kUnitRoleUnloadsAnywhere)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeTeleporter"
+ },
+ {
+  "property": "acts_at_heal_range",
+  "file": "src/Empire Earth/Units/EEUnitClassUpgrade.cpp",
+  "function": "EEUnitClassUpgrade::SetRange",
+  "now": "this->mUnitClass->HasRole(kUnitRoleActsAtHealRange)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeX04RomanLegionnaire"
+ },
+ {
+  "property": "shore_site",
+  "file": "src/Empire Earth/AI Thread/EECPUnitManager.cpp",
+  "function": "EECPUnitManager::FindBuilder",
+  "now": "gUnitClassTable[inUnitClass]->HasRole(kUnitRoleShoreSite)",
+  "ee": "mUnitType == kUnitTypeDock || mUnitType == kUnitTypeNavyYard",
+  "aoc": "mUnitType == 0x24 || mUnitType == 0x41 || mUnitType == 0x2d8 || mUnitType == 0x302 || mUnitType == 0x31f"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/Units/EEUGBuildRepair.cpp",
+  "function": "EEUGBuildRepair::Work",
+  "now": "gUnitClassTable[this->mTargetType]->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType == 0x2a",
+  "aoc": "mUnitType == 0x2a || mUnitType == 0x33a"
+ },
+ {
+  "property": "space transport",
+  "file": "src/Empire Earth/AI Thread/EEAIFunctionObjects.cpp",
+  "function": "EEAIFOAcceptableComputerPlayerExplorerUnitScreener::Screen",
+  "now": "inClass->mCategory != kUnitCategorySpaceTransport",
+  "ee": "true",
+  "aoc": "mUnitType != 0x2f4"
+ },
+ {
+  "property": "food_drop_site",
+  "file": "src/Empire Earth/Units/EEUGBuildRepair.cpp",
+  "function": "EEUGBuildRepair::FindNextWork",
+  "now": "this->mTarget->mUnitClass->HasRole(kUnitRoleFoodDropSite)",
+  "ee": "mUnitType == kUnitTypeGranaryImproved || mUnitType == kUnitTypeGranary",
+  "aoc": "mUnitType == kUnitTypeGranaryImproved || mUnitType == kUnitTypeGranary || mUnitType == kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "not_land_favorite",
+  "file": "src/Empire Earth/Scenario Manager/EESMEffect.cpp",
+  "function": "EESMEffect::SetFavoriteUnits",
+  "now": "!theClass->HasRole(kUnitRoleNotLandFavorite)",
+  "ee": "!(mCategory == kUnitCategoryAmbient || mCategory == kUnitCategoryResource || mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryNaval || mCategory == kUnitCategoryProjectile || mCategory == kUnitCategorySubmergedNaval || mCategory == kUnitCategoryBomb || mCategory == kUnitCategoryMissile || mCategory == kUnitCategoryNavalPriest || mCategory == kUnitCategoryHelicopterTransport || mCategory == kUnitCategoryNavalTransport || mCategory == kUnitCategoryBuilding19 || mCategory == kUnitCategoryTorpedo || mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategoryNavalCitizen || mCategory == kUnitCategoryMiningBuilding || mCategory == kUnitCategoryGate)",
+  "aoc": "!(mCategory == kUnitCategoryAmbient || mCategory == kUnitCategoryResource || mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryNaval || mCategory == kUnitCategoryProjectile || mCategory == kUnitCategorySubmergedNaval || mCategory == kUnitCategoryBomb || mCategory == kUnitCategoryMissile || mCategory == kUnitCategoryNavalPriest || mCategory == kUnitCategoryHelicopterTransport || mCategory == kUnitCategoryNavalTransport || mCategory == kUnitCategoryBuilding19 || mCategory == kUnitCategoryTorpedo || mCategory == kUnitCategoryNavalBuilding || mCategory == kUnitCategoryNavalCitizen || mCategory == kUnitCategoryMiningBuilding || mCategory == kUnitCategoryGate || mCategory == kUnitCategorySpaceship || mCategory == kUnitCategorySpaceBuilding || mCategory == kUnitCategorySpaceTransport || mCategory == kUnitCategoryPlanetSpaceship)"
+ },
+ {
+  "property": "flies_straight",
+  "file": "src/Empire Earth/Physics Thread/EEPMProjectile.cpp",
+  "function": "EEPMProjectile::Step0",
+  "now": "inUnit->mUnitClass->HasRole(kUnitRoleFliesStraight)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeMeteor"
+ },
+ {
+  "property": "not_pushed_aside",
+  "file": "src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp",
+  "function": "EEIsUnitMovable",
+  "now": "theClass->HasRole(kUnitRoleNotPushedAside)",
+  "ee": "mCategory == kUnitCategoryAmbient || mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryProjectile || mCategory == kUnitCategorySubmergedNaval || mCategory == kUnitCategoryBomb || mCategory == kUnitCategoryMissile || mCategory == kUnitCategoryBuilding19 || mCategory == kUnitCategoryTorpedo || mCategory == kUnitCategoryMiningBuilding || mCategory == kUnitCategoryGate || mCategory == kUnitCategoryFortress",
+  "aoc": "mCategory == kUnitCategoryAmbient || mCategory == kUnitCategoryBuilding || mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryProjectile || mCategory == kUnitCategorySubmergedNaval || mCategory == kUnitCategoryBomb || mCategory == kUnitCategoryMissile || mCategory == kUnitCategoryBuilding19 || mCategory == kUnitCategoryTorpedo || mCategory == kUnitCategoryMiningBuilding || mCategory == kUnitCategoryGate || mCategory == kUnitCategoryFortress || mCategory == kUnitCategoryBuildingPriest || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "travels_between_planets",
+  "file": "src/Empire Earth/AI Thread/EECPAttackGroup.cpp",
+  "function": "EECPAttackGroup::GetSubGroupKind",
+  "now": "inClass->HasRole(kUnitRoleTravelsBetweenPlanets)",
+  "ee": "false",
+  "aoc": "mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "travels_between_planets",
+  "file": "src/Empire Earth/AI Thread/EECPAttackSubGroup.cpp",
+  "function": "EECPAttackSubGroup::AddUnit",
+  "now": "inUnit->mUnitClass->HasRole(kUnitRoleTravelsBetweenPlanets)",
+  "ee": "false",
+  "aoc": "mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "travels_between_planets",
+  "file": "src/Empire Earth/Units/EEComplexUnit.cpp",
+  "function": "EEComplexUnit::FindContacts",
+  "now": "theClass->HasRole(kUnitRoleTravelsBetweenPlanets)",
+  "ee": "false",
+  "aoc": "mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "travels_between_planets",
+  "file": "src/Empire Earth/Units/EEComplexUnit.cpp",
+  "function": "EEComplexUnit::FindContacts",
+  "now": "theOther->HasRole(kUnitRoleTravelsBetweenPlanets)",
+  "ee": "false",
+  "aoc": "mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "spaced_from_own_kind",
+  "file": "src/Empire Earth/AI Thread/EECPBuildManager.cpp",
+  "function": "EECPBuildManager::FindTowerSite",
+  "now": "gUnitClassTable[inUnitClass]->HasRole(kUnitRoleSpacedFromOwnKind)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypePriestTower"
+ },
+ {
+  "property": "spaced_from_own_kind",
+  "file": "src/Empire Earth/AI Thread/EECPBuildManager.cpp",
+  "function": "EECPBuildManager::FindTowerSite",
+  "now": "gUnitClassTable[inUnitClass]->HasRole(kUnitRoleSpacedFromOwnKind)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypePriestTower"
+ },
+ {
+  "property": "spaced_from_own_kind",
+  "file": "src/Empire Earth/AI Thread/EECPBuildManager.cpp",
+  "function": "EECPBuildManager::FindTowerSite",
+  "now": "gUnitClassTable[inUnitClass]->HasRole(kUnitRoleSpacedFromOwnKind)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypePriestTower"
+ },
+ {
+  "property": "enters_navy_yards",
+  "file": "src/Empire Earth/Units/EEUnitClass.cpp",
+  "function": "EEUnitClass::CanEnter",
+  "now": "this->HasRole(kUnitRoleEntersNavyYards)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeCatalina"
+ },
+ {
+  "property": "space carrier",
+  "file": "src/Empire Earth/Units/EEUnitClass.cpp",
+  "function": "EEUnitClass::CanEnter",
+  "now": "this->mCategory == kUnitCategoryPlanetSpaceship",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeSp15SpaceFighter"
+ },
+ {
+  "property": "space carrier",
+  "file": "src/Empire Earth/Units/EEUnitClass.cpp",
+  "function": "EEUnitClass::CanEnter",
+  "now": "inClass->mCategory == kUnitCategorySpaceBuilding",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeSp15SpaceCarrier"
+ },
+ {
+  "property": "starts_full_power",
+  "file": "src/Empire Earth/Units/EEUCLand.cpp",
+  "function": "EEUCLand::UnitCreated",
+  "now": "inUnit->mUnitClass->HasRole(kUnitRoleStartsFullPower)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeInf10RadioMan"
+ },
+ {
+  "property": "sinks_on_death",
+  "file": "src/Empire Earth/Units/EEUCBuilding.cpp",
+  "function": "EEUCBuilding::EvaluateCondition",
+  "now": "!inUnit->mUnitClass->HasRole(kUnitRoleSinksOnDeath)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeSpaceTurret || mUnitType == kUnitTypeOrbitalSpaceStation || mUnitType == kUnitTypeSpaceDock"
+ },
+ {
+  "property": "regrows",
+  "file": "src/Empire Earth/Units/EEUnit.cpp",
+  "function": "EEUnit::RegrowForest",
+  "now": "!this->mUnitClass->HasRole(kUnitRoleRegrows)",
+  "ee": "false",
+  "aoc": "mUnitType == 0x2fb || mUnitType == 0x306 || mUnitType == 0x307 || (mUnitType >= 0x340 && mUnitType <= 0x345) || mUnitType == 0x348 || mUnitType == 0x24b || mUnitType == 0x24c"
+ },
+ {
+  "property": "tints_target",
+  "file": "src/Empire Earth/Units/EEUCBomb.cpp",
+  "function": "EEUCBomb::Update",
+  "now": "inUnit->mUnitClass->HasRole(kUnitRoleTintsTarget)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeBombForSASExplosiveExpert"
+ },
+ {
+  "property": "counts_as_attacker",
+  "file": "src/Empire Earth/Units/EEActiveGroup.cpp",
+  "function": "EEActiveGroup::KeepAttackers",
+  "now": "theClass->HasRole(kUnitRoleCountsAsAttacker)",
+  "ee": "mUnitType == kUnitTypeHurricane || mUnitType == kUnitTypeAntiMatterStorm || mUnitType == kUnitTypeBalloon09HotAirBalloon || mUnitType == kUnitTypeBalloon10ObservationBalloon",
+  "aoc": "mUnitType == kUnitTypeHurricane || mUnitType == kUnitTypeAntiMatterStorm || mUnitType == kUnitTypeBalloon09HotAirBalloon || mUnitType == kUnitTypeBalloon10ObservationBalloon || mUnitType == kUnitTypeCpMissileBase"
+ },
+ {
+  "property": "shows_range_circle",
+  "file": "src/Empire Earth/Graphics Thread/EERenderObject.cpp",
+  "function": "EERenderObject::FillUnit",
+  "now": "theComplex->mUnitClass->HasRole(kUnitRoleShowsRangeCircle)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypePriestTower"
+ },
+ {
+  "property": "acts_at_heal_range",
+  "file": "src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp",
+  "function": "EEGetFiringPosition",
+  "now": "theClass->HasRole(kUnitRoleActsAtHealRange)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeX04RomanLegionnaire"
+ },
+ {
+  "property": "acts_at_heal_range",
+  "file": "src/Empire Earth/Units/EEComplexUnit.cpp",
+  "function": "EEComplexUnit::IsInReach",
+  "now": "theClass->HasRole(kUnitRoleActsAtHealRange)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeX04RomanLegionnaire"
+ },
+ {
+  "property": "dies_without_effects",
+  "file": "src/Empire Earth/Units/EEUnitClass.cpp",
+  "function": "EEUnitClass::UnitDied",
+  "now": "!inUnit->mUnitClass->HasRole(kUnitRoleDiesWithoutEffects)",
+  "ee": "true",
+  "aoc": "mUnitType != kUnitTypeCpICBM"
+ },
+ {
+  "property": "farm",
+  "file": "src/Empire Earth/AI Thread/EECPBuildManager.cpp",
+  "function": "EECPBuildManager::QueueBuilding",
+  "now": "!gUnitClassTable[inUnitClass]->HasRole(kUnitRoleFarm)",
+  "ee": "mUnitType != 0x2a",
+  "aoc": "mUnitType != 0x2a && mUnitType != 0x33a"
+ },
+ {
+  "property": "priest family",
+  "file": "src/Empire Earth/AI Thread/EECPASGSpaceTransport.cpp",
+  "function": "EECPASGStats::Add",
+  "now": "inUnit->GetUnitClass()->mFamily == kUnitFamilyPriest",
+  "ee": "mUnitType == kUnitTypePriest",
+  "aoc": "mUnitType == kUnitTypePriest || mUnitType == kUnitTypeEmissary"
+ },
+ {
+  "property": "farm with food",
+  "file": "src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp",
+  "function": "EEFindFreeFarm",
+  "now": "theOther->GetClass()->mResourceAmount != 0",
+  "where": "theOther->GetClass()->HasRole(kUnitRoleFarm)",
+  "ee": "true",
+  "aoc": "mUnitType == kUnitTypeFarm"
+ },
+ {
+  "property": "leaves_units_in_footprint",
+  "file": "src/Empire Earth/Player/EEPlayer.cpp",
+  "function": "EEPlayer::ClearFootprint",
+  "now": "inUnit->mUnitClass->HasRole(kUnitRoleLeavesUnitsInFootprint)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeRoboticFarm"
+ },
+ {
+  "property": "power regeneration",
+  "file": "src/Empire Earth/Units/EEUCFortress.cpp",
+  "function": "EEUCFortress::Update",
+  "now": "inUnit->mUnitClass->mPowerRegeneration != 0",
+  "where": "dynamic_cast<EEUCFortress*>(this) != NULL",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeTeleporter"
+ },
+ {
+  "property": "converts_by_attack",
+  "file": "src/Empire Earth/AI Thread/EECPAttackSubGroup.cpp",
+  "function": "EEUnitClass::IsCrusader",
+  "now": "this->HasRole(kUnitRoleConvertsByAttack)",
+  "ee": null,
+  "aoc": "mUnitType == kUnitTypeInf04ShortSwordCrusader || mUnitType == kUnitTypeInf06LongSwordCrusader || mUnitType == kUnitTypeCav04BronzeSpearCavalryCrusader || mUnitType == kUnitTypeCav06KnightCrusader"
+ },
+ {
+  "property": "airplane",
+  "file": "src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp",
+  "function": "EEConvertUnit",
+  "now": "theClass->HasRole(kUnitRoleAirplane)",
+  "ee": "mCategory == kUnitCategoryAirplane",
+  "aoc": "mCategory == kUnitCategoryAirplane || mCategory == kUnitCategoryPlanetSpaceship"
+ },
+ {
+  "property": "space fighter family",
+  "file": "src/Empire Earth/User Interface Thread/EEUICUnitIconBar.cpp",
+  "function": "EEUICUnitIconBar::MouseLButtonUp",
+  "now": "theClass->mFamily == kUnitFamilyAircraft || theClass->mFamily == kUnitFamilySpaceFighter",
+  "ee": "mFamily == kUnitFamilyAircraft",
+  "aoc": "mFamily == kUnitFamilyAircraft || mFamily == kUnitFamilySpaceFighter"
+ },
+ {
+  "property": "space fighter family",
+  "file": "src/Empire Earth/Physics Thread/EEAirTrafficControl.cpp",
+  "function": "EEAirTrafficControl::ClearAirportQueue",
+  "now": "(*theItem).mUnit->GetUnitClass()->mFamily == kUnitFamilyAircraft || (*theItem).mUnit->GetUnitClass()->mFamily == kUnitFamilySpaceFighter",
+  "ee": "mFamily == kUnitFamilyAircraft",
+  "aoc": "mFamily == kUnitFamilyAircraft || mFamily == kUnitFamilySpaceFighter"
+ },
+ {
+  "property": "priest family",
+  "file": "src/Empire Earth/AI Thread/EECPAttackGroup.cpp",
+  "function": "EECPCreateSubGroupUnit",
+  "now": "theClass->mFamily == kUnitFamilyPriest",
+  "where": "theClass->IsPriest()",
+  "ee": "mUnitType == kUnitTypePriest",
+  "aoc": "mUnitType == kUnitTypePriest || mUnitType == kUnitTypeEmissary"
+ },
+ {
+  "property": "special_attack_main_gun",
+  "file": "src/Empire Earth/Units/EEUnitClass.cpp",
+  "function": "EEUnitClass::FacesPoint",
+  "now": "inUnit->mUnitClass->HasRole(kUnitRoleSpecialAttackMainGun)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeSp15CapitalShip || mUnitType == kUnitTypeCapitalShipYamato"
+ },
+ {
+  "property": "orbits_planet",
+  "file": "src/Empire Earth/Units/EEUnitClass.cpp",
+  "function": "EEUnitClass::CreateUnitAt",
+  "now": "this->HasRole(kUnitRoleOrbitsPlanet)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeSpaceDock || mUnitType == kUnitTypeSpaceTurret || mUnitType == kUnitTypeOrbitalSpaceStation"
+ },
+ {
+  "property": "orbits_planet",
+  "file": "src/Empire Earth/Units/EEUnitClass.cpp",
+  "function": "EEUnitClass::CreateUnit",
+  "now": "this->HasRole(kUnitRoleOrbitsPlanet)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeSpaceDock || mUnitType == kUnitTypeSpaceTurret || mUnitType == kUnitTypeOrbitalSpaceStation"
+ },
+ {
+  "property": "enables_space_travel",
+  "file": "src/Empire Earth/AI Thread/EECPCombatManager.cpp",
+  "function": "EECPCombatManager::Attack",
+  "now": "gUnitClassTable[c]->HasRole(kUnitRoleEnablesSpaceTravel)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeSpaceDock"
+ },
+ {
+  "property": "hides_icon_until_built",
+  "file": "src/Empire Earth/Graphics Thread/EEE3DIcon.cpp",
+  "function": "EEE3DIcon::Queue",
+  "now": "theUnit->mUnitClass->HasRole(kUnitRoleHidesIconUntilBuilt)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeMarketCP"
+ },
+ {
+  "property": "explores_any_continent",
+  "file": "src/Empire Earth/Units/EEUGExplore.cpp",
+  "function": "EEUGExplore::FindNextTile",
+  "now": "!inUnit->mUnitClass->HasRole(kUnitRoleExploresAnyContinent)",
+  "ee": "true",
+  "aoc": "mUnitType != kUnitTypeSp15SpaceFighter"
+ },
+ {
+  "property": "chosen_in_threes",
+  "file": "src/Empire Earth/AI Thread/EEArtificialIntelligence.cpp",
+  "function": "EEAIGetUnitTypeWeight",
+  "now": "gUnitClassTable[inUnitType]->HasRole(kUnitRoleChosenInThrees)",
+  "ee": "false",
+  "aoc": "mUnitType == kUnitTypeSp15SpaceFighter"
+ }
+]

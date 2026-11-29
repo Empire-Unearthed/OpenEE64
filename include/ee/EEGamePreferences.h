@@ -1,0 +1,180 @@
+// (RECONSTRUCTION; file name inferred; class and member names are provisional). The
+// game settings at 0x530308, kept in config.ini (the original: the registry; vptr URegistry's after its inline ctor 0x13281e; an EEGameOptions at +4;
+// init chain 0x13eaeb). The lobby's Start stores the started game's options (0x136b49: copies them when it is a new
+// game, then saves).
+#ifndef EE_EEGAMEPREFERENCES_H
+#define EE_EEGAMEPREFERENCES_H
+
+// Requires ee/EEGameOptions.h (and lle/UString.h, lle/UWideString.h).
+#include "lle/UConfig.h"
+#include "ee/EEModData.h"   // DEVIATION (AoC as a mod): EE_DATA, for the variables a native mod reads
+
+// The preference values (sizeof 0x5e0): the ctor 0x1324f8 (the defaults) and the dtor
+// 0x132466 are out of line in Empire Earth's preferences unit; the copy ctor is implicit (the game settings unit's
+// COMDAT 0x1d720d copies every member: EEGameOptions' copy ctor, 7 UWideString and 8 UString copy ctors, 42 dword and
+// 32 byte moves). The settings events pass it by value. Member types from the ctor's stores (fld vs mov), names from
+// the registry keys of the save 0x135943 where it writes the member, else by offset (provisional name). Several members
+// are
+// also declared as separate globals by other units (the addresses in the comments): they are these members.
+class EEGameSettings {
+public:
+    EEGameSettings();                       // 0x1324f8
+    ~EEGameSettings();                      // 0x132466
+    // inline (the local servers' ctor argument is loaded into eax before the other pushes: SIE Start 0x1e8310, SPE
+    // RandomMap 0x1e8d4c; provisional name)
+    long GetNetworkAdapter() const { return this->mNetworkAdapter; }
+    long GetScreenID() const { return this->mScreenID; }  // inline (Empire Earth.cpp loads it into a register first; 0x14382b)
+    long GetScreenMode() const { return this->mScreenMode; }  // inline (same sign: 0x14265e ActivateScreen)
+    float GetSideScrollSpeed() const { return this->mSideScrollSpeed; }  // inline (EEAScroll 0x478e loads it first)
+    bool GetFullScreen() const { return this->mFullScreen; }  // inline (Empire Earth.cpp 0x140306/0x1444d0)
+
+    EEGameOptions mGameOptions;             // +0x000 (the single-player random map starts from it)
+    UWideString mHostGameName;              // +0x40c "Host Game Name"
+    // inline: the grab scroll event copies the value to a temporary before its GetValue call (0x1d9a51)
+    float GetGrabScrollSpeed() const { return this->mGrabScrollSpeed; }
+    float GetMaxNumberOfSounds() const { return this->mMaxNumberOfSounds; }  // inline (EEInitializeSounds 0x543557 copies it to a frame temp before GetMaxChannels' call)
+    float GetMusicVolume() const { return this->mMusicVolume; }  // inline (the music fades compare it as a value)
+    UWideString mLoadGameName;              // +0x420
+    UWideString mLastQuickSave;             // +0x434
+    UWideString mLastAutoSave;              // +0x448
+    UWideString mPlayerName;                // +0x45c "Player Name"; 0x530768: gPlayerName
+    UWideString mSierraUserID;              // +0x470 "Sierra.com User ID"
+    UWideString mSierraGameName;            // +0x484 "Sierra.com Game Name"; 0x530790: EmpireEarth.h's gHostedGameName
+    UString mRasterizerName;                // +0x498 "Rasterizer Name"
+    UString mInstalledFromVolume;           // +0x4a8
+    UString mInstalledFromDirectory;        // +0x4b8
+    // inline setters (SLE SaveFile's inline budget needs them with EEUIManager::GetInScenarioEditor)
+    void SetLoadSavedGameName(const UString& inName) { this->mLastGameFile = inName; }
+    void SetLoadScenarioName(const UString& inName) { this->mLastScenarioFile = inName; }
+    UString mLastGameFile;                  // +0x4e8 0x5307f4: gLoadSavedGameName
+    UString mLastScenarioFile;              // +0x4f8 0x530804: gLoadScenarioName
+    UString mWonNetPassword;                // +0x508 "WonNet Password" (encrypted)
+    float mMouseSensitivity;                // +0x518 "Mouse Sensitivity"
+    float mSideScrollSpeed;                 // +0x51c "Side Scroll Speed"
+    float mGrabScrollSpeed;                 // +0x520 "Grab Scroll Speed"
+    float mSoundVolume;                     // +0x524 "Sound Volume"
+    float mMusicVolume;                     // +0x528 "Music Volume"
+    float mMaxNumberOfSounds;               // +0x52c
+    float mUnitScaleFactor;                 // +0x530
+    float mZoomLock;                        // +0x534
+    long mZoomStyle;                        // +0x538
+    long mL53C;                             // +0x53c
+    long mL540;                             // +0x540
+    long mScreenMode;                       // +0x544
+    long mButtonMIPLevelsToDrop;            // +0x548
+    long mL54C;                             // +0x54c
+    long mL550;                             // +0x550
+    long mL554;                             // +0x554
+    long mL558;                             // +0x558
+    long mL55C;                             // +0x55c
+    long mL560;                             // +0x560
+    long mComputerPlayerDifficultyLevel;    // +0x564 0x530870: gDifficultyLevel
+    long mGameBitDepth;                     // +0x568 "Game Bit Depth"
+    unsigned long mGameWindowHeight;        // +0x56c "Game Window Height" (unsigned: Empire Earth.cpp 0x140251's fild qword)
+    unsigned long mGameWindowWidth;         // +0x570 "Game Window Width"
+    long mCTSendIntervalStepUp;             // +0x574
+    long mCTSendIntervalStepDown;           // +0x578
+    long mMaxPTsPerSecond;                  // +0x57c "Max PTs per Second"
+    long mMinPTsPerSecond;                  // +0x580 "Min PTs per Second"
+    long mMaxCTSendInterval;                // +0x584
+    long mMIPLevelsToDrop;                  // +0x588
+    long mModelDetail;                      // +0x58c
+    long mEffectDetail;                     // +0x590
+    long mNetworkAdapter;                   // +0x594 "Network Adapter"; 0x5308a0: gU5308A0
+    unsigned long mPTRateTuningThreshold;   // +0x598 "PT Rate Tuning Threshold (percent)" (EEServer: fild qword)
+    long mScreenID;                         // +0x59c "Screen ID"; 0x5308a8: gScreenIndex
+    long mStartingKeyboardLayout;           // +0x5a0
+    long mTerrainMIPLevelsToDrop;           // +0x5a4
+    long mTextureBitDepth;                  // +0x5a8 "Texture Bit Depth"
+    unsigned long mNumberOfAutoSaves;       // +0x5ac "Number Of AutoSaves" (EEPhysics 0x151d1f: jbe)
+    unsigned long mAutoSaveInMilliseconds;  // +0x5b0 "AutoSave In Milliseconds"
+    long mLastOpenPostGameStatsPage;        // +0x5b4
+    long mL5B8;                             // +0x5b8
+    long mL5BC;                             // +0x5bc
+    bool mB5C0;                             // +0x5c0
+    bool mZoomEnabled;                      // +0x5c1 what include/ee/EmpireEarth.h calls gZoomEnabled (0x5308cd)
+    bool mB5C2;                             // +0x5c2
+    bool mAnimationSmoothing;               // +0x5c3
+    bool mB5C4;                             // +0x5c4
+    bool mB5C5;                             // +0x5c5
+    bool mB5C6;                             // +0x5c6
+    bool mDisplayClouds;                    // +0x5c7
+    // DEVIATION: was bool mDisplayShadows ("Display Shadows"): 0 no shadows, 1 the original's ground shadows,
+    // 2 sun shadows where the rasterizer has them (DEVIATIONS.md "Shadow quality")
+    unsigned char mShadowQuality;           // +0x5c8 [Graphics] "Shadow Quality"
+    bool mDisplayBattlefieldAmbients;       // +0x5c9
+    bool mB5CA;                             // +0x5ca
+    bool mB5CB;                             // +0x5cb
+    bool mB5CC;                             // +0x5cc
+    bool mEnableAnimalHerds;                // +0x5cd
+    bool mTrilinearFilter;                  // +0x5ce
+    bool mFullScreen;                       // +0x5cf (show the start screen: EEStartScreen::Start/Stop)
+    bool mReverbEnabled;                    // +0x5d0 "Reverb Enabled"
+    bool mWaitForVSync;                     // +0x5d1 "Wait for VSync"
+    bool mAmbientSounds;                    // +0x5d2 "Ambient Sounds"
+    bool mShowBlood;                        // +0x5d3
+    bool mMusicEnabled;                     // +0x5d4
+    bool mRightHandMouseOrientation;        // +0x5d5
+    bool mB5D6;                             // +0x5d6
+    bool mUnitLighting;                     // +0x5d7
+    bool mUseAreaEffectOverlays;            // +0x5d8
+    bool mUseCandidateWindow;               // +0x5d9
+    bool mDisplayWeatherEffects;            // +0x5da
+    bool mDebugOOSHandling;                 // +0x5db
+    bool mTakeJPGScreenshots;               // +0x5dc
+    bool mAntiAliasing;                     // +0x5dd
+    bool mTakeEndGameScreenshots;           // +0x5de
+    bool mShowAutoWaypoints;                // +0x5df
+    // DEVIATION: not in the original. The UI scale (lle/UIAnchor.h) in percent, of every form but the HUD and of the
+    // HUD: 100 shows the art at its own size, 0 fits each form to the window as the original does. "Menu UI Scale"
+    // and "HUD UI Scale"
+    unsigned long mMenuUIScale;
+    unsigned long mHUDUIScale;
+    // DEVIATION: not in the original. The mouse pointer's size in percent of its art (gMouseScale, ee/EEMouse.h):
+    // 0 fits it to the window's height. "Cursor Scale"
+    unsigned long mCursorScale;
+    // DEVIATION: not in the original. How much farther the camera may zoom out than the original's farthest, in
+    // percent of that distance (EECameraControl.cpp, EECameraZoomOutScale): 0 is the original's. "Max Zoom"
+    unsigned long mMaxZoom;
+    // DEVIATION: not in the original. Whether the game starts without its intro movies (config.ini only, off at
+    // first). "Skip Intro Movies"
+    unsigned long mSkipIntroMovies;
+};
+
+class EEGamePreferences {
+public:
+    // out of line (Empire Earth.cpp's chain 0x13eaeb jumps to them; the vptr is URegistry's, not modelled)
+    EEGamePreferences();                    // 0x13281e
+    ~EEGamePreferences();                   // 0x132834
+    const EEGameOptions& GetLastGameOptions() const { return this->mSettings.mGameOptions; }
+    // never inlined: every caller (game settings 0x1d71c9.., 0x9b0db, 0x113685) calls the COMDAT 0x1d99fb
+    // `lea eax, [ecx+4]` (provisional name)
+    EEGameSettings& GetSettings() { return this->mSettings; }
+    void SetLastGameOptions(const EEGameOptions& inOptions);   // 0x136b49
+    // 0x132848: false when the resource language or the OS language is Korean (0x412); the video tab shows check box
+    // 13 only when true (provisional name)
+    bool IsNotKorean();
+    long Save();                            // 0x135943: writes the settings to config.ini (the settings' Ok
+                                            // returns its result)
+    // (provisional names)
+    long Load();                            // 0x1328dd: reads the settings from config.ini (defaults where missing)
+    long LoadGameOptions();                 // 0x13505e: the [Game Options] section (Load's tail)
+    long SaveGameOptions();                 // 0x13670d (Save's tail)
+    void SetFullScreen(bool inFullScreen);  // DEVIATION: ours. The setting and its row of config.ini (Alt+Enter)
+
+    // +0x000 in the original: a URegistry member, not a base (the ctor 0x13281e and dtor 0x132834 store only its vptr);
+    // the settings file (lle/UConfig.h) in its place
+    UConfig mConfig;
+    EEGameSettings mSettings;               // +0x004 (was `EEGameOptions mLastGameOptions`: its first member)
+
+    // 0x529b90: the default settings, a CLASS STATIC (its init chain's atexit dtor 0x13244b is guarded; owning class
+    // and provisional name). Its mSoundVolume/mMusicVolume (0x52a0b4/0x52a0b8) are the load's
+    // defaults and the audio tab's comparison values.
+    static EEGameSettings sDefaultSettings;
+};
+
+extern EE_DATA EEGamePreferences gGamePreferences;  // 0x530308
+// 0x13286a: the resource defaults of gDefaultSettings' names (Empire Earth.cpp calls it before Load; provisional name)
+void EEInitializeDefaultSettings();
+
+#endif

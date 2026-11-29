@@ -1,0 +1,162 @@
+-- TEST ONLY: the saved property store's probe (ee/EEModProperties.h, Mods/EEModScript.cpp). This folder copied into
+-- Mods\ and turned on: each check is a line "TEST ONLY probe PASS ..." or "... FAIL ..." in Mods\mods.log.
+--
+-- Two parts:
+-- - the checks, at players_created (a new game's, and the one EE_TEST_MOD_EVENT=players_created announces once the
+--   scripts have run, outside any game): the rules of the store and of the globals; every value they set is put back
+--   to its default before the handler returns. Their last line says how many of the probes failed so far.
+-- - the kept values (kept_count of the game, kept_rate and kept_flag of player 1), which stay set so that a save holds
+--   them. At players_created: "new game: defaults" (each reads its default), then each is set to a value of that call
+--   (the k-th players_created of this process: kept_count 100 + k, kept_rate -(k + 0.25), kept_flag false). At the
+--   first player_tick of the process (a new game's and a loaded game's alike: EEModAnnouncePlayerTick is skipped only
+--   while a save loads) one line says what they hold: the SET ones of call k, this process's last (a new game), or of
+--   a call this process did not run (a loaded game: from the save), or the DEFAULTS, or something UNEXPECTED.
+--   A players_created with no player_tick since the one before ran outside a game (EE_TEST_MOD_EVENT's): no world
+--   clear runs before a process's first game (EEWorld::Clear runs when a game is left), so the values that call set
+--   are put back here, as the game would have for a game of its own. What is kept between calls is in locals of this
+--   file (upvalues), not in the store: it is the probe's bookkeeping, not the game's.
+
+local failures = 0
+
+local function say(passed, text)
+    if not passed then
+        failures = failures + 1
+    end
+    ee.log("TEST ONLY probe " .. (passed and "PASS " or "FAIL ") .. text)
+end
+
+-- whether f fails (a Lua error), and its message
+local function refused(f)
+    local ok, why = pcall(f)
+    if not ok then
+        ee.log("TEST ONLY probe (refused: " .. tostring(why) .. ")")
+    end
+    return not ok
+end
+
+ee.properties.unit { charge = 0, blessed = false }
+ee.properties.player { kills = 0 }
+ee.properties.game { wave = 1, speed = 1.0 }
+-- (the kept values: defaults that are not zero, one of each type)
+ee.properties.game { kept_count = 7 }
+ee.properties.player { kept_rate = 2.5, kept_flag = true }
+
+-- (the first run)
+say(refused(function() ee.properties.game { wave = 2 } end), "a field declared twice is refused")
+say(refused(function() ee.properties.game { name = "x" } end), "a default that is no type is refused")
+say(refused(function() return ee.properties.game.wave end), "a value is not read while the scripts first run")
+
+-- ---- the kept values
+
+local created = 0           -- how many players_created this process ran
+local setBy = nil           -- the call whose values the kept fields were set to, until a player_tick ran
+local tickLogged = false    -- the first player_tick's line written
+
+-- The kept values as they stand, and a text of them
+local function kept()
+    local game, one, two = ee.properties.game, ee.properties.player[1], ee.properties.player[2]
+    local values = {
+        count = game.kept_count, rate = one.kept_rate, flag = one.kept_flag,
+        others = two.kept_rate == 2.5 and two.kept_flag == true,
+    }
+    values.text = string.format("kept_count %s, player 1 kept_rate %s kept_flag %s, player 2 %s",
+        tostring(values.count), tostring(values.rate), tostring(values.flag),
+        values.others and "at its defaults" or
+            string.format("kept_rate %s kept_flag %s", tostring(two.kept_rate), tostring(two.kept_flag)))
+    return values
+end
+
+local function areDefaults(v)
+    return math.type(v.count) == "integer" and v.count == 7 and v.rate == 2.5 and v.flag == true and v.others
+end
+
+-- the call whose SET values these are -> nil when they are no call's
+local function setCall(v)
+    if math.type(v.count) ~= "integer" or v.count <= 100 then
+        return nil
+    end
+    local k = v.count - 100
+    if v.rate == -(k + 0.25) and v.flag == false and v.others then
+        return k
+    end
+    return nil
+end
+
+local function putBack()
+    ee.properties.game.kept_count = 7
+    ee.properties.player[1].kept_rate = 2.5
+    ee.properties.player[1].kept_flag = true
+end
+
+-- (asked before the checks' handler, so that its last line counts these too)
+ee.on("players_created", function()
+    created = created + 1
+    if setBy ~= nil then
+        ee.log(string.format("TEST ONLY probe (players_created call %d ran outside a game, no player_tick since: its "
+            .. "kept values put back to the defaults)", setBy))
+        putBack()
+    end
+    local v = kept()
+    say(areDefaults(v), string.format("new game: defaults (players_created call %d: %s)", created, v.text))
+    ee.properties.game.kept_count = 100 + created
+    ee.properties.player[1].kept_rate = -(created + 0.25)
+    ee.properties.player[1].kept_flag = false
+    setBy = created
+    ee.log(string.format("TEST ONLY probe (players_created call %d: kept values set: %s)", created, kept().text))
+end)
+
+ee.on("player_tick", function(player)
+    setBy = nil
+    if tickLogged then
+        return
+    end
+    tickLogged = true
+    local v = kept()
+    local k = setCall(v)
+    if areDefaults(v) then
+        say(false, "first tick: kept values are the DEFAULTS (" .. v.text .. ")")
+    elseif k ~= nil and k == created then
+        say(true, string.format("first tick: kept values are the SET ones of players_created call %d, the last of "
+            .. "this process (%s)", k, v.text))
+    elseif k ~= nil and k > created then
+        say(true, string.format("first tick: kept values are the SET ones of players_created call %d, which this "
+            .. "process did not run: from the saved game (%s)", k, v.text))
+    elseif k ~= nil then
+        say(false, string.format("first tick: kept values are UNEXPECTED: the SET ones of players_created call %d, "
+            .. "not of call %d, this process's last (%s)", k, created, v.text))
+    else
+        say(false, "first tick: kept values are UNEXPECTED: " .. v.text)
+    end
+end)
+
+-- ---- the checks
+
+ee.on("players_created", function()
+    local game = ee.properties.game
+    say(game.wave == 1 and math.type(game.wave) == "integer" and game.speed == 1.0, "the game's defaults")
+    game.wave = game.wave + 1
+    say(game.wave == 2, "the game's value set and read back")
+    ee.properties.player[1].kills = 3
+    say(ee.properties.player[1].kills == 3 and ee.properties.player[2].kills == 0, "one player's value, another's default")
+    local unit = ee.properties.unit[7]
+    unit.blessed = true
+    unit.charge = -5
+    say(ee.properties.unit[7].blessed == true and ee.properties.unit[7].charge == -5, "a unit's values by its id")
+    say(refused(function() game.wave = 1.5 end), "a whole number field refuses 1.5")
+    say(refused(function() unit.blessed = 1 end), "a true / false field refuses 1")
+    say(refused(function() game.speed = "fast" end), "a number field refuses a text")
+    say(refused(function() return game.nothing end), "a field the mod did not declare is an error")
+    say(refused(function() ee.properties.player { deaths = 0 } end), "a field declared from a handler is refused")
+    say(refused(function() probe_global = 1 end), "a new global written from a handler is refused")
+    say(refused(function() rawset(_G, "probe_global", 1) end), "rawset of the globals from a handler is refused")
+    say(refused(function() setmetatable(_G, nil) end), "the globals' metatable cannot be changed")
+    say(getmetatable(_G) == false, "the globals' metatable cannot be read")
+    say(type(ee) == "table" and type(ee.log) == "function", "the globals read as the scripts left them")
+    say(refused(function() ee = nil end), "an existing global written from a handler is refused")
+    game.wave = 1
+    ee.properties.player[1].kills = 0
+    unit.blessed = false
+    unit.charge = 0
+    local failed = failures
+    say(failed == 0, string.format("%d of the probes failed", failed))
+end)

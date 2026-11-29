@@ -1,0 +1,751 @@
+
+
+#if			NOTDEFINED(TORTURED_RIVERS_HUGE_RMV)
+#define		(TORTURED_RIVERS_HUGE_RMV,1)
+
+//////////////////////////////////////////////////////////////////////
+// Definitions we are required to define for large island maps
+//////////////////////////////////////////////////////////////////////
+
+ResourcePlacementLimit (Gold, 	14,	46)
+ResourcePlacementLimit (Steel, 	9, 	36)
+ResourcePlacementLimit (Stone, 	6, 	33)
+ResourcePlacementLimit (Berry, 	4, 	9)
+ResourcePlacementLimit (Fish, 	1,	75)
+ResourcePlacementLimit (Tree, 	4, 	9)
+ResourcePlacementLimit (Animal, 	7, 	15)
+
+#if Is2Players
+//////////////////////////////////////////////////////////////////////
+// 2 PLAYERS...
+//////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////
+// terrain definitions
+#define		(kMinIntElevation,				-10)
+#define		(kMaxIntElevation,				8)
+#define		(kElevationScale,					1)
+#define		(kPercentLand,					Between(0.95, 0.95))
+#define		(kWaterBorder,					0)
+#define		(kRiverWidth,					5)
+#define		(kCoastToDeepWaterPercentage	    		1.0)
+#define		(kHeightMapChaos,					Between(10, 30))
+		
+#define		(kMinimumStartPositionToMapEdge		2)
+#define		(kOuterPushFromMapCenter			50)
+#define		(kInnerPushFromMapCenter 			0)								
+
+//////////////////////////////////////////////////////////////////////
+// player definitions
+#define		(kMaxAngleBetweenTeamMembers,	    		100.0)
+#define		(kPlayerInnerRadius,				0.5)
+#define		(kPlayerOuterRadius,				0.5)
+#define		(kPlayerOptimalFactor,				Between(0.5, 0.8))
+#define		(kPlayerPercentFlat,				Between(0.8, 0.8))
+#define		(kPlayerLandChaos,				1)
+#define		(kPlayerLandClumps,				1)
+#define		(kPlayerFlatChaos,				0.8)
+#define		(kPlayerFlatClumps,				1)
+#define		(kPlayerTreePercentage,				0.3)
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral definitions
+#define		(kNeutralInnerRadius,				0.05)
+#define		(kNeutralOuterRadius,				0.35)
+#define		(kNeutralOptimalFactor,				0.7)
+#define		(kNumInnerNeutrals,				Between(2, 2))
+#define		(kInnerNeutralPercentLand,			0.33)
+#define		(kInnerNeutralPercentFlat,			Between(.97, .97))
+#define		(kInnerNeutralTreePercentage,	    		0.1)
+#define		(kInnerNeutralLandChaos,			1)
+#define		(kInnerNeutralLandClumps,			1)
+#define		(kInnerNeutralFlatChaos,			0.8)
+#define		(kInnerNeutralFlatClumps,			1)
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral definitions
+#define		(kNumOuterNeutrals,				Between(2, 2))
+#define		(kOuterNeutralPercentLand,			0.33)
+#define		(kOuterNeutralPercentFlat,			Between(.85, .85))
+#define		(kOuterNeutralTreePercentage,	    		0.1)
+#define		(kOuterNeutralLandChaos,			0.99)
+#define		(kOuterNeutralLandClumps,			2)
+#define		(kOuterNeutralFlatChaos,			0.8)
+#define		(kOuterNeutralFlatClumps,			1)
+
+
+//////////////////////////////////////////////////////////////////////
+// resource definitions
+#define		(kMaxResourceElevation,				2)
+#define		(kResourceToEdgeDistance,			1)
+#define		(kResourceToWaterDistance,			3)
+
+#define		(kAnimalPerPlayer,				0)
+#define		(kAnimalPerNeutral,				0)
+
+#if (IsPaleoEpoch) 
+  #define  (kBerryPerPlayer,    2)
+#else
+  #define  (kBerryPerPlayer,    1)
+#endif 
+#define		(kBerryPerNeutral,			0)
+
+#define		(kFishPerPlayer,					50)
+#define		(kFishPerNeutral,					0)
+												
+#define		(kGoldPerPlayer,					5)
+#define		(kGoldPerNeutral,					6)
+
+#define		(kOilPerPlayer,					0)
+#define		(kOilPerNeutral,					0)
+												
+#define		(kSteelPerPlayer,					5)
+#define		(kSteelPerNeutral,				6)		
+												
+#define		(kStonePerPlayer,					2)
+#define		(kStonePerNeutral,				2)	
+											
+#define		(kTreePerPlayer,					1)
+#define		(kTreePerNeutral,					0)
+
+
+//////////////////////////////////////////////////////////////////////
+// forest definitions
+#define		(kForestFreeRadius,				10.0)
+#define		(kForestsPerPlayer,				5)
+#define		(kForestChaosLevel,				0.01)
+#define		(kMaxClumpsPerForest,				5)
+
+
+#elif Is3Players
+//////////////////////////////////////////////////////////////////////
+// 3 PLAYERS...
+//////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////
+// terrain definitions
+#define		(kMinIntElevation,				-10)
+#define		(kMaxIntElevation,				6)
+#define		(kElevationScale,				      1)
+#define		(kPercentLand,					Between(0.95, 0.95))
+#define		(kWaterBorder,					0)
+#define		(kRiverWidth,					5)
+#define		(kCoastToDeepWaterPercentage	            1.0)
+#define		(kHeightMapChaos,					Between(10, 30))
+		
+#define		(kMinimumStartPositionToMapEdge		1)
+#define		(kOuterPushFromMapCenter			30)
+#define		(kInnerPushFromMapCenter 			0)
+
+//////////////////////////////////////////////////////////////////////
+// player definitions
+#define		(kMaxAngleBetweenTeamMembers,	      100.0)
+#define		(kPlayerInnerRadius,			0.7)
+#define		(kPlayerOuterRadius,			0.9)
+#define		(kPlayerOptimalFactor,			Between(0.5, 0.8))
+#define		(kPlayerPercentFlat,			Between(0.8, 0.8))
+#define		(kPlayerLandChaos,			1)
+#define		(kPlayerLandClumps,			1)
+#define		(kPlayerFlatChaos,			0.8)
+#define		(kPlayerFlatClumps,			1)
+#define		(kPlayerTreePercentage,			0.2)
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral definitions
+#define		(kNeutralInnerRadius,			0.05)
+#define		(kNeutralOuterRadius,			0.5)
+#define		(kNeutralOptimalFactor,			0.7)
+#define		(kNumInnerNeutrals,			Between(3, 3))
+#define		(kInnerNeutralPercentLand,		0.5)
+#define		(kInnerNeutralPercentFlat,		Between(.8, .8))
+#define		(kInnerNeutralTreePercentage,	      0.15)
+#define		(kInnerNeutralLandChaos,		0.8)
+#define		(kInnerNeutralLandClumps,		1)
+#define		(kInnerNeutralFlatChaos,		0.8)
+#define		(kInnerNeutralFlatClumps,		1)
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral definitions
+#define		(kNumOuterNeutrals,			Between(0, 0))
+#define		(kOuterNeutralPercentLand,		0.33)
+#define		(kOuterNeutralPercentFlat,		Between(.5, .8))
+#define		(kOuterNeutralTreePercentage,	      0.12)
+#define		(kOuterNeutralLandChaos,		0.8)
+#define		(kOuterNeutralLandClumps,		1)
+#define		(kOuterNeutralFlatChaos,		0.8)
+#define		(kOuterNeutralFlatClumps,		1)
+
+
+//////////////////////////////////////////////////////////////////////
+// resource definitions
+#define		(kMaxResourceElevation,			2)
+#define		(kResourceToEdgeDistance,		1)
+#define		(kResourceToWaterDistance,		3)
+
+#define		(kAnimalPerPlayer,			0)
+#define		(kAnimalPerNeutral,			0)
+
+#if (IsPaleoEpoch) 
+  #define  (kBerryPerPlayer,    2)
+#else
+  #define  (kBerryPerPlayer,    1)
+#endif 
+#define		(kBerryPerNeutral,			0)
+
+#define		(kFishPerPlayer,				35)
+#define		(kFishPerNeutral,				0)
+
+#define		(kGoldPerPlayer,					5)
+#define		(kGoldPerNeutral,					6)
+
+#define		(kOilPerPlayer,					0)
+#define		(kOilPerNeutral,					0)
+												
+#define		(kSteelPerPlayer,					5)
+#define		(kSteelPerNeutral,				6)		
+												
+#define		(kStonePerPlayer,					2)
+#define		(kStonePerNeutral,				2)
+
+#define		(kTreePerPlayer,				1)
+#define		(kTreePerNeutral,				0)
+
+
+//////////////////////////////////////////////////////////////////////
+// forest definitions
+#define		(kForestFreeRadius,			10.0)
+#define		(kForestsPerPlayer,			5)
+#define		(kForestChaosLevel,			0.01)
+#define		(kMaxClumpsPerForest,			5)
+
+
+#elif Is4Players
+//////////////////////////////////////////////////////////////////////
+// 4 PLAYERS...
+//////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////
+// terrain definitions
+#define		(kMinIntElevation,				-10)
+#define		(kMaxIntElevation,				6)
+#define		(kElevationScale,				      1)
+#define		(kPercentLand,					Between(0.95, 0.95))
+#define		(kWaterBorder,					0)
+#define		(kRiverWidth,					5)
+#define		(kCoastToDeepWaterPercentage	            1.0)
+#define		(kHeightMapChaos,					Between(10, 30))
+		
+#define		(kMinimumStartPositionToMapEdge		2)
+#define		(kOuterPushFromMapCenter			30)
+#define		(kInnerPushFromMapCenter 			0)									
+//////////////////////////////////////////////////////////////////////
+// player definitions
+#define		(kMaxAngleBetweenTeamMembers,	      100.0)
+#define		(kPlayerInnerRadius,			0.7)
+#define		(kPlayerOuterRadius,			0.9)
+#define		(kPlayerOptimalFactor,			Between(0.5, 0.8))
+#define		(kPlayerPercentFlat,			Between(0.8, 0.8))
+#define		(kPlayerLandChaos,			1)
+#define		(kPlayerLandClumps,			1)
+#define		(kPlayerFlatChaos,			0.8)
+#define		(kPlayerFlatClumps,			1)
+#define		(kPlayerTreePercentage,			0.2)
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral definitions
+#define		(kNeutralInnerRadius,			0.05)
+#define		(kNeutralOuterRadius,			0.45)
+#define		(kNeutralOptimalFactor,			0.7)
+#define		(kNumInnerNeutrals,			Between(2, 2))
+#define		(kInnerNeutralPercentLand,		0.4)
+#define		(kInnerNeutralPercentFlat,		Between(.87, .87))
+#define		(kInnerNeutralTreePercentage,	      0.12)
+#define		(kInnerNeutralLandChaos,		0.8)
+#define		(kInnerNeutralLandClumps,		Between(1, 1))
+#define		(kInnerNeutralFlatChaos,		0.8)
+#define		(kInnerNeutralFlatClumps,		1)
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral definitions
+#define		(kNumOuterNeutrals,			Between(0, 0))
+#define		(kOuterNeutralPercentLand,		0.22)
+#define		(kOuterNeutralPercentFlat,		Between(.5, .8))
+#define		(kOuterNeutralTreePercentage,	      0.05)
+#define		(kOuterNeutralLandChaos,		0.8)
+#define		(kOuterNeutralLandClumps,		1)
+#define		(kOuterNeutralFlatChaos,		0.8)
+#define		(kOuterNeutralFlatClumps,		1)
+
+
+//////////////////////////////////////////////////////////////////////
+// resource definitions
+#define		(kMaxResourceElevation,			2)
+#define		(kResourceToEdgeDistance,		1)
+#define		(kResourceToWaterDistance,		3)
+
+#define		(kAnimalPerPlayer,			0)
+#define		(kAnimalPerNeutral,			0)
+
+#if (IsPaleoEpoch) 
+  #define  (kBerryPerPlayer,    2)
+#else
+  #define  (kBerryPerPlayer,    1)
+#endif 
+#define		(kBerryPerNeutral,			0)
+
+#define		(kFishPerPlayer,				30)
+#define		(kFishPerNeutral,				0)
+
+#define		(kGoldPerPlayer,					5)
+#define		(kGoldPerNeutral,					6)
+
+#define		(kOilPerPlayer,					0)
+#define		(kOilPerNeutral,					0)
+												
+#define		(kSteelPerPlayer,					5)
+#define		(kSteelPerNeutral,				6)		
+												
+#define		(kStonePerPlayer,					2)
+#define		(kStonePerNeutral,				2)
+
+#define		(kTreePerPlayer,				1)
+#define		(kTreePerNeutral,				0)
+
+
+//////////////////////////////////////////////////////////////////////
+// forest definitions
+#define		(kForestFreeRadius,			10.0)
+#define		(kForestsPerPlayer,			5)
+#define		(kForestChaosLevel,			0.01)
+#define		(kMaxClumpsPerForest,			5)
+
+
+#elif Is5Players
+//////////////////////////////////////////////////////////////////////
+// 5 PLAYERS...
+//////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////
+// terrain definitions
+#define		(kMinIntElevation,				-10)
+#define		(kMaxIntElevation,				5)
+#define		(kElevationScale,				      1)
+#define		(kPercentLand,					Between(0.95, 0.95))
+#define		(kWaterBorder,					0)
+#define		(kRiverWidth,					5)
+#define		(kCoastToDeepWaterPercentage	            1.0)
+#define		(kHeightMapChaos,					Between(10, 30))
+		
+#define		(kMinimumStartPositionToMapEdge		2)
+#define		(kOuterPushFromMapCenter			30)
+#define		(kInnerPushFromMapCenter 			0)
+
+//////////////////////////////////////////////////////////////////////
+// player definitions
+#define		(kMaxAngleBetweenTeamMembers,	      90.0)
+#define		(kPlayerInnerRadius,			0.7)
+#define		(kPlayerOuterRadius,			0.90)
+#define		(kPlayerOptimalFactor,			Between(0.5, 0.8))
+#define		(kPlayerPercentFlat,			Between(0.7, 0.7))
+#define		(kPlayerLandChaos,			1)
+#define		(kPlayerLandClumps,			1)
+#define		(kPlayerFlatChaos,			0.8)
+#define		(kPlayerFlatClumps,			1)
+#define		(kPlayerTreePercentage,			0.2)
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral definitions
+#define		(kNeutralInnerRadius,			0.05)
+#define		(kNeutralOuterRadius,			0.41)
+#define		(kNeutralOptimalFactor,			0.7)
+#define		(kNumInnerNeutrals,			Between(2, 2))
+#define		(kInnerNeutralPercentLand,		0.3)
+#define		(kInnerNeutralPercentFlat,		Between(.7, .7))
+#define		(kInnerNeutralTreePercentage, 	0.12)
+#define		(kInnerNeutralLandChaos,		0.8)
+#define		(kInnerNeutralLandClumps,		1)
+#define		(kInnerNeutralFlatChaos,		0.8)
+#define		(kInnerNeutralFlatClumps,		1)
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral definitions
+#define		(kNumOuterNeutrals,			Between(0, 0))
+#define		(kOuterNeutralPercentLand,		0.11)
+#define		(kOuterNeutralPercentFlat,		Between(.5, .8))
+#define		(kOuterNeutralTreePercentage,	      0.05)
+#define		(kOuterNeutralLandChaos,		0.8)
+#define		(kOuterNeutralLandClumps,		1)
+#define		(kOuterNeutralFlatChaos,		0.8)
+#define		(kOuterNeutralFlatClumps,		1)
+
+
+//////////////////////////////////////////////////////////////////////
+// resource definitions
+#define		(kMaxResourceElevation,			2)
+#define		(kResourceToEdgeDistance,		1)
+#define		(kResourceToWaterDistance,		2)
+
+#define		(kAnimalPerPlayer,			0)
+#define		(kAnimalPerNeutral,			0)
+
+#if (IsPaleoEpoch) 
+  #define  (kBerryPerPlayer,    2)
+#else
+  #define  (kBerryPerPlayer,    1)
+#endif 
+#define		(kBerryPerNeutral,			0)
+
+#define		(kFishPerPlayer,				25)
+#define		(kFishPerNeutral,				0)
+
+#define		(kGoldPerPlayer,					5)
+#define		(kGoldPerNeutral,					6)
+
+#define		(kOilPerPlayer,					0)
+#define		(kOilPerNeutral,					0)
+												
+#define		(kSteelPerPlayer,					5)
+#define		(kSteelPerNeutral,				6)		
+												
+#define		(kStonePerPlayer,					2)
+#define		(kStonePerNeutral,				2)
+
+#define		(kTreePerPlayer,				1)
+#define		(kTreePerNeutral,				0)
+
+
+
+//////////////////////////////////////////////////////////////////////
+// forest definitions
+#define		(kForestFreeRadius,			10.0)
+#define		(kForestsPerPlayer,			4)
+#define		(kForestChaosLevel,			0.01)
+#define		(kMaxClumpsPerForest,			5)
+
+
+#elif Is6Players
+//////////////////////////////////////////////////////////////////////
+// 6 PLAYERS...
+//////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////
+// terrain definitions
+#define		(kMinIntElevation,				-10)
+#define		(kMaxIntElevation,				5)
+#define		(kElevationScale,				      1)
+#define		(kPercentLand,					Between(0.95, 0.95))
+#define		(kWaterBorder,					0)
+#define		(kRiverWidth,					5)
+#define		(kCoastToDeepWaterPercentage	            1.0)
+#define		(kHeightMapChaos,					Between(10, 30))
+		
+#define		(kMinimumStartPositionToMapEdge		2)
+#define		(kOuterPushFromMapCenter			30)
+#define		(kInnerPushFromMapCenter 			0)
+
+//////////////////////////////////////////////////////////////////////
+// player definitions
+#define		(kMaxAngleBetweenTeamMembers,	      90.0)
+#define		(kPlayerInnerRadius,			0.7)
+#define		(kPlayerOuterRadius,			0.9)
+#define		(kPlayerOptimalFactor,			Between(0.5, 0.8))
+#define		(kPlayerPercentFlat,			Between(0.8, 0.8))
+#define		(kPlayerLandChaos,			0.8)
+#define		(kPlayerLandClumps,			1)
+#define		(kPlayerFlatChaos,			0.8)
+#define		(kPlayerFlatClumps,			1)
+#define		(kPlayerTreePercentage,			0.2)
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral definitions
+#define		(kNeutralInnerRadius,			0.05)
+#define		(kNeutralOuterRadius,			0.45)
+#define		(kNeutralOptimalFactor,			0.7)
+#define		(kNumInnerNeutrals,			Between(2, 2))
+#define		(kInnerNeutralPercentLand,		0.25)
+#define		(kInnerNeutralPercentFlat,		Between(.5, .8))
+#define		(kInnerNeutralTreePercentage,	      0.12)
+#define		(kInnerNeutralLandChaos,		0.8)
+#define		(kInnerNeutralLandClumps,		1)
+#define		(kInnerNeutralFlatChaos,		0.8)
+#define		(kInnerNeutralFlatClumps,		1)
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral definitions
+#define		(kNumOuterNeutrals,			Between(0, 0))
+#define		(kOuterNeutralPercentLand,		0.0)
+#define		(kOuterNeutralPercentFlat,		Between(.5, .8))
+#define		(kOuterNeutralTreePercentage,	      0.05)
+#define		(kOuterNeutralLandChaos,		0.8)
+#define		(kOuterNeutralLandClumps,		1)
+#define		(kOuterNeutralFlatChaos,		0.8)
+#define		(kOuterNeutralFlatClumps,		1)
+
+
+//////////////////////////////////////////////////////////////////////
+// resource definitions
+#define		(kMaxResourceElevation,			2)
+#define		(kResourceToEdgeDistance,		1)
+#define		(kResourceToWaterDistance,		2)
+
+#define		(kAnimalPerPlayer,			0)
+#define		(kAnimalPerNeutral,			0)
+
+#if (IsPaleoEpoch) 
+  #define  (kBerryPerPlayer,    2)
+#else
+  #define  (kBerryPerPlayer,    1)
+#endif 
+#define		(kBerryPerNeutral,			0)
+
+#define		(kFishPerPlayer,				20)
+#define		(kFishPerNeutral,				0)
+
+#define		(kGoldPerPlayer,					5)
+#define		(kGoldPerNeutral,					6)
+
+#define		(kOilPerPlayer,					0)
+#define		(kOilPerNeutral,					0)
+												
+#define		(kSteelPerPlayer,					5)
+#define		(kSteelPerNeutral,				6)		
+												
+#define		(kStonePerPlayer,					2)
+#define		(kStonePerNeutral,				2)
+
+#define		(kTreePerPlayer,				1)
+#define		(kTreePerNeutral,				0)
+
+
+//////////////////////////////////////////////////////////////////////
+// forest definitions
+#define		(kForestFreeRadius,			10.0)
+#define		(kForestsPerPlayer,			4)
+#define		(kForestChaosLevel,			0.1)
+#define		(kMaxClumpsPerForest,			5)
+
+
+#elif Is7Players
+//////////////////////////////////////////////////////////////////////
+// 7 PLAYERS...
+//////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////
+// terrain definitions
+#define		(kMinIntElevation,				-10)
+#define		(kMaxIntElevation,				5)
+#define		(kElevationScale,				      1)
+#define		(kPercentLand,					Between(0.95, 0.95))
+#define		(kWaterBorder,					0)
+#define		(kRiverWidth,					5)
+#define		(kCoastToDeepWaterPercentage	            1.0)
+#define		(kHeightMapChaos,					Between(10, 30))
+		
+#define		(kMinimumStartPositionToMapEdge		2)
+#define		(kOuterPushFromMapCenter			30)
+#define		(kInnerPushFromMapCenter 			0)
+											
+
+//////////////////////////////////////////////////////////////////////
+// player definitions
+#define		(kMaxAngleBetweenTeamMembers,	      90.0)
+#define		(kPlayerInnerRadius,			0.7)
+#define		(kPlayerOuterRadius,			0.9)
+#define		(kPlayerOptimalFactor,			Between(0.5, 0.8))
+#define		(kPlayerPercentFlat,			Between(0.85, 0.85))
+#define		(kPlayerLandChaos,			0.8)
+#define		(kPlayerLandClumps,			1)
+#define		(kPlayerFlatChaos,			0.8)
+#define		(kPlayerFlatClumps,			1)
+#define		(kPlayerTreePercentage,			0.2)
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral definitions
+#define		(kNeutralInnerRadius,			0.05)
+#define		(kNeutralOuterRadius,			0.37)
+#define		(kNeutralOptimalFactor,			0.7)
+#define		(kNumInnerNeutrals,			Between(2, 2))
+#define		(kInnerNeutralPercentLand,		0.26)
+#define		(kInnerNeutralPercentFlat,		Between(.8, .8))
+#define		(kInnerNeutralTreePercentage,	      0.12)
+#define		(kInnerNeutralLandChaos,		0.8)
+#define		(kInnerNeutralLandClumps,		1)
+#define		(kInnerNeutralFlatChaos,		0.8)
+#define		(kInnerNeutralFlatClumps,		1)
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral definitions
+#define		(kNumOuterNeutrals,			Between(0, 0))
+#define		(kOuterNeutralPercentLand,		0.14)
+#define		(kOuterNeutralPercentFlat,		Between(.5, .8))
+#define		(kOuterNeutralTreePercentage,	      0.05)
+#define		(kOuterNeutralLandChaos,		0.8)
+#define		(kOuterNeutralLandClumps,		1)
+#define		(kOuterNeutralFlatChaos,		0.8)
+#define		(kOuterNeutralFlatClumps,		1)
+
+
+//////////////////////////////////////////////////////////////////////
+// resource definitions
+#define		(kMaxResourceElevation,			2)
+#define		(kResourceToEdgeDistance,		1)
+#define		(kResourceToWaterDistance,		2)
+
+#define		(kAnimalPerPlayer,			0)
+#define		(kAnimalPerNeutral,			0)
+
+#if (IsPaleoEpoch) 
+  #define  (kBerryPerPlayer,    2)
+#else
+  #define  (kBerryPerPlayer,    1)
+#endif 
+#define		(kBerryPerNeutral,			0)
+
+#define		(kFishPerPlayer,				16)
+#define		(kFishPerNeutral,				0)
+
+#define		(kGoldPerPlayer,					5)
+#define		(kGoldPerNeutral,					6)
+
+#define		(kOilPerPlayer,					0)
+#define		(kOilPerNeutral,					0)
+												
+#define		(kSteelPerPlayer,					5)
+#define		(kSteelPerNeutral,				6)		
+												
+#define		(kStonePerPlayer,					2)
+#define		(kStonePerNeutral,				2)
+
+#define		(kTreePerPlayer,				1)
+#define		(kTreePerNeutral,				0)
+
+
+//////////////////////////////////////////////////////////////////////
+// forest definitions
+#define		(kForestFreeRadius,			10.0)
+#define		(kForestsPerPlayer,			4)
+#define		(kForestChaosLevel,			0.01)
+#define		(kMaxClumpsPerForest,			5)
+
+
+#elif Is8Players
+//////////////////////////////////////////////////////////////////////
+// 8 PLAYERS...
+//////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////
+// terrain definitions
+#define		(kMinIntElevation,				-10)
+#define		(kMaxIntElevation,				5)
+#define		(kElevationScale,				      1)
+#define		(kPercentLand,					Between(0.95, 0.95))
+#define		(kWaterBorder,					0)
+#define		(kRiverWidth,					5)
+#define		(kCoastToDeepWaterPercentage	            1.0)
+#define		(kHeightMapChaos,					Between(10, 30))
+		
+#define		(kMinimumStartPositionToMapEdge		2)
+#define		(kOuterPushFromMapCenter			30)
+#define		(kInnerPushFromMapCenter 			0)
+
+//////////////////////////////////////////////////////////////////////
+// player definitions
+#define		(kMaxAngleBetweenTeamMembers,		90.0)
+#define		(kPlayerInnerRadius,			0.7)
+#define		(kPlayerOuterRadius,			0.9)
+#define		(kPlayerOptimalFactor,			Between(0.5, 0.8))
+#define		(kPlayerPercentFlat,			Between(0.85, 0.85))
+#define		(kPlayerLandChaos,			0.8)
+#define		(kPlayerLandClumps,			1)
+#define		(kPlayerFlatChaos,			0.8)
+#define		(kPlayerFlatClumps,			1)
+#define		(kPlayerTreePercentage,			0.2)
+
+
+//////////////////////////////////////////////////////////////////////
+// inner neutral definitions
+#define		(kNeutralInnerRadius,			0.05)
+#define		(kNeutralOuterRadius,			0.35)
+#define		(kNeutralOptimalFactor,			0.7)
+#define		(kNumInnerNeutrals,			Between(2, 2))
+#define		(kInnerNeutralPercentLand,		0.2)
+#define		(kInnerNeutralPercentFlat,		Between(.8, .8))
+#define		(kInnerNeutralTreePercentage,	      0.13)
+#define		(kInnerNeutralLandChaos,		0.8)
+#define		(kInnerNeutralLandClumps,		1)
+#define		(kInnerNeutralFlatChaos,		0.8)
+#define		(kInnerNeutralFlatClumps,		1)
+
+
+//////////////////////////////////////////////////////////////////////
+// outer neutral definitions
+#define		(kNumOuterNeutrals,			Between(0, 0))
+#define		(kOuterNeutralPercentLand,		0.35)
+#define		(kOuterNeutralPercentFlat,		Between(.5, .8))
+#define		(kOuterNeutralTreePercentage,	      0.05)
+#define		(kOuterNeutralLandChaos,		0.8)
+#define		(kOuterNeutralLandClumps,		1)
+#define		(kOuterNeutralFlatChaos,		0.8)
+#define		(kOuterNeutralFlatClumps,		1)
+
+
+//////////////////////////////////////////////////////////////////////
+// resource definitions
+#define		(kMaxResourceElevation,			2)
+#define		(kResourceToEdgeDistance,		1)
+#define		(kResourceToWaterDistance,		2)
+
+#define		(kAnimalPerPlayer,			0)
+#define		(kAnimalPerNeutral,			0)
+
+#if (IsPaleoEpoch) 
+  #define  (kBerryPerPlayer,    2)
+#else
+  #define  (kBerryPerPlayer,    1)
+#endif 
+#define		(kBerryPerNeutral,			0)
+
+#define		(kFishPerPlayer,				14)
+#define		(kFishPerNeutral,				0)
+
+#define		(kGoldPerPlayer,					5)
+#define		(kGoldPerNeutral,					6)
+
+#define		(kOilPerPlayer,					0)
+#define		(kOilPerNeutral,					0)
+												
+#define		(kSteelPerPlayer,					5)
+#define		(kSteelPerNeutral,				6)		
+												
+#define		(kStonePerPlayer,					2)
+#define		(kStonePerNeutral,				3)
+
+#define		(kTreePerPlayer,				1)
+#define		(kTreePerNeutral,				0)
+
+//////////////////////////////////////////////////////////////////////
+// forest definitions
+#define		(kForestFreeRadius,			10.0)
+#define		(kForestsPerPlayer,			4)
+#define		(kForestChaosLevel,			0.01)
+#define		(kMaxClumpsPerForest,			5)
+
+
+
+
+//////////////////////////////////////////////////////////////////////
+// End of if...elif... command
+#endif
+
+#endif		// NOTDEFINED(LARGE_ISLANDS_MEDIUM_RMV)

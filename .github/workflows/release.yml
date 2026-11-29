@@ -1,0 +1,147 @@
+name: release
+
+# A release: push a tag such as v0.1.0 (or run it by hand from the Actions tab: then only the systems ticked are
+# built, the installers are kept as the run's downloads, named for the version typed (the branch's name when none), and
+# no release is made). Each system builds the game, gathers it into a kit and packs the kit into
+# its one-file installer (installer/make_kit.py, installer/package.py).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      windows:
+        description: Windows
+        type: boolean
+        default: false
+      macos:
+        description: macOS
+        type: boolean
+        default: false
+      linux:
+        description: Linux
+        type: boolean
+        default: false
+      version:
+        description: Version (such as 1.0.1)
+        type: string
+        default: ""
+
+# the installers' version: the tag's without its v, or the one typed for a run by hand
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    if: github.event_name != 'workflow_dispatch' || inputs.windows
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: LLVM
+        run: choco upgrade llvm -y --no-progress
+      - name: MSYS2 (the movie converter's build, tools/build_ffmpeg.py)
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: make mingw-w64-x86_64-gcc
+      - name: Where MSYS2 is
+        shell: bash
+        run: echo "EE_MSYS2=${{ steps.msys2.outputs.msys2-location }}" >> "$GITHUB_ENV"
+      - name: Downloads (wgpu-native, SDL3, fonts)
+        run: |
+          python -I tools/fetch_wgpu.py
+          python -I tools/fetch_posix.py sdl3 fonts
+      - name: SDL3
+        run: python -I tools/xbuild.py sdl3 -j 4
+      - name: Game
+        run: python -I build.py --game ee -j 4
+      - name: Installer
+        shell: bash
+        run: |
+          python -I installer/make_kit.py --version "${VERSION#v}"
+          python -m pip install pyinstaller
+          python -I installer/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/dist/*
+
+  macos:
+    if: github.event_name != 'workflow_dispatch' || inputs.macos
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Downloads (wgpu-native, SDL3, fonts)
+        run: python3 -I tools/fetch_posix.py wgpu sdl3 fonts
+      - name: SDL3
+        run: python3 -I tools/xbuild.py sdl3 -j 4
+      - name: Game
+        run: python3 -I tools/xbuild.py game --game ee -j 4
+      - name: Installer
+        run: |
+          python3 -I installer/make_kit.py --version "${VERSION#v}"
+          python3 -m pip install pyinstaller
+          python3 -I installer/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: build/dist/*
+
+  linux:
+    if: github.event_name != 'workflow_dispatch' || inputs.linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld cmake ninja-build pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libdbus-1-dev \
+            libibus-1.0-dev libdecor-0-dev python3-tk
+      - name: Downloads (wgpu-native, SDL3, fonts)
+        run: python3 -I tools/fetch_posix.py wgpu sdl3 fonts
+      - name: SDL3
+        run: python3 -I tools/xbuild.py sdl3 -j 4
+      - name: Game
+        run: python3 -I tools/xbuild.py game --game ee -j 4
+      - name: Installer
+        run: |
+          python3 -I installer/make_kit.py --version "${VERSION#v}"
+          python3 -m pip install pyinstaller
+          python3 -I installer/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: build/dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "OpenEE64 $GITHUB_REF_NAME" --generate-notes

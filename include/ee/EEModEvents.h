@@ -1,0 +1,259 @@
+// EEModEvents: the moments of the game a mod can act on, its hooks (new, not in the original game).
+//
+// The game announces an event at the place it happens, and the running mods that asked to hear of it are called, in
+// load order (a mod's handlers in the order it asked). A script asks with ee.on, a native module through its host
+// (ee/EEModNative.h, EEModHost::mOn), each naming the event:
+//
+//     ee.on("unit_killed", function(unit, killer) ... end)
+//     inHost->mOn(inMod, "unit_killed", (EEModFunction)&MyUnitKilled)
+//
+// Every event there is stands in ONE table, kModEvents (Mods/EEModEvents.cpp), with what it means and what its
+// handler is given; a name that is not in it is an error where the mod asks. A line of the game's own code that
+// announces an event is an opening in that code: it carries a `// DEVIATION` mark naming the event, one line for each
+// event, and the event has its own entry in DEVIATIONS.md under "Hooks". tools/mod_events.py checks with every build
+// that the table, kModEventID, the announcing lines and that section agree.
+//
+// Three kinds of event:
+//   - a notification: something happened (a unit was placed, a shot fired). The handler is told; what it answers is
+//     not asked.
+//   - a question: the game asks for a value as it computes it (a hit's damage, a tech's cost). The handler is given
+//     the game's own answer, or the answer of the handler before it, and gives back its own, which the game takes.
+//   - presentation: a question or a notification of the drawing or the interface (a unit's opacity, the command
+//     buttons). Its handler changes only what one player sees: it is handed the units as const and writes nothing
+//     of the game's.
+//
+// What a handler keeps beyond its call goes in the saved property store (ee/EEModProperties.h), which is saved with
+// the game and counted in its sync checksum. A script's handler writes no global: once the mod's scripts have run,
+// its globals stay as they left them, and a global written from any handler is an error that names the store
+// (Mods/EEModScript.cpp). A handler that is not the simulation's (the presentation's; tech_cost's, can_afford's and
+// can_convert's, which the interface asks too for the buttons and the pointer; lobby_key_needed's) writes nothing of
+// the store either (EEModIsOutsideSimulation).
+//
+// What a script's handler may call: a table read (a thing's fields, kind:rows(), find, count, ee.epochs.bronze), the
+// saved property store read and written (ee.properties, the simulation's handlers alone writing it), ee.setting,
+// ee.log (print), ee.mods.active and ee.mod's id, name, version and folder. What is this machine's alone (ee.store,
+// ee.machine, ee.net) also from a handler that is not the simulation's (lobby_key_needed's, the presentation's), but
+// never from tech_cost's, can_afford's or can_convert's, whose answers the simulation takes too. The rest is taken
+// only while the mod's scripts first run, and from a handler is an error: ee.on, ee.properties' declaration, a table
+// written or a thing made, ee.text, ee.epochs.add, ee.include, ee.mod.use (Mods/EEModScript.cpp).
+//
+// A known gap, still open: a script's presentation handler runs in its mod's one script state, the same as its
+// simulation handlers, on the watching player's machine alone. The global rule stops a value passed through a global,
+// but not through a table a global holds (an entry written into it) or a local of the script's files (an upvalue): a
+// value kept so by unit_opacity, command_buttons, or tech_cost, can_afford and can_convert asked from the interface,
+// can still be read by the same mod's simulation handlers (damage_dealt, say), and the players' games then differ. A
+// mod must not do it; nothing refuses it until the presentation handlers get a script state of their own. Only a
+// native handler is held to it, by const.
+//
+// A script's handler is given numbers: a unit as its id (mUnitID), a player as its number (mPlayerID), a tech or an
+// epoch as its id; nil for no unit; a scale as a number, a yes / no as true or false. A question's handler returns
+// its answer (a number; payment, can_afford and can_convert: true or false); one that returns nothing leaves the
+// answer as it was. An answer the question does not take is refused, logged
+// (Mods\mods.log) and leaves the answer as it was too: one of another type (a text of digits among them), a fraction
+// where a whole number is asked, a whole number outside -2147483648 .. 2147483647 (the game's long as the original
+// has it, on every platform), a number outside the range of a float, infinite or not a number (NaN). A native
+// module's handler is the event's function type below, handed to mOn as an EEModFunction, and is given the game's
+// objects.
+//
+// No notification is announced while a saved game loads (gLoadingSavedGame), so its handler never meets a half-loaded
+// game. A question is asked during the load too: its answer is part of the value the game computes, and the value has
+// to be the mod's whenever the game computes it. That the load never computes a tech's cost (EETechTreeNode::GetCost,
+// tech_cost) or a hit's damage (EEUnitClass::ApplyHit, damage_dealt) cannot be shown: GetCost is asked by the AI,
+// the interface and the payments, and the load runs the world's start and its tech trees' research under the flag.
+// So a question's handler may meet a half-loaded game: it reads only what it is given. Without a handler the place
+// asks nothing (its list is empty) and the game's own value stands, as before.
+// Without a handler an event costs the place that announces it one test: its list here is empty (NULL).
+#ifndef EE_MODEVENTS_H
+#define EE_MODEVENTS_H
+
+#include <string>
+
+class EEComplexUnit;
+class EEMod;
+class EESEGamePage;
+class GE2DPoint;
+class UIForm;
+class EEPlayer;
+class EETechTreeNode;
+class EEUIFMGMainGroup;
+class EEUnit;
+
+struct EEModEvent {
+    const char* mName;                      // lower case, words joined by '_', the area first: "lobby_key_needed"
+    const char* mArguments;                 // what a handler is given, and gives back ("unit, damage -> damage")
+    const char* mDescription;               // when it happens and what a handler is for (the modders' documentation)
+};
+
+// The events by their place in kModEvents: the name's words, capitalised, after kModEvent
+enum EEModEventID {
+    kModEventLobbyKeyNeeded,
+    kModEventUnitPlaced,
+    kModEventUnitCompleted,
+    kModEventUnitRemoved,
+    kModEventUnitKilled,
+    kModEventUnitDamaged,
+    kModEventUnitConverted,
+    kModEventUnitActionChanged,
+    kModEventResearchQueued,
+    kModEventResearchCancelled,
+    kModEventResearchCompleted,
+    kModEventEpochAdvanced,
+    kModEventShotFired,
+    kModEventProjectileHit,
+    kModEventCargoLoaded,
+    kModEventCargoUnloaded,
+    kModEventPlayersCreated,
+    kModEventCivilizationApplied,
+    kModEventPlayerTick,
+    kModEventDamageDealt,
+    kModEventConversionChance,
+    kModEventTechCost,
+    kModEventPayment,
+    kModEventUnitOpacity,
+    kModEventCommandButtons,
+    kModEventCanAfford,
+    kModEventCanConvert,
+    kModEventUnitActionChanging,
+    kModEventEditorGamePageMade,
+    kModEventEditorGamePageLoaded,
+    kModEventEditorGamePageSaved,
+    kModEventEditorGamePageClosed,
+    kModEventCount
+};
+
+extern const EEModEvent kModEvents[kModEventCount];
+
+// An event by its name -> NULL when there is none
+const EEModEvent* EEModFindEvent(const char* inName);
+
+// A native module's handler, as mOn takes it: the event's own function type (below), cast
+typedef void (*EEModFunction)();
+
+// One handler of an event: a native module's function, or a script's
+struct EEModHandler {
+    EEModHandler* mNext;                    // the next in load order
+    std::string mModID;                     // the mod that asked
+    EEModFunction mFunction;                // a native module's (the event's own type), NULL for a script's
+    void* mState;                           // a script's: its mod's script state (Mods/EEModScript.cpp)
+    int mReference;                         // a script's: its function in that state's registry
+};
+
+// Each event's handlers, in load order: NULL when no running mod listens
+extern EEModHandler* gModHandlers[kModEventCount];
+
+// A handler added to the event inName for inMod, after the handlers of the mods before it and its own: a native
+// module's inFunction, or a script's (inState, inReference) -> false when there is no such event
+bool EEModAddHandler(const EEMod& inMod, const char* inName, EEModFunction inFunction, void* inState, int inReference);
+// Every handler of the mod inModID dropped (its mod is left out of this start: EEModManager::LeaveOut, a failed script)
+void EEModDropHandlers(const std::string& inModID);
+// Every script's handler dropped (the script states are about to close: Mods/EEModScript.cpp)
+void EEModDropScriptHandlers();
+
+// Whether a handler that is not the simulation's runs on this thread: one of unit_opacity, command_buttons, tech_cost,
+// can_afford, can_convert or lobby_key_needed (what it writes of the saved property store is refused:
+// ee/EEModProperties.h; a script's handler may use ee.store, ee.machine and ee.net only then, never tech_cost's,
+// can_afford's or can_convert's: Mods/EEModScript.cpp)
+bool EEModIsOutsideSimulation();
+// Whether the event inName's handlers run outside the simulation while the simulation takes their answers too: the
+// interface asks them as well (tech_cost, can_afford, can_convert)
+bool EEModIsAskedBySimulationToo(const char* inName);
+
+// Announces an event its handlers are given nothing for (lobby_key_needed, players_created): the running mods'
+// handlers of it are called -> how many were called; 0 for an event that has arguments. A handler that fails is
+// logged (Mods\mods.log) and the rest still run.
+unsigned long EEModFireEvent(const char* inName);
+
+// The native module's function of each event (what EEModHandler::mFunction is, cast back) and the game's call that
+// announces it, at the place the event's DEVIATIONS.md entry names. The game calls these only when the event's list
+// is not empty (gModHandlers). A question's call gives back the answer the handlers left.
+typedef void (*EEModLobbyKeyNeededFunction)();
+typedef void (*EEModUnitPlacedFunction)(EEUnit* inUnit);
+typedef void (*EEModUnitCompletedFunction)(EEComplexUnit* inUnit);
+typedef void (*EEModUnitRemovedFunction)(EEUnit* inUnit);
+typedef void (*EEModUnitKilledFunction)(EEComplexUnit* inUnit, EEComplexUnit* inKiller);
+typedef void (*EEModUnitDamagedFunction)(EEUnit* inUnit, EEUnit* inAttacker, long inDamage);
+typedef void (*EEModUnitConvertedFunction)(EEComplexUnit* inUnit, EEComplexUnit* inNewUnit);
+typedef void (*EEModUnitActionChangedFunction)(EEComplexUnit* inUnit, long inAction);
+typedef void (*EEModResearchQueuedFunction)(EEComplexUnit* inUnit, long inTechnology);
+typedef void (*EEModResearchCancelledFunction)(EEComplexUnit* inUnit, long inTechnology);
+typedef void (*EEModResearchCompletedFunction)(EEPlayer* inPlayer, long inTechnology);
+typedef void (*EEModEpochAdvancedFunction)(EEPlayer* inPlayer, long inEpoch);
+typedef void (*EEModShotFiredFunction)(EEComplexUnit* inUnit, EEUnit* inTarget);
+typedef void (*EEModProjectileHitFunction)(EEComplexUnit* inProjectile);
+typedef void (*EEModCargoLoadedFunction)(EEComplexUnit* inContainer, EEComplexUnit* inCargo);
+typedef void (*EEModCargoUnloadedFunction)(EEComplexUnit* inContainer, EEComplexUnit* inCargo);
+typedef void (*EEModPlayersCreatedFunction)();
+typedef void (*EEModCivilizationAppliedFunction)(EEPlayer* inPlayer);
+typedef void (*EEModPlayerTickFunction)(EEPlayer* inPlayer);
+typedef long (*EEModDamageDealtFunction)(EEComplexUnit* inUnit, EEUnit* inTarget, long inDamage);
+typedef double (*EEModConversionChanceFunction)(EEComplexUnit* inPriest, EEComplexUnit* inTarget, double inChance);
+typedef long (*EEModTechCostFunction)(EETechTreeNode* inTechnology, long inResource, long inUnitClass, long inCost);
+typedef bool (*EEModPaymentFunction)(EEPlayer* inPlayer, EETechTreeNode* inTechnology, long inUnitType,
+                                     float inFraction, bool inIsPaid);
+typedef float (*EEModUnitOpacityFunction)(const EEUnit* inUnit, float inOpacity);
+typedef void (*EEModCommandButtonsFunction)(EEUIFMGMainGroup* inGroup, const EEUnit* inUnit);
+// (inOneResource: the test of one resource alone, CanAffordSingleResource, whose scale is 1; else of every resource
+// at the scale, CanAffordScaled)
+typedef bool (*EEModCanAffordFunction)(EEPlayer* inPlayer, EETechTreeNode* inTechnology, long inUnitClass, float inScale,
+                                       long inCount, bool inOneResource, bool inCanAfford);
+// (outShielded: the caller's answer that the target is shielded; a handler that answers yes sets it as the game would:
+// the target's shield effect, when neither unit is cyber)
+typedef bool (*EEModCanConvertFunction)(EEComplexUnit* inPriest, EEComplexUnit* inTarget, bool& outShielded,
+                                        bool inCanConvert);
+typedef void (*EEModUnitActionChangingFunction)(EEComplexUnit* inUnit, long inAction, long inNewAction);
+// The scenario editor's game page (its options of a scenario: ee/EESEPlayerControls.h). A native module adds an
+// option of its own to the page with the four: made (its control created on inForm at the index ioIndex, which it
+// raises by one for each control, in the page's control group, 8; ioPlace: the free place below the page's last
+// check box, each of which is 175 x 20 with 5 between, which it moves down past what it added, so that the next
+// mod's control comes below it), loaded (its control set from the scenario), saved (the scenario set from its
+// control) and closed (its control deleted: the page deletes its own, not a module's)
+typedef void (*EEModEditorGamePageMadeFunction)(EESEGamePage* inPage, UIForm* inForm, unsigned long& ioIndex,
+                                                GE2DPoint& ioPlace);
+typedef void (*EEModEditorGamePageFunction)(EESEGamePage* inPage);
+
+void EEModAnnounceUnitPlaced(EEUnit* inUnit);
+void EEModAnnounceUnitCompleted(EEComplexUnit* inUnit);
+void EEModAnnounceUnitRemoved(EEUnit* inUnit);
+void EEModAnnounceUnitKilled(EEComplexUnit* inUnit, EEComplexUnit* inKiller);
+void EEModAnnounceUnitDamaged(EEUnit* inUnit, EEUnit* inAttacker, long inDamage);
+void EEModAnnounceUnitConverted(EEComplexUnit* inUnit, EEComplexUnit* inNewUnit);
+void EEModAnnounceUnitActionChanged(EEComplexUnit* inUnit, long inAction);
+void EEModAnnounceResearchQueued(EEComplexUnit* inUnit, long inTechnology);
+void EEModAnnounceResearchCancelled(EEComplexUnit* inUnit, long inTechnology);
+void EEModAnnounceResearchCompleted(EEPlayer* inPlayer, long inTechnology);
+void EEModAnnounceEpochAdvanced(EEPlayer* inPlayer, long inEpoch);
+void EEModAnnounceShotFired(EEComplexUnit* inUnit, EEUnit* inTarget);
+void EEModAnnounceProjectileHit(EEComplexUnit* inProjectile);
+void EEModAnnounceCargoLoaded(EEComplexUnit* inContainer, EEComplexUnit* inCargo);
+void EEModAnnounceCargoUnloaded(EEComplexUnit* inContainer, EEComplexUnit* inCargo);
+void EEModAnnouncePlayersCreated();
+void EEModAnnounceCivilizationApplied(EEPlayer* inPlayer);
+// every player of the world in turn, nature (player 0) first
+void EEModAnnouncePlayerTick();
+long EEModAskDamageDealt(EEComplexUnit* inUnit, EEUnit* inTarget, long inDamage);
+double EEModAskConversionChance(EEComplexUnit* inPriest, EEComplexUnit* inTarget, double inChance);
+long EEModAskTechCost(EETechTreeNode* inTechnology, long inResource, long inUnitClass, long inCost);
+bool EEModAskPayment(EEPlayer* inPlayer, EETechTreeNode* inTechnology, long inUnitType, float inFraction);
+float EEModAskUnitOpacity(const EEUnit* inUnit, float inOpacity);
+void EEModAnnounceCommandButtons(EEUIFMGMainGroup* inGroup, const EEUnit* inUnit);
+bool EEModAskCanAfford(EEPlayer* inPlayer, EETechTreeNode* inTechnology, long inUnitClass, float inScale, long inCount,
+                       bool inOneResource, bool inCanAfford);
+bool EEModAskCanConvert(EEComplexUnit* inPriest, EEComplexUnit* inTarget, bool& outShielded, bool inCanConvert);
+// the unit's action now (EEComplexUnit::GetCommandType) and inNewAction, before the unit takes it
+void EEModAnnounceUnitActionChanging(EEComplexUnit* inUnit, long inNewAction);
+// the scenario editor's game page (above); announced while a scenario loads too: the editor fills its pages then
+void EEModAnnounceEditorGamePageMade(EESEGamePage* inPage, UIForm* inForm, unsigned long& ioIndex,
+                                     GE2DPoint& ioPlace);
+void EEModAnnounceEditorGamePageLoaded(EESEGamePage* inPage);
+void EEModAnnounceEditorGamePageSaved(EESEGamePage* inPage);
+void EEModAnnounceEditorGamePageClosed(EESEGamePage* inPage);
+
+// The lobby's CD key a running mod keeps for this player ([Lobby] CDKey in its Mods\<folder>.ini, the stored key's
+// bytes as hex digits; the last running mod that has one) -> false when none has. With one, the lobby uses it in
+// place of the game's own key: an online service that is not the original's gives its own keys.
+bool EEModGetLobbyKey(std::string& outBytes);
+// At a sign-in: when no running mod has a key yet, the event lobby_key_needed is announced (a mod of an online
+// service asks its server for one and stores it) -> whether a key is there afterwards, in outBytes
+bool EEModWantLobbyKey(std::string& outBytes);
+
+#endif

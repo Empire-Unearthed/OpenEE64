@@ -1,0 +1,857 @@
+// Art of Conquest's language resources, as differences from Empire Earth's (Empire Earth/Language/Language.rc;
+// tools/game_switch.py): a string here replaces the base game's string of that id or adds one;
+// an empty string takes the base game's string out. tools/lang_strings.py puts the two together.
+
+107 DIALOG 0, 0, 607, 157
+STYLE 0x80c800c0
+CAPTION L"Dialog"
+FONT 8, L"MS Sans Serif"
+BEGIN
+END
+
+STRINGTABLE
+BEGIN
+    50, L"3681773574"
+    51, L"2426336588"
+    52, L"3616364484"
+    53, L"9999999999"
+    54, L"4065261160"
+END
+
+STRINGTABLE
+BEGIN
+    1265, L"Nuclear Missile"
+END
+
+STRINGTABLE
+BEGIN
+    1339, L"Space Dock"
+END
+
+STRINGTABLE
+BEGIN
+    2117, L"House - Space"
+END
+
+STRINGTABLE
+BEGIN
+    3500, L"Egyptian Chariot"
+    3501, L"Japanese Infantry"
+    3502, L"Type 89 (HE)"
+    3503, L"Battleship - Yamato"
+END
+
+STRINGTABLE
+BEGIN
+    3504, L"Carrier - Akagi"
+    3505, L"A6M Fighter/Bomber"
+    3506, L"Obelisk"
+    3507, L"Jaguar Warrior"
+    3508, L"Pyramid - Egyptian"
+    3509, L"Pyramid - Aztec"
+    3510, L"Anti Missile Battery"
+    3511, L"Missile Base"
+    3512, L"Paratrooper Plane"
+    3513, L"Paratrooper"
+    3514, L"Unpacked Archery Range"
+    3515, L"Packed Archery Range"
+    3516, L"Unpacked Stable"
+    3517, L"Packed Stable"
+    3518, L"Emissary"
+    3519, L"Booby Trap"
+END
+
+STRINGTABLE
+BEGIN
+    4100, L"Palisades"
+    4101, L"Scorpion"
+    4102, L"Space Carrier"
+    4103, L"LST"
+    4104, L"Celtic Warrior"
+    4105, L"Egyptian Warrior"
+    4106, L"Cyber Ninja"
+    4107, L"Carbon Deposit 1"
+    4108, L"Gallic Warrior"
+    4109, L"Carbon Deposit 2"
+    4110, L"Carbon Deposit 3"
+    4111, L"Sherman - Flamethrower"
+END
+
+STRINGTABLE
+BEGIN
+    4112, L"Zero"
+    4113, L"Dauntless"
+    4114, L"Zero (Carrier Based)"
+    4115, L"Standard Bearer"
+    4116, L"Centurion"
+    4117, L"Envoy"
+    4118, L"Dune Patrol"
+    4119, L"Yamato Capital Ship"
+    4120, L"Orbital Space Station"
+    4121, L"Nano Citizen"
+    4122, L"Robotic Farm"
+    4123, L"Watchman"
+    4124, L"Damage Control: Space Units Self Heal"
+    4125, L"Transporters"
+    4126, L"Faith Healing: Increase Priest HP"
+    4127, L"Quantum Theology: Increase Prophet Recharge Rate"
+END
+
+STRINGTABLE
+BEGIN
+    4128, L"Meteor Storm"
+    4129, L"SAS Commando"
+    4130, L"Sulla"
+    4131, L"Titus Labienus"
+    4132, L"Lt. Gen. Krueger"
+    4133, L"Hu Kwan Do"
+    4134, L"Khan Sun Do"
+    4135, L"Yamato"
+    4136, L"Tree - Banyan"
+    4137, L"Tree - Mangrove"
+    4138, L"Tree - Bamboo"
+    4139, L"Japanese Carrier"
+    4140, L"D.B.D. Weapon"
+    4141, L"Large Planets"
+    4142, L"Small Planets"
+    4143, L"Upgrade to Watchman"
+END
+
+STRINGTABLE
+BEGIN
+    4144, L"Carbon Deposit"
+    4145, L"Tower - Bamboo"
+    4146, L"Wall - Bamboo"
+    4147, L"Gate - Bamboo"
+    4148, L"Gate - Palisade"
+    4149, L"Crate"
+    4150, L"Obelisk"
+    4151, L"Pyramid"
+    4152, L"Sandbags"
+    4153, L"Ruined Temple"
+    4154, L"Ruined Mech Factory"
+    4155, L"Ruined Tank Factory"
+    4156, L"House - Ruined"
+    4157, L"Planetary Fighter"
+    4158, L"Upgrade to Planetary Fighter"
+    4159, L"Upgrade to Hu Kwan Do"
+END
+
+STRINGTABLE
+BEGIN
+    4160, L"Upgrade to Khan Sun Do"
+    4161, L"Tower - Palisades"
+    4162, L"Iwo Jima Hilltop"
+    4163, L"Increase Priest Hit Points"
+    4164, L"Increase Prophet Recharge Rate"
+    4165, L"Increase Space Dock Repair Rate"
+    4166, L"Space Units Self-Heal"
+    4167, L"Requires no citizens to farm"
+    4168, L"Bundeswehr"
+    4169, L"Cloak Area"
+    4170, L"Roman Senator"
+    4171, L"Medic - WWII"
+    4172, L"Advanced Mining Unit"
+    4173, L"Scientific University"
+    4174, L"Large Crate"
+    4175, L"Sandbag Revetment"
+END
+
+STRINGTABLE
+BEGIN
+    4176, L"Crashed Plane 1"
+    4177, L"Ruined Mech 1"
+    4178, L"Crashed Plane 2"
+    4179, L"Ruined Mech 2"
+    4180, L"'Bulldog' Ramsey"
+    4181, L"Statue - Iwo Jima"
+    4182, L"FTL Research Center"
+    4183, L"Colony Ship"
+    4184, L"Upgrade to Cyber Citizen"
+    4185, L"Battlecry - Titus"
+    4186, L"Battlecry - Centurion"
+    4187, L"Battlecry - Gaius Marius"
+    4188, L"Battlecry - Quintus"
+    4189, L"Oil Drum 1"
+    4190, L"Oil Drum 2"
+    4191, L"Crashed Plane 3"
+END
+
+STRINGTABLE
+BEGIN
+    4192, L"General Bhuta Kwai"
+    4193, L"Hydroponics Lab"
+END
+
+STRINGTABLE
+BEGIN
+    5200, L"Radio Man"
+    5201, L"Set Drop Zone"
+    5202, L"Space Carrier"
+    5203, L"Space Corvette"
+    5204, L"Space Transport"
+    5205, L"Space Turret"
+    5206, L"Space Fighter"
+    5207, L"Zero-G Engineer: Increase Space Dock Heal Rate."
+    5208, L"Plant Explosives"
+    5209, L"[Spaceship Morale]"
+END
+
+STRINGTABLE
+BEGIN
+    5500, L"Space Capital Ship"
+    5501, L"Mining Unit"
+    5502, L"Spy Satellite"
+    5503, L"Catalina"
+END
+
+STRINGTABLE
+BEGIN
+    5504, L"Roman Legionnaire"
+    5505, L"Pilum Attack"
+    5506, L"Paratrooper Plane"
+    5507, L"Mind Control"
+    5508, L"Riot Police"
+    5509, L"ESS Mind Control Technology"
+    5510, L"Conscription"
+    5511, L"Senator"
+    5512, L"Gaius Marius"
+    5513, L"Tower - Space"
+    5514, L"Upgrade to Wall & Tower - Space"
+    5515, L"Wall - Space"
+    5516, L"Gate - Space"
+    5517, L"Logic Bomb"
+    5518, L"Devasting Beam of Death"
+    5519, L"Short Sword (Crusader)"
+END
+
+STRINGTABLE
+BEGIN
+    5520, L"Long Sword (Crusader)"
+    5521, L"Bronze Cavalry (Crusader)"
+    5522, L"Knight (Crusader)"
+    5523, L"Simple Bowman (Fire)"
+    5524, L"Composite Bow (Fire)"
+    5525, L"Long Bow (Fire)"
+    5526, L"Upgrade to Simple Bowman (Fire)"
+    5527, L"Upgrade to Composite Bow (Fire)"
+    5528, L"Upgrade to Long Bow (Fire)"
+    5529, L"Upgrade to Short Sword (Crusader)"
+    5530, L"Upgrade to Long Sword (Crusader)"
+    5531, L"Upgrade to Knight (Crusader)"
+    5532, L"Teleporter"
+    5533, L"Swamp Bush"
+    5534, L"Tall Grass 2"
+    5535, L"Swamp Scum"
+END
+
+STRINGTABLE
+BEGIN
+    5536, L"Lt. Stock"
+    5537, L"Greek Captain"
+    5538, L"Buy"
+    5539, L"Sell"
+    5540, L"for"
+    5541, L"Carabineer (Conquistador)"
+    5542, L"Royal Cuirassier (Conquistador)"
+    5543, L"Imperial Cuirassier (Conquistador)"
+    5544, L"Dragoon (Conquistador)"
+    5545, L"Reveal"
+END
+
+STRINGTABLE
+BEGIN
+    5800, L"Priest Tower"
+    5801, L"Mars - Ice Cliff"
+    5802, L"Mars - Polar Cap"
+    5803, L"Mars - Red Craters"
+    5804, L"Mars - Sand Dunes"
+    5805, L"Mars - Brown Craters"
+    5806, L"Mars - Glacier"
+    5807, L"Mars - Lava Flow"
+END
+
+STRINGTABLE
+BEGIN
+    5808, L"Mars - Orange Rocky"
+    5809, L"Mars - Red Rocky"
+    5810, L"Mars - Red Volcanic"
+    5811, L"Mars - Snow Glacier"
+    5812, L"Mars - Striations"
+    5813, L"Mars - Water"
+END
+
+STRINGTABLE
+BEGIN
+    5850, L"Spaceships"
+    5851, L"Space Fighters"
+    5852, L"Battlefield ambients"
+    5853, L"Show shell holes and blood stains. Turn off for better performance."
+END
+
+STRINGTABLE
+BEGIN
+    5860, L"You have received "
+    5861, L" in insurance"
+    5862, L"Scrolling speeds up smoothly to maximum speed."
+    5863, L"Empire Earth: Art of Conquest requires the original Empire Earth game in order to run.\nEmpire Earth cannot be found.  Please install or reinstall Empire Earth."
+    5864, L"ERROR - CAN'T RUN!"
+    5865, L"Empire Earth: Art of Conquest requires a sound card and driver in order to run.  No sound card has been detected."
+    5866, L"ERROR - CAN'T RUN!"
+END
+
+STRINGTABLE
+BEGIN
+    6037, L"Pack"
+    6038, L"Unpack"
+    6039, L"Place Paratrooper Rally Point"
+    6040, L"Set Paratrooper Drop Zone"
+    6041, L"Fanaticism"
+    6042, L"Disable Just In Time"
+    6043, L"Enable Just In Time"
+END
+
+STRINGTABLE
+BEGIN
+    7154, L"Save game incompatible with this version of Empire Earth: Art of Conquest. Please update and try again."
+END
+
+STRINGTABLE
+BEGIN
+    7177, L"Roman Campaign"
+    7178, L"Pacific Campaign"
+    7179, L"Asian Campaign"
+    7180, L"Uh Oh Campaign"
+END
+
+STRINGTABLE
+BEGIN
+    7201, L"It is highly recommended that you close all other applications before playing a multiplayer game of Empire Earth: Art of Conquest."
+    7209, L"\x00a9 2002 Sierra Entertainment, Inc.  All rights reserved. Sierra, Empire Earth, and Empire Earth: The Art of Conquest are trademarks of Sierra Entertainment, Inc.  Mad Doc (tm) is a trademark of Mad Doc Software, LLC."
+END
+
+STRINGTABLE
+BEGIN
+    8552, L"Change Empire Earth: Art of Conquest game settings and preferences"
+END
+
+STRINGTABLE
+BEGIN
+    8592, L"Use high-resolution textures. Turn off for better performance. (Note: changes to this option take effect only if you exit and restart Empire Earth: Art of Conquest.)"
+    8599, L"Exit Empire Earth: Art of Conquest"
+END
+
+STRINGTABLE
+BEGIN
+    8609, L"Campaign I: Ancient Rome\n"
+    8610, L"Campaign II: WWII Pacific\n"
+    8611, L"Campaign III: Future Asian\n"
+    8622, L"Pack"
+    8623, L"Unpack"
+END
+
+STRINGTABLE
+BEGIN
+    8817, L"Rally Flag - Paratrooper"
+END
+
+STRINGTABLE
+BEGIN
+    9300, L"Epoch -Space"
+END
+
+STRINGTABLE
+BEGIN
+    10008, L"To join this game you need version %s.\nYou are running version %s.\n\nTo upgrade to the latest version of Empire Earth: Art of Conquest, run ""Update Empire Earth: Art of Conquest"" from the Start menu."
+    10012, L"Could not connect to the selected game.  Please check your network settings and try again.  If using a modem, ensure the modem is connected and functioning properly.  If behind a firewall, the firewall may need to reconfigured to allow network play.  Consult your network administrator for further assistance."
+END
+
+STRINGTABLE
+BEGIN
+    10067, L"You may not unpack all units at this time"
+    10068, L"Invalid file name"
+END
+
+STRINGTABLE
+BEGIN
+    11008, L"This is the maximum height that the land will reach in elevation."
+    11010, L"This is the maximum depth that the water will reach in elevation."
+END
+
+STRINGTABLE
+BEGIN
+    12390, L"Up, Up and Away!"
+    12391, L"They'll feel the sting of our lasers soon enough!"
+    12392, L"Bring targeting lasers online . . . go ahead and call for the salvage crews!"
+    12393, L"Launch fighters! Destroy the enemy!"
+    12394, L"Affirmative. Task force Delta on its way."
+    12395, L"Excellent! I look forward to reducing our enemies to sub-atomic particles with you!"
+    12396, L"Perhaps today is a good day to die."
+    12397, L"They don't stand a chance."
+    12398, L"Excellent! I look forward to reducing our enemies to sub-atomic particles with you!"
+    12399, L"Affirmative. Task force Delta on its way."
+END
+
+STRINGTABLE
+BEGIN
+    12430, L"Can't do that without a space dock, sir!"
+    12431, L"Are you kidding?  I don't even own a space dock yet."
+END
+
+STRINGTABLE
+BEGIN
+    12432, L"Houston, we have a problem.  There's no way over there without a Space Transport!"
+    12433, L"Are you mad?  I don't even have a space dock yet."
+    12434, L"Please.. give me a few minutes... I'm only human!"
+    12435, L"In space, no one can hear you scream 'I CAN'T HELP YOU'"
+    12436, L"Can't do that without a space dock, sir!"
+    12437, L"Are you kidding? I don't even own a space dock yet."
+    12438, L"I'm sorry, you must have confused me with someone who has a SPACE FLEET!"
+    12439, L"My pathetic race has not yet achieved space travel."
+END
+
+STRINGTABLE
+BEGIN
+    21043, L"Space"
+END
+
+STRINGTABLE
+BEGIN
+    23001, L"You have already built the maximum number of Teleporters."
+END
+
+STRINGTABLE
+BEGIN
+    26000, L"To run Empire Earth: Art of Conquest, your windows desktop must be in 16-bit color mode or higher. Please change your color mode and try again."
+END
+
+STRINGTABLE
+BEGIN
+    27007, L"Planets Small"
+END
+
+STRINGTABLE
+BEGIN
+    27008, L"Planets Large"
+    27009, L"Planets Earth"
+    27010, L"Planets Mars"
+    27011, L"Planets Satellite"
+END
+
+STRINGTABLE
+BEGIN
+    29681, L"Mining Limit"
+    29682, L"Placeholder1"
+    29683, L"Placeholder2"
+    29684, L"Placeholder3"
+    29685, L"Placholder4"
+    29686, L"Placeholder5"
+END
+
+STRINGTABLE
+BEGIN
+    30121, L"Carbon"
+END
+
+STRINGTABLE
+BEGIN
+    30159, L"Space Age"
+END
+
+STRINGTABLE
+BEGIN
+    30160, L"Random Epoch"
+END
+
+STRINGTABLE
+BEGIN
+    30209, L"Your version of Empire Earth: Art of Conquest is not up to date.  It is higly recommended that you update  before playing on Sierra.com.  If you do not update Empire Earth: Art of Conquest, you will not be able to join games on Sierra.com.  Would you like to run the update utility now?"
+    30210, L"There is an optional update available for Empire Earth: Art of Conquest.  Would you like to run the update utility now?"
+    30211, L"Your version of Empire Earth: Art of Conquest is up to date."
+    30212, L"Unable to determine your current version of Empire Earth: Art of Conquest.  It is recommended that you reinstall from the CD."
+    30213, L"Checking for an updated version of Empire Earth: Art of Conquest, please wait..."
+END
+
+STRINGTABLE
+BEGIN
+    30414, L"A copy of your Empire Earth: Art of Conquest CD is already being used on Sierra.com."
+    30415, L"You are running an invalid version of Empire Earth: Art of Conquest.  Please upgrade to the latest version."
+END
+
+STRINGTABLE
+BEGIN
+    30445, L"One or more of your files are not the correct version or corrupt."
+END
+
+STRINGTABLE
+BEGIN
+    30474, L"Sierra.com is unable to verify your ability to host a game.  You may be behind a firewall or your Internet (IP) address may be obscured.  You may have to configure your firewall or your computer to remedy this condition.  Please see the readme file (in the folder where Empire Earth: Art of Conquest is installed) for more information."
+END
+
+STRINGTABLE
+BEGIN
+    30487, L"Your Empire Earth: Art of Conquest CD key is invalid."
+    30488, L"Your Empire Earth: Art of Conquest CD key has been banned by Sierra.com."
+    30489, L"Please enter your Empire Earth: Art of Conquest CD key that is printed on your CD case."
+    30493, L"Use Carbon Resource"
+END
+
+STRINGTABLE
+BEGIN
+    31100, L"Airplanes can not fly over there."
+END
+
+STRINGTABLE
+BEGIN
+    31275, L"XV"
+    31276, L"Next Graph"
+    31277, L"Total Gathered"
+    31278, L"Total Spent"
+    31279, L"Map Explored"
+END
+
+STRINGTABLE
+BEGIN
+    31280, L"Player Speed"
+    31281, L"N/A"
+    31282, L" - "
+    31283, L"Time left until %s wins a Wonder victory: %d "
+    31284, L"Hyper-Fighting"
+END
+
+STRINGTABLE
+BEGIN
+    31750, L"Japan"
+    31751, L"Korea"
+END
+
+STRINGTABLE
+BEGIN
+    31801, L"You cannot unload.  You are either at your pop cap or there is no place for units to exit."
+END
+
+STRINGTABLE
+BEGIN
+    31819, L"Digital Age to Space Age"
+END
+
+STRINGTABLE
+BEGIN
+    31852, L"I'm sorry, you have to be 13 years of age or older to play on Sierra.com.  However, all other aspects of Empire Earth: Art of Conquest are still available for you to play."
+END
+
+STRINGTABLE
+BEGIN
+    31867, L"This feature is not available in the Beta version.  The Beta version of Empire Earth: Art of Conquest only supports network play on the Internet, via Sierra.com's match making service."
+    31870, L"This feature is not available in the Empire Earth: Art of Conquest Demo."
+    31871, L"Thank you for playing the Empire Earth: Art of Conquest Demo!"
+END
+
+STRINGTABLE
+BEGIN
+    31879, L"* Preorder Empire Earth: Art of Conquest and get a pre-release Beta version of the game, which features Multiplayer play!  Preorder at a Best Buy, CompUSA, Electronics Boutique, Fry's, GameStop, Software Etc. or Babbage's retail store near you."
+END
+
+STRINGTABLE
+BEGIN
+    31889, L"Play Empire Earth: Art of Conquest multiplayer today!"
+    31890, L"Preorder Empire Earth: Art of Conquest, right now, and take home a pre-release Beta CD, featuring multiplayer play.  Preorder in the USA at a Best Buy, CompUSA, Electronics Boutique, Fry's, Gamestop, Software Etc. or Babbage's retail store near you.  But you'd better hurry, because each participating store carries only a few copies. "
+    31891, L"Just-In-Time manufanufacturing is now available."
+    31892, L"Just-In-Time manufacturing is not available until timer expires."
+END
+
+STRINGTABLE
+BEGIN
+    31950, L"HeroMilitary"
+    31951, L"Any Family"
+END
+
+STRINGTABLE
+BEGIN
+    31952, L"Epoch 1"
+    31953, L"Epoch 2"
+    31954, L"Epoch 3"
+    31955, L"Epoch 4"
+    31956, L"Epoch 5"
+    31957, L"Epoch 6"
+    31958, L"Epoch 7"
+    31959, L"Epoch 8"
+    31960, L"Epoch 9"
+    31961, L"Epoch 10"
+    31962, L"Epoch 11"
+    31963, L"Epoch 12"
+    31964, L"Epoch 13"
+    31965, L"Epoch 14"
+    31966, L"Epoch 15"
+    31967, L"NoFamily"
+END
+
+STRINGTABLE
+BEGIN
+    31968, L"Resource"
+    31969, L"Tank"
+    31970, L"Building"
+    31971, L"AntiTank"
+    31972, L"Aircraft"
+    31973, L"Priest"
+    31974, L"Submarine"
+    31975, L"Hero"
+    31976, L"Ship"
+    31977, L"SpearThrower"
+    31978, L"Machines"
+    31979, L"HumanMusket"
+    31980, L"HumanSword"
+    31981, L"MountedArcher"
+    31982, L"Lancer"
+    31983, L"Helicopter"
+END
+
+STRINGTABLE
+BEGIN
+    31984, L"Animal"
+    31985, L"Fish"
+    31986, L"Curiassier"
+    31987, L"Bomber"
+    31988, L"Battleship"
+    31989, L"Mines"
+    31990, L"Human"
+    31991, L"AircraftCarrierFighter"
+    31992, L"CyberMinotaur"
+    31993, L"CyberMedium"
+    31994, L"CyberZeus"
+    31995, L"CyberCyclops"
+    31996, L"HumanArcher"
+    31997, L"Ram"
+    31998, L"Siege"
+    31999, L"LandAA"
+END
+
+STRINGTABLE
+BEGIN
+    32000, L"CyberApollo"
+    32001, L"TankStrong"
+    32002, L"Ambient"
+    32003, L"Citizen"
+    32004, L"Towers"
+    32005, L"HumanMachineGun"
+    32006, L"MedievalFieldWeapon"
+    32007, L"HumanSpear"
+    32008, L"MountedSpear"
+    32009, L"AtomicBomber"
+    32010, L"CyberUnderwater"
+    32011, L"Walls"
+    32012, L"Viking"
+    32013, L"AABuilding"
+    32014, L"ShipGalley"
+    32015, L"WarElephant"
+END
+
+STRINGTABLE
+BEGIN
+    32016, L"ElephantArcher"
+    32017, L"AircraftCarrier"
+    32018, L"PlaceHolder0"
+    32019, L"EliteGuard"
+    32020, L"Artillery"
+    32021, L"CavalryArcher"
+    32022, L"ICBM"
+    32023, L"Spaceship"
+    32024, L"Space Fighter"
+    32025, L"Space Corvette"
+    32026, L"Space Turret"
+    32027, L"RPS AT"
+    32028, L"RPS Battleship"
+    32029, L"RPS Special"
+    32030, L"RPS Sword"
+    32031, L"RPS Tank"
+END
+
+STRINGTABLE
+BEGIN
+    32032, L"RPS Spear"
+    32033, L"RPS Infantry"
+    32034, L"RPS FireShip"
+    32035, L"RPS Cavalry"
+    32036, L"RPS FieldCannon"
+    32037, L"RPS Frigate"
+    32038, L"RPS Fighter"
+    32039, L"RPS AA"
+    32040, L"RPS Bomber"
+    32041, L"RPS AircraftCarrier"
+    32042, L"RPS Artillery"
+    32043, L"RPS Boat"
+    32044, L"RPS Partisan"
+    32045, L"RPS Hovercraft"
+    32046, L"RPS CyberNormal"
+    32047, L"RPS SiegeWeapon"
+END
+
+STRINGTABLE
+BEGIN
+    32048, L"RPS Sub"
+    32049, L"RPS Helicopter"
+    32050, L"RPS Aircraft"
+    32051, L"RPS Archer"
+    32052, L"RPS Wall"
+    32053, L"RPS Building"
+    32054, L"RPS Military Hero"
+    32055, L"RPS SeaKing"
+    32056, L"RPS Cruiser"
+    32057, L"RPS CyberCyberKiller"
+    32058, L"RPS CyberInfantryKiller"
+    32059, L"RPS CyberTankKiller"
+    32060, L"RPS BomberAtomic"
+    32061, L"RPS Mech - Spell Caster"
+    32062, L"RPS Spaceship"
+    32063, L"RPS Space Capital"
+END
+
+STRINGTABLE
+BEGIN
+    32064, L"RPS Space Corvette"
+    32065, L"RPS Space Fighter"
+    32066, L"RPS Space Carrier"
+    32067, L"RPS Anti-Space Weapon"
+    32068, L""
+    32069, L""
+    32070, L""
+    32071, L""
+    32072, L""
+    32073, L""
+    32074, L""
+    32075, L""
+    32076, L""
+    32077, L""
+    32078, L""
+    32079, L""
+END
+
+STRINGTABLE
+BEGIN
+    32080, L""
+    32081, L""
+    32082, L""
+    32083, L""
+    32084, L""
+    32085, L""
+    32086, L""
+    32087, L""
+    32088, L""
+    32089, L""
+    32090, L""
+    32091, L""
+    32092, L""
+    32093, L""
+    32094, L""
+    32095, L""
+END
+
+STRINGTABLE
+BEGIN
+    32096, L""
+    32097, L""
+    32098, L""
+    32099, L""
+    32100, L""
+    32101, L""
+    32102, L""
+    32103, L""
+    32104, L""
+    32105, L""
+    32106, L""
+    32107, L""
+    32108, L""
+    32109, L""
+    32110, L""
+    32111, L""
+END
+
+STRINGTABLE
+BEGIN
+    32112, L""
+    32113, L""
+END
+
+STRINGTABLE
+BEGIN
+    32816, L"This is an advanced option that most users can leave alone.  It sets the particular Network Adapter or Modem you want to use for Empire Earth: Art of Conquest on a computer that has more than one selection.  See the readme file for more information."
+    32817, L"Unable to launch the update utility.  Please exit Empire Earth and run ""Update Empire Earth: Art of Conquest"" from the Start menu."
+    32818, L"Flaming Arrows (Epochs: 3-7)"
+    32819, L"Slavery (Epochs: all)"
+    32820, L"Priest Tower (Epochs: all)"
+    32821, L"Crusaders (Epochs: 4-7)"
+    32822, L"Fanaticism (Epochs: all)"
+    32823, L"Emissaries (Epochs: all)"
+    32824, L"Exploration (Epochs: all)"
+    32825, L"Insurance (Epochs: all)"
+    32826, L"Metallurgy (Epochs: all)"
+    32827, L"Advanced Mining (Epochs: all)"
+    32828, L"Pathfinding (Epochs: all)"
+    32829, L"Camouflage (Epochs: all)"
+    32830, L"Bundeswehr (Epochs: 9-12)"
+    32831, L"S.A.S. Commando (Epochs: 10-15)"
+END
+
+STRINGTABLE
+BEGIN
+    32832, L"Paratroopers (Epochs: 11-15)"
+    32833, L"Market (Epochs: 10-15)"
+    32834, L"Cyber Ninja (Epoch 15 only)"
+    32835, L"Missile Base (Epochs: 13-15)"
+    32836, L"Cloaking (Epochs: all)"
+    32837, L"Adaptation (Epochs: 3-15)"
+    32838, L"Expansionism (Epochs: all)"
+    32839, L"Conquistadors (Epochs: 7-9)"
+    32840, L"Just In Time Manufacturing (Epochs: all)"
+END
+
+STRINGTABLE
+BEGIN
+    32850, L"Special Powers"
+END
+
+STRINGTABLE
+BEGIN
+    32900, L"%s acquired through Adaptation."
+END
+
+STRINGTABLE
+BEGIN
+    32950, L"Archers can fire burning arrows which set buildings on fire."
+    32951, L"Enemy citizens killed generate citizens at your capitol."
+    32952, L"Citizens can build a tower which converts enemy units."
+    32953, L"Cavalry and swordsmen can convert enemy units."
+    32954, L"Footsoldiers can become fanatics, which do extra damage."
+    32955, L"Civilization's priests are cloaked."
+    32956, L"Civilization gets extra line of sight around capitols and town centers."
+    32957, L"Civilization gets some resources back when units are killed."
+    32958, L"Civilization can use Iron and Gold interchangably."
+    32959, L"Civilization can place extra citizens on resources."
+END
+
+STRINGTABLE
+BEGIN
+    32960, L"Barracks units and citizens can path through trees and over cliffs."
+    32961, L"Civilization's units cloak after a short period of inactivity."
+    32962, L"Citizens can be converted to military units for a price."
+    32963, L"Barracks can build SAS Commando which can plant bombs."
+    32964, L"Airport can build Paratrooper Plane, which can drop troops anywhere."
+    32965, L"Citizens can build Market, which allows Civilization to exchange resources."
+    32966, L"Barracks can build Cyber Ninja, which can attack buildings and disable them."
+    32967, L"Citizens can build Missile Base, which can launch Nuclear Missile to attack anywhere on map."
+    32968, L"Capitol can cloak nearby buildings for a short time."
+    32969, L"Priests can convert enemy town centers and settlements, stealing powers and upgrades."
+    32970, L"Citizens can build Town Centers immediately."
+    32971, L"Mounted Units have increased line of sight."
+    32972, L"Units can be created instantly at extra cost."
+END
+
+STRINGTABLE
+BEGIN
+    33000, L"You have recovered %i "
+    33001, L"wood "
+    33002, L"iron "
+    33003, L"gold "
+    33004, L"food "
+    33005, L"using insurance."
+END

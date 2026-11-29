@@ -1,0 +1,26 @@
+
+#if			NOTDEFINED(MAP_CLIMATE_RMV)
+#define		(MAP_CLIMATE_RMV,1)
+
+
+#if PERCENT(55)
+
+// grass map 
+#define		(kGrassMap,		1)
+
+#elif PERCENT(45)
+
+// winter map
+#define		(kWinterMap,	1)
+
+#else
+
+// desert map
+#define		(kDesertMap,	1)
+
+
+#endif
+
+
+#endif		// NOTDEFINED(MAP_CLIMATE_RMV)
+
