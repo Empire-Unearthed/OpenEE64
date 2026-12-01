@@ -1041,6 +1041,15 @@ void EEGamePreferences::SetFullScreen(bool inFullScreen)
     this->mConfig.SetValue(kEEGameSection, "Full Screen", theValue);
 }
 
+// DEVIATION: ours. The camera's zoom mode F2 chose (0 normal, 1 epic, 2 isometric) and its row of config.ini, written
+// at once as Alt+Enter's full screen is; the original kept the choice until the settings were next saved
+void EEGamePreferences::SetZoomStyle(long inZoomStyle)
+{
+    long theValue = inZoomStyle;
+    this->mSettings.mZoomStyle = inZoomStyle;
+    this->mConfig.SetValue(kEEGameSection, "ZoomStyle", theValue);
+}
+
 // FUNCTION: EXE 0x53670d
 // Writes the last game options to config.ini's [Game Options] section; returns the last write's result
 long EEGamePreferences::SaveGameOptions()

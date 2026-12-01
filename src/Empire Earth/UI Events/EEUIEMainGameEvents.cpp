@@ -455,7 +455,7 @@ long EEUIEMGTogglePerspective::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
         gWorld.mCameraControl.SetMode(0);
         gResource->GetString(IDS_NORMAL_ZOOM_MODE, theText);
     }
-    gGamePreferences.mSettings.mZoomStyle = gWorld.mCameraControl.mMode;
+    gGamePreferences.SetZoomStyle(gWorld.mCameraControl.mMode);   // DEVIATION: config.ini's row written at once
     gUserInterface->AddChatLogEntry(theText, 0);
     return kErrorOK;
 }

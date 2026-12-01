@@ -161,6 +161,7 @@ public:
     long LoadGameOptions();                 // 0x13505e: the [Game Options] section (Load's tail)
     long SaveGameOptions();                 // 0x13670d (Save's tail)
     void SetFullScreen(bool inFullScreen);  // DEVIATION: ours. The setting and its row of config.ini (Alt+Enter)
+    void SetZoomStyle(long inZoomStyle);    // DEVIATION: ours. The setting and its row of config.ini (F2)
 
     // +0x000 in the original: a URegistry member, not a base (the ctor 0x13281e and dtor 0x132834 store only its vptr);
     // the settings file (lle/UConfig.h) in its place

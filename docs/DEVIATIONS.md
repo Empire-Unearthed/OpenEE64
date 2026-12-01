@@ -231,6 +231,24 @@ is not listed (it goes back to the original's behaviour).
   scroll. With no zoom moving, a scroll is the original's.
 - **Off switch:** none.
 
+## The isometric zoom looks down 35 degrees, and the zoom mode is kept
+
+- **Code:** `EEIsIsometricView` and `kCameraIsometricPitch` with their users `EECameraControl::GetPitch`, `MoveTo` and
+  `Scroll` (`src/Empire Earth/Empire Earth/EECameraControl.cpp`); `EEGamePreferences::SetZoomStyle`
+  (`EEPreferences.cpp`), called by `EEUIEMGTogglePerspective::ProcessEvent` (F2, `EEUIEMainGameEvents.cpp`); the end
+  of `EEInitializePart2` (`Empire Earth.cpp`).
+- **The original's behaviour:** F2 cycles the camera through the normal, epic and isometric zoom modes (0, 1, 2). In
+  the isometric mode the camera keeps the pitch it had when the mode began, mostly the epic zoom's at whatever zoom it
+  was, and the wheel moves it in and out along that line. The choice is config.ini's `[Game]` `ZoomStyle`, written
+  only when the settings are next saved and read only when the scenario editor closes: each run starts in mode 0.
+- **What we do:** the player's isometric mode looks down 35 degrees, turned the default 45 (the scenario editor's
+  opening view), at every zoom, scroll and unit followed, however it was reached. Mode 2 of the scenario editor's free
+  camera and of a cinematic's camera object (the scenario's `EEACenterCamera`) keeps its own angle. F2 writes
+  `ZoomStyle` to config.ini at once, as Alt+Enter writes `Full Screen`, and the camera starts each run in that mode
+  (0 when the value is not 0, 1 or 2).
+- **Consequences:** the view only; nothing of the simulation, saves or network.
+- **Off switch:** none; `ZoomStyle = 0` starts in the normal mode.
+
 ## The camera moves at every frame
 
 - **Code:** `EEGraphics::FrameStarting` (`src/Empire Earth/Graphics Thread/EEGraphics.cpp`), `EEPhysics::Tick`

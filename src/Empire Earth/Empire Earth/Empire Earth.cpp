@@ -1517,6 +1517,11 @@ void EEInitializePart2()
     EESetThreadFloatingPoint("EEInitializePart2:EEInitializeThreads");
     EERegisterPersistents();
     EESetThreadFloatingPoint("EEInitializePart2:EEInitializePersistentList");
+    // DEVIATION: the camera starts in the zoom mode config.ini's ZoomStyle names (F2's last choice,
+    // EEGamePreferences::SetZoomStyle); the original started each run in mode 0 and took the setting only when the
+    // scenario editor closed
+    long theZoomStyle = gGamePreferences.GetSettings().mZoomStyle;
+    gWorld.mCameraControl.mMode = theZoomStyle >= 0 && theZoomStyle <= 2 ? theZoomStyle : 0;
 }
 
 // FUNCTION: EXE 0x54260b

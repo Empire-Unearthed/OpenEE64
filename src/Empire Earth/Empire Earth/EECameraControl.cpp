@@ -140,6 +140,16 @@ static float EECameraZoomOutScale(long inMode)
     return 1.0f + thePercent * 0.01f;
 }
 
+// DEVIATION (isometric zoom): the player's isometric zoom mode (2, F2's third) looks down 35 degrees, turned the
+// default 45: the scenario editor's opening view (EEUIFScenarioEditor::Open), at every zoom and scroll. The original
+// kept whatever pitch the camera had when the mode began (the epic zoom's, mostly), so the view was the last zoom's.
+// Mode 2 of the scenario editor's free camera and of a cinematic's camera object keeps its own angle, as the original's
+static const float kCameraIsometricPitch = kCameraDegreesToRadians * -35.0f;
+static bool EEIsIsometricView(long inMode)
+{
+    return inMode == 2 && !gFreeCamera && !gInCinematic;
+}
+
 // FUNCTION: EXE 0x5275ce
 // FUNCTION: EXE 0x5275d3
 // Initialises the camera pitch at the closest zoom (-5 degrees)
@@ -548,6 +558,8 @@ float EECameraControl::GetPitch(float inZoom, long inMode)
         return (sCameraPitchFar - sCameraPitchNear) * (1.0f - (float)pow(1.0f - inZoom, 1.0)) + sCameraPitchNear;
     if (inMode == 1)
         return (sCameraPitchFar - sCameraPitchNear) * (1.0f - (float)pow(1.0f - inZoom, kCameraZoomExponent)) + sCameraPitchNear;
+    if (EEIsIsometricView(inMode))
+        return kCameraIsometricPitch;   // DEVIATION (isometric zoom)
     if (inMode == 2) {
         gWorld.mTransformation.Apply(theUp, theRotated);
         return UMArcCos(-theRotated.GetZ()) - 1.5707964f;
@@ -742,7 +754,7 @@ void EECameraControl::MoveTo(EEUnit* inUnitA, GE3DPoint inLocationA, bool inFlag
             theTurn = true;
         }
     } else {
-        if (this->mMode != 2 && inZoom >= -1.0f) {
+        if ((this->mMode != 2 || EEIsIsometricView(this->mMode)) && inZoom >= -1.0f) {   // DEVIATION (isometric zoom)
             float thePitch = EECameraControl::GetPitch(inZoom, this->mMode);
             if (this->mTurnYaw == 0.0f)
                 theKey.mT40.SetOrientationYPR(kCameraDefaultYaw, thePitch, 0.0f);
@@ -878,7 +890,7 @@ void EECameraControl::Scroll(float inDX, float inDY)
         this->mEndFocus = theTarget;
         return;
     }
-    if (this->mMode != 2) {
+    if (this->mMode != 2 || EEIsIsometricView(this->mMode)) {   // DEVIATION (isometric zoom)
         theKey.mT40.SetOrientationYPR(kCameraDefaultYaw, thePitch, 0.0f);
         this->mChanged = true;
     } else
