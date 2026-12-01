@@ -300,7 +300,9 @@ struct GXSceneDraw {
     const unsigned short* mIndices;    // NULL: the vertices are a list
     unsigned long mIndexCount;
     bool mLit;                         // lighting on: a unit, a building, a tree (off: the ground, water)
-    const GXVECTOR* mSun;              // a lit draw's first directional light's world direction, or NULL
+    const GXVECTOR* mSun;              // a lit draw's first directional light's world direction (the ground's: the
+                                       // ground's first light), or NULL
+    bool mGround;                      // the terrain kept on the GPU (GXGROUND_TERRAIN, GXGROUND_WATER)
     GXSurface* mCutOut;                // the texture whose alpha cuts the draw out (alpha test), or NULL
     float mCutOutAlpha;                // its texels at or below this alpha are left out (0..1)
 };

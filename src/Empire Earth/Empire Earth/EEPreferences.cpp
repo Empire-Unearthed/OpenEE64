@@ -111,7 +111,7 @@ EEGameSettings::EEGameSettings()
     this->mMenuUIScale = 0;   // DEVIATION: ours (EEGamePreferences.h)
     this->mHUDUIScale = 0;
     this->mCursorScale = 0;
-    this->mMaxZoom = 0;
+    this->mMaxZoom = 50;   // (0: Classic, the original's camera)
     this->mSkipIntroMovies = 0;
     this->mB5C4 = false;
     this->mTrilinearFilter = true;

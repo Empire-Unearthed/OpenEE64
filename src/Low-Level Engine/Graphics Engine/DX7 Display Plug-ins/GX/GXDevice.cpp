@@ -298,6 +298,7 @@ struct GXDeviceData {
     GXLIGHT mLights[8] = {};
     bool mLightOn[8] = {};
     GXGROUNDSTATE mGround = {};
+    GXVECTOR mGroundSun = {};   // the ground's first light as a light's direction (Sun)
     bool mUniformDirty = true;
     unsigned long mUniformOffset = 0;
     unsigned long long mUniformSerial = 0;
@@ -1122,9 +1123,19 @@ static GXSurface* CutOut(GXDeviceData* d, GXSurfaceData* inTexture, float& outAl
     return NULL;
 }
 
-// the sun of a lit draw with the device's state: its first directional light's world direction, or NULL
+// the sun of a lit draw with the device's state: its first directional light's world direction, or NULL. The ground
+// (a terrain kept on the GPU) is lit by the game's lights of its own (GXGROUNDSTATE, the directions towards them): its
+// first is the sun too, so a view of only ground and trees (which the game lights from straight above) has its sun
+// (without it such a view, zoomed in, lost its shadows)
 static const GXVECTOR* Sun(GXDeviceData* d)
 {
+    const GXGROUNDSTATE& g = d->mGround;
+    if (g.dwMode == GXGROUND_TERRAIN && g.dwLightCount > 0) {
+        d->mGroundSun.x = -g.dvLightDirection[0][0];
+        d->mGroundSun.y = -g.dvLightDirection[0][1];
+        d->mGroundSun.z = -g.dvLightDirection[0][2];
+        return &d->mGroundSun;
+    }
     if (!d->mRenderState[GXRS_LIGHTING])
         return NULL;
     for (int i = 0; i < 8; i++)
@@ -1150,6 +1161,7 @@ static void NoteSceneDraw(GXDeviceData* d, const unsigned char* inVertices, unsi
     theDraw.mIndexCount = inIndexCount;
     theDraw.mLit = d->mRenderState[GXRS_LIGHTING] != 0;
     theDraw.mSun = Sun(d);
+    theDraw.mGround = d->mGround.dwMode == GXGROUND_TERRAIN || d->mGround.dwMode == GXGROUND_WATER;
     theDraw.mCutOut = CutOut(d, inTexture, theDraw.mCutOutAlpha);
     GXSceneNote(theDraw);
 }

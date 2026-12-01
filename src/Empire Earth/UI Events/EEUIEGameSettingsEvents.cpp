@@ -539,7 +539,7 @@ long EEUIEGSEAdvancedGraphicsSettingsChanged::ProcessEvent(UIForm* inForm, UIEnt
 // design is not decided yet). Three sliders made in code on the interface tab, "Menu UI Scale", "HUD UI Scale" and
 // "Cursor Scale" (the mouse pointer's size, gMouseScale): 50 to 200 percent in steps of 5, and Fit at the lowest position. On unless config.ini says "UI Scale Test = 0"
 // in its [Game] section. A fourth under them, "Max Zoom" (how much farther the camera zooms out, EECameraControl.cpp):
-// Default (0), then 10 to 100 percent in steps of 10, to 500 in steps of 50 and to 1000 in steps of 100
+// Classic (0: the original's camera), then 10 to 100 percent in steps of 10, to 500 in steps of 50 and to 1000 in steps of 100
 // (MaxZoomPercent).
 // To remove: everything from here to "TEMPORARY: end", and the two lines marked TEMPORARY in OpenSettingsForm and
 // ApplySettings.
@@ -639,7 +639,7 @@ static void OpenScaleTest(UIForm* inForm)
     for (i = 1; i < 12; i += 3) {
         bool theZoom = i == 10;
         UIESliderChange* theEvent = new UIESliderChange(static_cast<UITextLabel*>(sScaleTestControls[i + 1]), theZoom ? 1.0f : 5.0f, 0);
-        theEvent->AddString(theZoom ? 0.0f : 45.0f, UWideString(theZoom ? "Default" : "Fit"));
+        theEvent->AddString(theZoom ? 0.0f : 45.0f, UWideString(theZoom ? "Classic" : "Fit"));
         for (long thePosition = 1; theZoom && thePosition <= kMaxZoomPositions; thePosition++) {
             char theText[16];
             sprintf(theText, "%lu", MaxZoomPercent(thePosition));

@@ -397,10 +397,19 @@ static const float kLightRise = 0.03f;               // seconds in which a light
 static const float kLightFall = 0.3f;                // dimmer,
 static const float kLightResize = 0.1f;              // and of another size
 static const unsigned long long kLightKept = 500;    // milliseconds a light not drawn is remembered
-static const unsigned long kShadowMapSize = 2048;
+static const unsigned long kShadowMapSize = 4096;
 static const float kShadowStrength = 0.5f;           // how much of its light a shadowed pixel loses
 static const float kLowestSun = 0.5235988f;          // 30 degrees: a lower sun would stretch every shadow
 static const float kShadowCasterReach = 40.0f;       // how far towards the sun of what is seen a caster may stand
+static const float kShadowDistance = 70.0f;          // what is farther from the camera has no shadows (NotePoint)
+static const float kShadowSizeStep = 4.0f;           // the shadow map's sides go in steps of this many units
+static const float kShadowSlopeBias = 2.5f;          // the casters' depth pushed back by their slope (CreatePipeline)
+static const float kShadowNormalOffset = 3.0f;       // a receiver's point moved out along its normal, in map texels
+static const float kSunGlide = 0.25f;                // the time constant in which the shadows' sun follows the game's
+static const float kDuskLow = 2.0f;                  // degrees of the sun over the horizon: no shadows below,
+static const float kDuskHigh = 12.0f;                // all of them above (SunShare)
+static const float kDuskSeconds = 1.5f;              // the share's whole way from none to all
+static const float kDuskTurn = 0.94f;                // a light turned by more than 20 degrees at once is another light
 static const float kOcclusionStrength = 0.6f;
 static const float kOcclusionRadius = 1.0f;          // in world units (a citizen is about 1 tall)
 static const size_t kMaxShadowPoints = 262144;
@@ -480,6 +489,7 @@ struct GXScene {
     float mProjection[4] = {};
     // the sun: its world direction, and the camera (the view matrix) of the lit draw that had it
     bool mHasSun = false;
+    bool mSunFromGround = false;   // the sun is the ground's (NoteView)
     float mSun[3] = {};
     float mCamera[16] = {};
     // the shadows: the casters, and the view-space points of what is seen (the box the map covers)
@@ -490,6 +500,7 @@ struct GXScene {
     std::vector<float> mPartViews;             // the parts' views, 16 floats each (a scene has one, as a rule)
     std::vector<GXSurface*> mPartCutOuts;      // the textures that cut the parts out, held (a reference each)
     std::vector<float> mPoints;
+    std::vector<float> mAroundPoints;   // the ground's points before the camera but out of view (PlaceShadowMap)
     // what was drawn added to the picture, in the world: the points gathered into lights, and the lines; the
     // view matrix of the last of them; and how far apart the points are gathered (in sizes: kLightMerge at first)
     std::vector<GXGlow> mGlows;
@@ -504,6 +515,8 @@ struct GXScene {
     // lights the next frame's world
     bool mShaded = false;
     bool mHasShadows = false;
+    // the last shadow map's texel and depth, and the shadows' share (SunShare): LogScene
+    float mShadowTexel = 0.0f, mShadowDepth = 0.0f, mSunShare = 0.0f;
     GXDarkenUniform mShadows = {};
     std::vector<GXGlow> mGlowsAfter;
     std::vector<GXLight> mLinesAfter;
@@ -608,11 +621,13 @@ static WGPUColorTargetState Target(WGPUTextureFormat inFormat, const WGPUBlendSt
 
 // A pipeline of triangles, unculled: inGroupLayout's bindings (NULL: GX's own, GXCore::mLayout), the shader's
 // vertex_main and its fragment entry point, colour targets, a Z buffer written where inZCompare passes
-// (Undefined: none), vertices from a buffer (NULL: none, the whole-target triangle)
+// (Undefined: none), vertices from a buffer (NULL: none, the whole-target triangle); inSlopeBias: the depth written
+// pushed back by this times the triangle's slope (the shadow map's casters)
 static WGPURenderPipeline CreatePipeline(WGPUBindGroupLayout inGroupLayout, WGPUShaderModule inShader,
                                          const char* inFragment, const WGPUColorTargetState* inTargets,
                                          size_t inTargetCount, WGPUCompareFunction inZCompare, unsigned long inSamples,
-                                         const WGPUVertexBufferLayout* inVertices = NULL, bool inParts = false)
+                                         const WGPUVertexBufferLayout* inVertices = NULL, bool inParts = false,
+                                         float inSlopeBias = 0.0f)
 {
     GXCore& theCore = GXGetCore();
     // (a models' parts' pipeline: GX's own bindings and the parts' (GXCore::mPartLayout), and vertex_part)
@@ -632,6 +647,7 @@ static WGPURenderPipeline CreatePipeline(WGPUBindGroupLayout inGroupLayout, WGPU
     theZ.format = WGPUTextureFormat_Depth32Float;
     theZ.depthWriteEnabled = WGPUOptionalBool_True;
     theZ.depthCompare = inZCompare;
+    theZ.depthBiasSlopeScale = inSlopeBias;
     theZ.stencilFront.compare = theZ.stencilBack.compare = WGPUCompareFunction_Always;
     theZ.stencilFront.failOp = theZ.stencilBack.failOp = WGPUStencilOperation_Keep;
     theZ.stencilFront.depthFailOp = theZ.stencilBack.depthFailOp = WGPUStencilOperation_Keep;
@@ -762,10 +778,12 @@ static bool Start()
     theVertices.attributeCount = 2;
     theVertices.attributes = theAttributes;
     theShader = GXCreateShader(kCasterShader);
+    // (the casters' depth pushed back by their slope to the sun: a surface the sun grazes - a tree's side, a unit's
+    // flank - no longer shadows itself in stripes, which slid over everything while the sun moved)
     s.mCasterPipeline = CreatePipeline(NULL, theShader, "fragment_main", NULL, 0, WGPUCompareFunction_Less, 1,
-                                       &theVertices);
+                                       &theVertices, false, kShadowSlopeBias);
     s.mPartCasterPipeline = CreatePipeline(NULL, theShader, "fragment_main", NULL, 0, WGPUCompareFunction_Less, 1,
-                                           NULL, true);
+                                           NULL, true, kShadowSlopeBias);
     wgpuShaderModuleRelease(theShader);
 
     // the occlusion and the darkening, for a scene without and with multisampling
@@ -975,11 +993,13 @@ static void ClearNotes()
     s.mCasterVertices.clear();
     s.mCasterIndices.clear();
     s.mPoints.clear();
+    s.mAroundPoints.clear();
     s.mGlows.clear();
     s.mLines.clear();
     s.mMerge = kLightMerge;
     s.mViewport = GXVIEWPORT();
     s.mHasSun = false;
+    s.mSunFromGround = false;
     for (size_t i = 0; i < theHeld.size(); i++)
         theHeld[i]->Release();
 }
@@ -1089,35 +1109,42 @@ static bool Normalize(float* a)
     return true;
 }
 
-// a view-space point of what is drawn: inside the view (by its draw's projection), the shadow map has to cover it
-static void NotePoint(const float* inPoint, const float* inProjection)
+// a view-space point of what is drawn: inside the view (by its draw's projection) and nearer than kShadowDistance
+// (a camera low over the ground, a cutscene's, stretched the map to the horizon), the shadow map has to cover it.
+// inAround: a ground point before the camera but out of view is kept apart, for a view too close to the ground to
+// hold any of its points
+static void NotePoint(const float* inPoint, const float* inProjection, bool inAround = false)
 {
     GXScene& s = sScene;
     float z = inPoint[2];
-    if (z < 0.5f || s.mPoints.size() >= kMaxShadowPoints * 3)
+    if (z < 0.5f || z > kShadowDistance || s.mPoints.size() >= kMaxShadowPoints * 3)
         return;
     float theEdge = z * 1.05f;
     if (fabsf(inPoint[0] * inProjection[0] + z * inProjection[8]) > theEdge ||
-        fabsf(inPoint[1] * inProjection[5] + z * inProjection[9]) > theEdge)
+        fabsf(inPoint[1] * inProjection[5] + z * inProjection[9]) > theEdge) {
+        if (inAround && s.mAroundPoints.size() < kMaxShadowPoints * 3)
+            s.mAroundPoints.insert(s.mAroundPoints.end(), inPoint, inPoint + 3);
         return;
+    }
     s.mPoints.insert(s.mPoints.end(), inPoint, inPoint + 3);
 }
 
 // the ground: some of its vertices are the points (a terrain kept on the GPU is drawn a texture at a time, each draw
 // the chunks of it in view side by side, which bound no better than a sample of their vertices): one for each 256 of
-// them, 16 to 256 a draw. A small draw gives none: what lies on the ground (a unit's shadow, a mark), within the
-// ground's own points, a few hundred of them a frame
-static const unsigned long kLeastGroundVertices = 512;
+// them, 16 to 256 a draw. Only the terrain's and the water's draws (GXSceneDraw::mGround), however small: zoomed in
+// close each of the ground's textures is a few chunks, and the other unlit draws are not the ground - the sky's dome,
+// counted as ground, stretched the map to a thousand units once the horizon was in view, the shadows a faint flicker;
+// what lies on the ground (a unit's shadow, a mark) is within the ground's own points
 static void NoteGround(const GXSceneDraw& inDraw)
 {
-    if (inDraw.mVertexCount < kLeastGroundVertices)
+    if (!inDraw.mGround)
         return;
     unsigned long thePoints = std::min(256ul, std::max(16ul, inDraw.mVertexCount / 256));
     unsigned long theStep = std::max(1ul, inDraw.mVertexCount / thePoints);
     for (unsigned long i = 0; i < inDraw.mVertexCount; i += theStep) {
         float thePoint[3];
         TransformPoint((const float*)(inDraw.mVertices + (size_t)i * 36), inDraw.mWorldView, thePoint);
-        NotePoint(thePoint, inDraw.mProjection);
+        NotePoint(thePoint, inDraw.mProjection, true);
     }
 }
 
@@ -1148,7 +1175,7 @@ static void NoteCaster(const GXSceneDraw& inDraw)
 
 // the viewport, the projection and the sun of a draw into the scene
 static void NoteView(const GXVIEWPORT& inViewport, const float* inProjection, const float* inView,
-                     const GXVECTOR* inSun)
+                     const GXVECTOR* inSun, bool inGround = false)
 {
     GXScene& s = sScene;
     const GXVIEWPORT& v = inViewport;
@@ -1159,13 +1186,17 @@ static void NoteView(const GXVIEWPORT& inViewport, const float* inProjection, co
         s.mProjection[2] = inProjection[8];
         s.mProjection[3] = inProjection[9];
     }
-    if (inSun) {
+    // the ground's sun is the game's own (its world's lights); once the scene has it, a model's light is not taken: the
+    // game lights its trees with the sun's height times ten, which passes for a sun once the evening's is low, and the
+    // shadows then went by whichever was drawn last
+    if (inSun && (inGround || !s.mSunFromGround)) {
         // the game's sun is the light that slants down (it lights its trees from straight above)
         float theSun[3] = {inSun->x, inSun->y, inSun->z};
         if (Normalize(theSun) && theSun[2] < 0.0f && sqrtf(theSun[0] * theSun[0] + theSun[1] * theSun[1]) > 0.25f) {
             memcpy(s.mSun, theSun, sizeof(s.mSun));
             memcpy(s.mCamera, inView, sizeof(s.mCamera));
             s.mHasSun = true;
+            s.mSunFromGround = inGround;
         }
     }
 }
@@ -1220,7 +1251,7 @@ void GXSceneNote(const GXSceneDraw& inDraw)
     GXScene& s = sScene;
     if (!s.mTarget)
         return;
-    NoteView(*inDraw.mViewport, inDraw.mProjection, inDraw.mView, inDraw.mSun);
+    NoteView(*inDraw.mViewport, inDraw.mProjection, inDraw.mView, inDraw.mSun, inDraw.mGround);
     if (!sEffects.mSunShadows)
         return;
     if (inDraw.mLit)
@@ -1535,10 +1566,25 @@ struct GXShadowBox {
 static bool PlaceShadowMap(GXShadowBox& outBox)
 {
     GXScene& s = sScene;
-    if (!s.mHasSun || s.mPoints.empty())
+    // (the points in view; zoomed in so close that none of the ground's is, the ground drawn around the view)
+    const std::vector<float>& thePoints = s.mPoints.empty() ? s.mAroundPoints : s.mPoints;
+    if (!s.mHasSun || thePoints.empty())
         return false;
+    // the sun the map is laid along glides toward the game's (kSunGlide): the game moves its sun a step at each of its
+    // ticks (EEPhysics::UpdateWeather), and a scenario's quick day made the shadows jump at the ticks' pace. A light
+    // turned by more than kDuskTurn at once (the moon's handing over) is taken at once
+    static float sShownSun[3] = {};
+    static uint64_t sShownAt = 0;
+    uint64_t theNow = PlatTimeMilliseconds64();
+    float theFollow = sShownAt ? 1.0f - expf(-(float)(theNow - sShownAt) / (kSunGlide * 1000.0f)) : 1.0f;
+    sShownAt = theNow;
+    if (Dot(s.mSun, sShownSun) < kDuskTurn)
+        theFollow = 1.0f;
+    for (int k = 0; k < 3; k++)
+        sShownSun[k] += (s.mSun[k] - sShownSun[k]) * theFollow;
+    Normalize(sShownSun);
     // the light's axes in view space: along the sun's light, never lower than kLowestSun, and across it
-    float theSun[3] = {s.mSun[0], s.mSun[1], s.mSun[2]};
+    float theSun[3] = {sShownSun[0], sShownSun[1], sShownSun[2]};
     float theLevel = sqrtf(theSun[0] * theSun[0] + theSun[1] * theSun[1]);
     if (atan2f(-theSun[2], theLevel) < kLowestSun) {
         theSun[0] *= cosf(kLowestSun) / theLevel;
@@ -1550,14 +1596,19 @@ static bool PlaceShadowMap(GXShadowBox& outBox)
     TransformDirection(theSun, theCamera, theAlong);
     if (!Normalize(theAlong))
         return false;
-    const float kY[3] = {0.0f, 1.0f, 0.0f}, kZ[3] = {0.0f, 0.0f, 1.0f};
-    Cross(fabsf(theAlong[1]) > 0.95f ? kZ : kY, theAlong, theRight);
+    // across it: square to the world's up (its x when the sun is overhead), not the view's: turned with the camera,
+    // the map's texels turned against the ground and every shadow's edge shimmered while a cutscene's camera turned
+    const float kWorldX[3] = {1.0f, 0.0f, 0.0f}, kWorldZ[3] = {0.0f, 0.0f, 1.0f};
+    float theWorldUp[3], theWorldX[3];
+    TransformDirection(kWorldZ, theCamera, theWorldUp);
+    TransformDirection(kWorldX, theCamera, theWorldX);
+    Cross(fabsf(Dot(theWorldUp, theAlong)) > 0.95f ? theWorldX : theWorldUp, theAlong, theRight);
     Normalize(theRight);
     Cross(theAlong, theRight, theUp);
     // the points' box in those axes, with room for the ground's triangles that cross its sides
     float theMin[3] = {1e30f, 1e30f, 1e30f}, theMax[3] = {-1e30f, -1e30f, -1e30f};
-    for (size_t i = 0; i + 2 < s.mPoints.size(); i += 3) {
-        const float* p = &s.mPoints[i];
+    for (size_t i = 0; i + 2 < thePoints.size(); i += 3) {
+        const float* p = &thePoints[i];
         const float q[3] = {Dot(p, theRight), Dot(p, theUp), Dot(p, theAlong)};
         for (int k = 0; k < 3; k++) {
             theMin[k] = std::min(theMin[k], q[k]);
@@ -1568,12 +1619,18 @@ static bool PlaceShadowMap(GXShadowBox& outBox)
         theMin[k] -= 1.5f;
         theMax[k] += 1.5f;
     }
-    // Sizes in steps of 2 units and a centre on a grid of texels fixed to the world (the camera's translation is the
+    // Sizes in steps of kShadowSizeStep, held while what is seen still fits and is not two steps smaller (Age of AI's
+    // dynamic shadows do the same): a size changed with every step of a moving camera moved every texel against the
+    // ground, the shadows flickering. A centre on a grid of texels fixed to the world (the camera's translation is the
     // world's origin): the shadow's texels stay where they are while the camera scrolls, so its edges do not crawl
+    static float sHeldSize[2] = {};
     float theSize[2], theCentre[2];
     for (int k = 0; k < 2; k++) {
         const float* theAxis = k ? theUp : theRight;
-        theSize[k] = std::max<float>(4.0f, ceilf((theMax[k] - theMin[k]) / 2.0f) * 2.0f + 2.0f);
+        float theNeeded = ceilf((theMax[k] - theMin[k]) / kShadowSizeStep) * kShadowSizeStep + 2.0f;
+        if (theNeeded > sHeldSize[k] || theNeeded < sHeldSize[k] - 2.0f * kShadowSizeStep)
+            sHeldSize[k] = theNeeded;
+        theSize[k] = std::max<float>(4.0f, sHeldSize[k]);
         float theTexel = theSize[k] / kShadowMapSize, theOrigin = Dot(theCamera + 12, theAxis);
         theCentre[k] = theOrigin + floorf(((theMin[k] + theMax[k]) * 0.5f - theOrigin) / theTexel + 0.5f) * theTexel;
     }
@@ -1728,7 +1785,8 @@ static bool DrawCasters(const GXShadowBox& inBox)
 }
 
 // DIAGNOSTIC (opt-in): EE_GX_EFFECTS_LOG=<file> appends what every 300th scene had: its view, its casters and
-// points, the sun, and whether the shadows and the occlusion were drawn. Shows why a view has no shadows.
+// points, the sun, whether the shadows were drawn (their share, the map's size) and the occlusion. Shows why a view
+// has no shadows, or poor ones.
 static void LogScene(bool inShadows, bool inOcclusion)
 {
     GXScene& s = sScene;
@@ -1739,11 +1797,43 @@ static void LogScene(bool inShadows, bool inOcclusion)
     if (!theFile)
         return;
     fprintf(theFile, "scene %lu: target %lux%lu, view %lu,%lu %lux%lu, %lu casters (%lu KB), %lu points, sun %s "
-            "(%.2f %.2f %.2f), shadows %d, occlusion %d\n", s.mCount, s.mWidth, s.mHeight, s.mViewport.dwX,
-            s.mViewport.dwY, s.mViewport.dwWidth, s.mViewport.dwHeight, (unsigned long)s.mCasters.size(),
-            (unsigned long)(s.mCasterVertices.size() / 1024), (unsigned long)(s.mPoints.size() / 3),
-            s.mHasSun ? "yes" : "no", s.mSun[0], s.mSun[1], s.mSun[2], inShadows, inOcclusion);
+            "(%.2f %.2f %.2f), shadows %d (share %.2f, map %.1f wide, %.1f deep), occlusion %d\n", s.mCount,
+            s.mWidth, s.mHeight, s.mViewport.dwX, s.mViewport.dwY, s.mViewport.dwWidth, s.mViewport.dwHeight,
+            (unsigned long)s.mCasters.size(), (unsigned long)(s.mCasterVertices.size() / 1024),
+            (unsigned long)(s.mPoints.size() / 3), s.mHasSun ? "yes" : "no", s.mSun[0], s.mSun[1], s.mSun[2],
+            inShadows, s.mSunShare, s.mShadowTexel * kShadowMapSize, s.mShadowDepth, inOcclusion);
     fclose(theFile);
+}
+
+// The share of the sun shadows' strength now: none with the sun kDuskLow degrees over the horizon, all at kDuskHigh (a
+// smooth step), the share moving toward that by at most all of it in kDuskSeconds; back to none when the light turns
+// by more than 20 degrees at once (the game hands its light from the sun to the moon), so the moon's shadows come in
+// where they fall instead of the sun's swinging round; none while there is no sun. At dusk the shadows fade out and at
+// dawn in (Age of AI's dynamic shadows do the same), rather than appearing and going at once. Once a scene
+static float SunShare()
+{
+    GXScene& s = sScene;
+    static float sShare = 0.0f;
+    static float sLight[3] = {};
+    static uint64_t sLast = 0;
+    float theTarget = 0.0f;
+    if (s.mHasSun) {
+        if (Dot(s.mSun, sLight) < kDuskTurn)
+            sShare = 0.0f;
+        memcpy(sLight, s.mSun, sizeof(sLight));
+        float theHeight = asinf(std::min<float>(1.0f, -s.mSun[2])) * 57.29578f;   // (degrees)
+        float t = std::min<float>(1.0f, std::max<float>(0.0f, (theHeight - kDuskLow) / (kDuskHigh - kDuskLow)));
+        theTarget = t * t * (3.0f - 2.0f * t);
+    }
+    uint64_t theNow = PlatTimeMilliseconds64();
+    float theStep = sLast ? (float)(theNow - sLast) / (kDuskSeconds * 1000.0f) : 1.0f;
+    sLast = theNow;
+    if (sShare < theTarget)
+        sShare = std::min<float>(theTarget, sShare + theStep);
+    else
+        sShare = std::max<float>(theTarget, sShare - theStep);
+    s.mSunShare = sShare;
+    return sShare;
 }
 
 // the sun shadows and the ambient occlusion, multiplied into the target
@@ -1771,13 +1861,16 @@ static void Darken(GXSurfaceData* inTarget, bool inReceivers = false)
     theUniform.mViewport[2] = (float)s.mViewport.dwWidth;
     theUniform.mViewport[3] = (float)s.mViewport.dwHeight;
     GXShadowBox theBox;
-    bool theShadows = sEffects.mSunShadows && PlaceShadowMap(theBox) && DrawCasters(theBox);
+    float theShare = sEffects.mSunShadows ? SunShare() : 0.0f;
+    bool theShadows = theShare > 0.0f && PlaceShadowMap(theBox) && DrawCasters(theBox);
     if (theShadows) {
         memcpy(theUniform.mToShadowMap, theBox.mToShadowMap, sizeof(theBox.mToShadowMap));
         memcpy(theUniform.mSun, theBox.mTowardsSun, sizeof(theBox.mTowardsSun));
-        theUniform.mSun[3] = kShadowStrength;
+        theUniform.mSun[3] = kShadowStrength * theShare;
+        s.mShadowTexel = theBox.mTexel;
+        s.mShadowDepth = theBox.mDepth;
         theUniform.mShadow[0] = 1.0f / kShadowMapSize;
-        theUniform.mShadow[1] = theBox.mTexel * 1.5f;
+        theUniform.mShadow[1] = theBox.mTexel * kShadowNormalOffset;
         theUniform.mShadow[2] = 0.03f / theBox.mDepth;
         theUniform.mShadow[3] = 1.0f;
     }

@@ -30,8 +30,8 @@ is not listed (it goes back to the original's behaviour).
   farthest distance, the rear clipping distance, the scroll step and the speed at which the camera's distance moves
   (`EECameraControl::GoTo`, so a zoom takes the original's time) grow by the same scale, and every angle (the
   pitch, the Hor+ field of view) stays the original's. 0 is the original's camera. The free camera, the far rear
-  clipping and the cinematics' camera keep their own distances.
-- **Off switch:** Max Zoom 0 (the default).
+  clipping and the cinematics' camera keep their own distances. The default is 50; the slider names 0 Classic.
+- **Off switch:** Max Zoom 0 (Classic).
 
 ## The terrain kept on the GPU
 

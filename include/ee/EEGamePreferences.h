@@ -134,7 +134,8 @@ public:
     // 0 fits it to the window's height. "Cursor Scale"
     unsigned long mCursorScale;
     // DEVIATION: not in the original. How much farther the camera may zoom out than the original's farthest, in
-    // percent of that distance (EECameraControl.cpp, EECameraZoomOutScale): 0 is the original's. "Max Zoom"
+    // percent of that distance (EECameraControl.cpp, EECameraZoomOutScale): 0 is the original's (Classic), 50 the
+    // default. "Max Zoom"
     unsigned long mMaxZoom;
     // DEVIATION: not in the original. Whether the game starts without its intro movies (config.ini only, off at
     // first). "Skip Intro Movies"
