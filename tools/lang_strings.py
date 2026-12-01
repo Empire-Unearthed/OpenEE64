@@ -356,8 +356,12 @@ def generate_keys():
 
 
 def parse_dll(path):
-    """A Language.dll's RT_STRING resources -> (their language id, {id: text}); an empty string counts as missing, as
-    LoadStringA has it"""
+    """A Language.dll's RT_STRING resources -> {language id: {id: text}} for each language its blocks name (a neutral
+    one, primary language 0, only when it names no other): of a retail dll, its one language; of one a patch or an
+    edition has added blocks to in another (an English install's of 0x409 and 0x809, or of 0x409 and neutral), each of
+    them. Each language's strings are every block as Windows' resource loader finds it for that language: the block in
+    that language, else in one of its primary language, else a neutral one, else US English's, else the block's first,
+    so that each language has all the dll's strings. An empty string counts as missing, as LoadStringA has it"""
     data = pathlib.Path(path).read_bytes()
     pe = struct.unpack_from("<I", data, 0x3c)[0]
     if data[pe:pe + 4] != b"PE\0\0":
@@ -381,23 +385,39 @@ def parse_dll(path):
             name, offset = struct.unpack_from("<II", data, root + at + 16 + 8 * k)
             yield name, offset
 
-    strings, languages = {}, set()
+    languages = {}   # {language id: {block: {id: text}}}
     for rtype, offset in entries(0):
         if rtype != 6:
             continue
         for block, offset2 in entries(offset & 0x7fffffff):
             for language, offset3 in entries(offset2 & 0x7fffffff):
-                languages.add(language)
                 data_rva, size = struct.unpack_from("<II", data, root + offset3)
                 q = root + data_rva - rva
+                texts = languages.setdefault(language, {}).setdefault(block, {})
                 for k in range(16):
                     n = struct.unpack_from("<H", data, q)[0]
-                    if n:
-                        strings[((block - 1) << 4) | k] = data[q + 2:q + 2 + 2 * n].decode("utf-16-le")
+                    texts[((block - 1) << 4) | k] = data[q + 2:q + 2 + 2 * n].decode("utf-16-le")
                     q += 2 + 2 * n
-    if len(languages) != 1:
-        sys.exit(f"{path}: its strings are in {len(languages)} languages, not one")
-    return languages.pop(), {k: v for k, v in strings.items() if v}
+    if not languages:
+        sys.exit(f"{path}: no strings")
+
+    def found(language, block):
+        names = [n for n in languages if block in languages[n]]
+        for match in (lambda n: n == language, lambda n: n & 0x3ff == language & 0x3ff, lambda n: n & 0x3ff == 0,
+                      lambda n: n == 0x409, lambda n: True):
+            for n in names:
+                if match(n):
+                    return languages[n][block]
+
+    named = [n for n in languages if n & 0x3ff != 0] or list(languages)
+    blocks = sorted({block for texts in languages.values() for block in texts})
+    out = {}
+    for language in named:
+        strings = {}
+        for block in blocks:
+            strings.update(found(language, block))
+        out[language] = {k: v for k, v in strings.items() if v}
+    return out
 
 
 def keyed_line(key, text, number=None):
@@ -455,11 +475,13 @@ def asked_by_number(tree=None):
 
 
 def write_keyed(dll, game, out, numbered=()):
-    """A retail Language.dll's strings (game: whose ids they are, "ee" or "aoc") -> out/Strings/<language>.txt, the
-    strings whose text is not the base game's of that key, in the dll's order of ids -> the file and its line count"""
-    language, strings = parse_dll(dll)
-    return write_keyed_strings(language, strings, game, out, f"{pathlib.Path(dll).resolve()} ({game}): private, the "
-                               "text of that file (an install's, which a mod there may have changed)", numbered)
+    """A retail Language.dll's strings (game: whose ids they are, "ee" or "aoc") -> out/Strings/<language>.txt for each
+    language it has, the strings whose text is not the base game's of that key, in the dll's order of ids -> [(a file,
+    its line count)]"""
+    source = (f"{pathlib.Path(dll).resolve()} ({game}): private, the text of that file (an install's, which a mod "
+              "there may have changed)")
+    return [write_keyed_strings(language, strings, game, out, source, numbered)
+            for language, strings in sorted(parse_dll(dll).items())]
 
 
 def write_keyed_strings(language, strings, game, out, source, numbered=()):
@@ -494,8 +516,8 @@ def write_retail(out):
         if not dll.is_file():
             print(f"--- strings: no {dll}: {game}'s keyed strings not made", flush=True)
             continue
-        path, count = write_keyed(dll, game, pathlib.Path(out) / game)
-        print(f"--- strings: {path} ({count} texts by key, from {dll})", flush=True)
+        for path, count in write_keyed(dll, game, pathlib.Path(out) / game):
+            print(f"--- strings: {path} ({count} texts by key, from {dll})", flush=True)
 
 
 def main():
@@ -509,8 +531,8 @@ def main():
     if a.keyed:
         if not a.game or not a.out:
             sys.exit("--keyed takes --game (whose ids the dll has) and --out")
-        path, count = write_keyed(a.keyed, a.game, a.out)
-        print(f"wrote {path}: {count} texts by key")
+        for path, count in write_keyed(a.keyed, a.game, a.out):
+            print(f"wrote {path}: {count} texts by key")
         return
     text, keys = generate(), generate_keys()
     if a.check_res:

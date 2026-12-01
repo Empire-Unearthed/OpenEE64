@@ -2954,7 +2954,7 @@ def make_files(out, files, a):
     numbered = lang_strings.asked_by_number()
     language = sources_dll(a)
     if language is not None:
-        path, count = lang_strings.write_keyed(language, 'aoc', out, numbered)
+        written = lang_strings.write_keyed(language, 'aoc', out, numbered)   # (a file per language the dll has)
         strings_from = str(language)
     else:
         # (with the binary trees, which hold no Language.dll: a test's stand-in, not the install's strings that the
@@ -2962,8 +2962,8 @@ def make_files(out, files, a):
         rc_language, _, aoc = lang_strings.game_strings()
         strings_from = ("%s, the repository's text of Art of Conquest's strings, NOT an install's Language.dll (the "
                         "binary trees hold none: a test's stand-in)" % lang_strings.AOC_RC.relative_to(ROOT).as_posix())
-        path, count = lang_strings.write_keyed_strings(rc_language, aoc, 'aoc', out, strings_from, numbered)
-    made.append(path.relative_to(out).as_posix())
+        written = [lang_strings.write_keyed_strings(rc_language, aoc, 'aoc', out, strings_from, numbered)]
+    made += [path.relative_to(out).as_posix() for path, _ in written]
     how = collections.Counter()
     by_folder = collections.defaultdict(collections.Counter)
     left = collections.Counter()
@@ -3003,10 +3003,12 @@ def make_files(out, files, a):
             made.append(target.relative_to(out).as_posix())
     made += make_config(out, a)
     print('data_mod: %s: %d of Art of Conquest\'s files besides its tables (%s), %d table(s) no kind is for, '
-          '%d strings by key (%s)' % (out, sum(how.values()), ', '.join('%s %d' % x for x in sorted(how.items())),
-                                       len(tables), count, strings_from))
-    return {'from': source, 'tables': tables, 'strings': {'file': path.relative_to(out).as_posix(), 'texts': count,
-                                                          'from': strings_from},
+          'strings by key %s (%s)' % (out, sum(how.values()), ', '.join('%s %d' % x for x in sorted(how.items())),
+                                       len(tables), ', '.join('%s %d' % (path.name, count) for path, count in written),
+                                       strings_from))
+    return {'from': source, 'tables': tables,
+            'strings': {'files': {path.relative_to(out).as_posix(): count for path, count in written},
+                        'from': strings_from},
             'data': {'how': dict(how), 'by_folder': {k: dict(v) for k, v in sorted(by_folder.items())},
                      'left_out': {k: {'files': left[k], 'why': FILES_LEFT[k]} for k in sorted(left)}},
             'made': made}
