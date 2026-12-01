@@ -23,9 +23,10 @@ def game_dirs(game=None, base=None):
 class Source:
     """One place on the path: a loose Data folder or a data.ssa archive."""
 
-    def __init__(self, label, folder=None, archive=None):
+    def __init__(self, label, folder=None, archive=None, skip=()):
         self.label = label
         self.folder = folder
+        self.skip = tuple(skip)   # a loose folder's names under these prefixes ("db\\") are not on the path
         self.entries = None
         if archive is not None:
             self.entries, _, self._data = ssa.read_ssa(archive)
@@ -35,7 +36,7 @@ class Source:
         if self.entries is not None:
             return sorted(n for n in self.entries if n.startswith(prefix))
         sub = self.folder / prefix.rstrip('\\')
-        if not sub.is_dir():
+        if prefix.startswith(self.skip) or not sub.is_dir():
             # the install's folders are capitalised ("Models"); Windows looks them up without case
             return []
         return sorted(prefix + p.name.lower() for p in sub.iterdir() if p.is_file())
@@ -49,13 +50,14 @@ class Source:
     def has(self, name):
         if self.entries is not None:
             return name in self.entries
-        return (self.folder / name.replace('\\', os.sep)).is_file()
+        return not name.startswith(self.skip) and (self.folder / name.replace('\\', os.sep)).is_file()
 
 
 def sources(game=None, base=None):
-    """The data path in the game's search order."""
+    """The data path in the game's search order. An install's loose Data\\Db is left out: a patch's tables (NeoEE's
+    installer puts its own there), never the game's own, which are all in data.ssa (tools/open_data.py INSTALL_SKIP)."""
     dirs = game_dirs(game, base)
-    out = [Source(f'{d.name}\\Data', folder=d / 'Data') for d in dirs]
+    out = [Source(f'{d.name}\\Data', folder=d / 'Data', skip=('db\\',)) for d in dirs]
     for d in dirs:
         a = d / 'Data' / 'data.ssa'
         if a.is_file():

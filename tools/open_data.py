@@ -19,7 +19,8 @@
 The merge follows the original game's data path (EEShowSinglePlayerScreen; tools/eemodel/sources.py): this install's
 Data folder, the original game's Data folder, this install's data.ssa, the original game's data.ssa. The first place
 that has a name (compared without case) wins. The original game's folder therefore beats this install's archive; the
-build reports every such clash. Left out: Data\\dxm (a community mod), the data.ssa archives themselves, Bink movies
+build reports every such clash. Left out: Data\\dxm (a community mod), an install's loose Data\\Db (a patch's
+tables, NeoEE's: INSTALL_SKIP), the data.ssa archives themselves, Bink movies
 (.bik; tools/make_play_dir.py --movies converts them) and the original game's own campaigns (its Data\\Campaigns:
 Art of Conquest never lists them; merged in, they would appear as custom campaigns). The campaign archives (Data\\Campaigns\\*.ssa) stay archives: a
 campaign is a package by design (its name, description, author, password and required civilization are archive tags,
@@ -55,6 +56,9 @@ SKIP_DIRS = {'dxm'}                       # Data\dxm: a community mod
 # the original game's own campaigns: Art of Conquest never lists them (its campaign screen lists its own
 # Data\Campaigns; the original's were reachable only by name), merged in they would appear as custom campaigns
 BASE_ONLY_SKIP = {'campaigns'}
+# an install's loose Data\Db: a patch's tables (NeoEE's installer puts its own there), never the game's own, which
+# are all in data.ssa; read, they would bring the patch's changes in under the mod that makes them (NeoEE's)
+INSTALL_SKIP = {'db'}
 SKIP_EXT = {'.bik'}                      # movies: converted by make_play_dir.py --movies
 ROOT_FILES = ['WONLobby.cfg', 'zzWONVersion.cfg']
 # empty folders the game expects (it creates the user folders itself too)
@@ -173,7 +177,8 @@ class Place:
 
 def places(game, base):
     dirs = sources.game_dirs(game, base)
-    out = [Place(f'{d.name}\\Data', folder=d / 'Data', skip=BASE_ONLY_SKIP if i else ()) for i, d in enumerate(dirs)]
+    out = [Place(f'{d.name}\\Data', folder=d / 'Data', skip=INSTALL_SKIP | (BASE_ONLY_SKIP if i else set()))
+           for i, d in enumerate(dirs)]
     for d in dirs:
         if (d / 'Data' / 'data.ssa').is_file():
             out.append(Place(f'{d.name}\\Data\\data.ssa', archive=d / 'Data' / 'data.ssa'))
