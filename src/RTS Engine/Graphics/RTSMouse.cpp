@@ -200,14 +200,7 @@ void RTSMouse::UpdateSystemPointer()
 {
     bool theIsTracked = gISMouse != NULL && !gISMouse->IsSuspended();
     void* theCursor = NULL;
-#ifdef __ANDROID__
-    // port (Android): no system pointer shows without a physical mouse; the game always draws its own, moved by the
-    // touch controls' relative motion (src/Platform/SDL/PlatAndroid.cpp), as the empire_earth_next Android port does
-    const bool kSystemPointer = false;
-#else
-    const bool kSystemPointer = true;
-#endif
-    if (kSystemPointer && theIsTracked && !gISMouse->IsPointerHeld() && !this->mIsFrozen) {
+    if (theIsTracked && !gISMouse->IsPointerHeld() && !this->mIsFrozen) {
         const float theScale = GetPointerScale();
         const unsigned long theGeneration = sPointerGeneration;
         if (theScale != sSystemPointerScale || theGeneration != sSystemPointerGeneration) {

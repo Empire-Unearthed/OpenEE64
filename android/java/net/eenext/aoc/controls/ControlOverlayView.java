@@ -40,6 +40,9 @@ public final class ControlOverlayView extends View implements SensorEventListene
         boolean active;
         int id;
         Widget widget;      // null: the pointer layer (or the edit hotspot)
+        final Widget[] extra = new Widget[8];   // the other buttons under the same finger (overlapping cells)
+        int extraCount;
+        Widget latchOwner;  // the one of them that took the latched modifiers
         boolean hotspot;
         float lastX, lastY;
         float cx, cy;       // joystick centre
@@ -164,13 +167,7 @@ public final class ControlOverlayView extends View implements SensorEventListene
             Widget w = profile.widgets.get(i);
             if (!w.visible && !includeHidden) continue;
             if (Widget.POINTER.equals(w.type)) continue;
-            rectOf(w, scratch);
-            if (!scratch.contains(x, y)) continue;
-            if ("circle".equals(w.shape)) {
-                float nx = (x - scratch.centerX()) / (scratch.width() / 2f);
-                float ny = (y - scratch.centerY()) / (scratch.height() / 2f);
-                if (nx * nx + ny * ny > 1f) continue;
-            }
+            if (!under(w, x, y)) continue;
             return i;
         }
         if (includePointer) {
@@ -179,6 +176,25 @@ public final class ControlOverlayView extends View implements SensorEventListene
             }
         }
         return -1;
+    }
+
+    private boolean under(Widget w, float x, float y) {
+        rectOf(w, scratch);
+        if (!scratch.contains(x, y)) return false;
+        if ("circle".equals(w.shape)) {
+            float nx = (x - scratch.centerX()) / (scratch.width() / 2f);
+            float ny = (y - scratch.centerY()) / (scratch.height() / 2f);
+            if (nx * nx + ny * ny > 1f) return false;
+        }
+        return true;
+    }
+
+    /** A widget one finger can press together with others under it: a key or mouse button, or a modifier. Sticks
+     *  (their own per-finger state) and the editor, keyboard and gyro buttons stay the only one hit. */
+    private static boolean stackable(Widget w) {
+        if (Widget.MODIFIER.equals(w.type)) return true;
+        return Widget.BUTTON.equals(w.type)
+                && (Widget.BIND_KEY.equals(w.bindKind) || Widget.BIND_MOUSE.equals(w.bindKind));
     }
 
     private Widget pointerLayer() {
@@ -220,7 +236,7 @@ public final class ControlOverlayView extends View implements SensorEventListene
     public void panicRelease() {
         handler.removeCallbacks(openEditor);
         hotspotArmed = false;
-        for (Ptr p : ptrs) { p.active = false; p.widget = null; p.modCount = 0; p.pinching = false; }
+        for (Ptr p : ptrs) { p.active = false; p.widget = null; p.extraCount = 0; p.latchOwner = null; p.modCount = 0; p.pinching = false; }
         for (Widget w : profile.widgets) { w.latched = false; w.toggled = false; w.down = false; }
         keyHolds.clear();
         for (int i = 0; i < mouseHolds.length; i++) mouseHolds[i] = 0;
@@ -272,13 +288,39 @@ public final class ControlOverlayView extends View implements SensorEventListene
         Ptr p = null;
         for (Ptr c : ptrs) if (!c.active) { p = c; break; }
         if (p == null) return;
-        p.active = true; p.id = id; p.widget = null; p.hotspot = false; p.lastX = x; p.lastY = y;
+        p.active = true; p.id = id; p.widget = null; p.extraCount = 0; p.hotspot = false; p.lastX = x; p.lastY = y;
         p.modCount = 0; p.up = p.down = p.left = p.right = false; p.jx = p.jy = 0; p.pinching = false;
         p.lastNs = System.nanoTime(); p.speed = 0f;
         int hit = hitTest(x, y, false, false);
         if (hit >= 0) {
             p.widget = profile.widgets.get(hit);
-            press(p, p.widget, x, y);
+            // overlapping buttons: every one under the finger acts, not only the topmost (the first button takes the
+            // latched modifiers)
+            if (stackable(p.widget)) {
+                for (int i = hit - 1; i >= 0 && p.extraCount < p.extra.length; i--) {
+                    Widget o = profile.widgets.get(i);
+                    if (!o.visible || Widget.POINTER.equals(o.type) || !stackable(o) || !under(o, x, y)) continue;
+                    p.extra[p.extraCount++] = o;
+                }
+            }
+            p.latchOwner = null;
+            if (p.extraCount == 0) {
+                p.latchOwner = p.widget;
+                press(p, p.widget, x, y, true);
+            } else {
+                // modifiers first, so a Ctrl or Shift under the same finger applies to the buttons pressed with it
+                for (int i = -1; i < p.extraCount; i++) {
+                    Widget o = i < 0 ? p.widget : p.extra[i];
+                    if (Widget.MODIFIER.equals(o.type)) press(p, o, x, y, false);
+                }
+                for (int i = -1; i < p.extraCount; i++) {
+                    Widget o = i < 0 ? p.widget : p.extra[i];
+                    if (Widget.MODIFIER.equals(o.type)) continue;
+                    boolean first = p.latchOwner == null;
+                    if (first) p.latchOwner = o;
+                    press(p, o, x, y, first);
+                }
+            }
         } else if (!profile.hasEditorButton() && inHotspot(x, y)) {
             p.hotspot = true;
             hotspotArmed = true;
@@ -374,10 +416,12 @@ public final class ControlOverlayView extends View implements SensorEventListene
             hotspotArmed = false;
             handler.removeCallbacks(openEditor);
         } else if (p.widget != null) {
-            release(p, p.widget);
+            for (int i = p.extraCount - 1; i >= 0; i--) release(p, p.extra[i], p.extra[i] == p.latchOwner);
+            release(p, p.widget, p.widget == p.latchOwner);
         }
         p.active = false;
         p.widget = null;
+        p.extraCount = 0;
         // the remaining pointer-layer fingers stop pinching
         for (Ptr c : ptrs) if (c.active && c.widget == null) c.pinching = false;
         invalidate();
@@ -407,7 +451,7 @@ public final class ControlOverlayView extends View implements SensorEventListene
         p.modCount = 0;
     }
 
-    private void press(Ptr p, Widget w, float x, float y) {
+    private void press(Ptr p, Widget w, float x, float y, boolean latches) {
         w.down = true;
         haptic();
         if (Widget.MODIFIER.equals(w.type)) {
@@ -449,14 +493,15 @@ public final class ControlOverlayView extends View implements SensorEventListene
         if (Widget.BIND_NONE.equals(w.bindKind)) return;
         if ("toggle".equals(w.holdMode)) {
             w.toggled = !w.toggled;
-            if (w.toggled) { takeLatches(p); actionDown(w); } else { actionUp(w); dropLatches(p); }
+            if (w.toggled) { if (latches) takeLatches(p); actionDown(w); }
+            else { actionUp(w); if (latches) dropLatches(p); }
             return;
         }
-        takeLatches(p);
+        if (latches) takeLatches(p);
         actionDown(w);
     }
 
-    private void release(Ptr p, Widget w) {
+    private void release(Ptr p, Widget w, boolean latches) {
         w.down = false;
         if (Widget.MODIFIER.equals(w.type)) {
             if ("hold".equals(w.holdMode)) releaseKey(w.bindValue);
@@ -467,7 +512,7 @@ public final class ControlOverlayView extends View implements SensorEventListene
                     && !Widget.BIND_GYRO.equals(w.bindKind) && !Widget.BIND_EDITOR.equals(w.bindKind)
                     && !Widget.BIND_KEYBOARD.equals(w.bindKind)) {
                 actionUp(w);
-                dropLatches(p);
+                if (latches) dropLatches(p);
             }
         }
     }

@@ -10,12 +10,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <atomic>
+#include <mutex>
+#include <vector>
 #include <android/log.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <unistd.h>
 
 #include "platform/PlatPath.h"
+#include "platform/PlatWindow.h"
 
 extern "C" int main(int argc, char** argv);
 extern "C" void EEAndroidPointerSpeed(int inWindowWidth, int inWindowHeight, float* outX, float* outY);   // RTSMouse.cpp
@@ -227,6 +230,131 @@ JNIEXPORT void JNICALL Java_net_eenext_aoc_controls_NativeInput_text(JNIEnv* env
         SDL_SendKeyboardText(theText);
     }
     env->ReleaseStringUTFChars(inText, theText);
+}
+
+// ---- the pointer: Android shows no system pointer without a physical mouse, so the platform's pointer calls (the
+// game's and the lobby's, as on a desktop: RTSMouse::UpdateSystemPointer, PlatCursor in WONGUI) keep its shape here
+// and the touch controls' overlay draws it at the screen's own rate (android/java/.../controls/CursorView.java),
+// whatever the game's frame rate. The cursor's pixels are the size the game draws its pointer at, in window pixels.
+
+struct AndroidCursor {
+    std::vector<uint32_t> mPixels;   // 0xAARRGGBB, not premultiplied (as Android's ARGB_8888 colours)
+    int mWidth, mHeight, mHotX, mHotY;
+};
+
+static std::mutex sCursorLock;
+static AndroidCursor* sCursor;   // NULL: a system cursor (the overlay's own arrow)
+static bool sCursorShown = true;
+static int sCursorChanges;       // each change of shape or visibility (the overlay fetches the picture again)
+
+void PlatCursorShow(int inShow)
+{
+    std::lock_guard<std::mutex> theLock(sCursorLock);
+    if (sCursorShown != (inShow != 0)) {
+        sCursorShown = inShow != 0;
+        sCursorChanges++;
+    }
+}
+
+void PlatCursorSetSystem(PlatSystemCursor)
+{
+    std::lock_guard<std::mutex> theLock(sCursorLock);
+    if (sCursor != NULL) {
+        sCursor = NULL;
+        sCursorChanges++;
+    }
+}
+
+void* PlatCursorCreate(const uint32_t* inBGRA, int inWidth, int inHeight, int inHotX, int inHotY)
+{
+    if (!inBGRA || inWidth <= 0 || inHeight <= 0)
+        return NULL;
+    AndroidCursor* theCursor = new AndroidCursor;
+    theCursor->mPixels.assign(inBGRA, inBGRA + (size_t)inWidth * inHeight);
+    theCursor->mWidth = inWidth;
+    theCursor->mHeight = inHeight;
+    theCursor->mHotX = inHotX;
+    theCursor->mHotY = inHotY;
+    return theCursor;
+}
+
+void PlatCursorSet(void* inCursor)
+{
+    std::lock_guard<std::mutex> theLock(sCursorLock);
+    if (sCursor != inCursor) {
+        sCursor = static_cast<AndroidCursor*>(inCursor);
+        sCursorChanges++;
+    }
+}
+
+void PlatCursorDestroy(void* inCursor)
+{
+    std::lock_guard<std::mutex> theLock(sCursorLock);
+    if (sCursor == inCursor) {
+        sCursor = NULL;
+        sCursorChanges++;
+    }
+    delete static_cast<AndroidCursor*>(inCursor);
+}
+
+int PlatCursorIsShown(void)
+{
+    std::lock_guard<std::mutex> theLock(sCursorLock);
+    return sCursorShown ? 1 : 0;
+}
+
+void* PlatCursorGetCurrent(void)
+{
+    std::lock_guard<std::mutex> theLock(sCursorLock);
+    return sCursor;
+}
+
+// NativeInput.cursor(float[] out) -> the count of shape changes; out = {x, y, shown, window width, window height}, the
+// position and the size in window pixels. Not shown while the game holds the pointer (relative mode) or has no window
+JNIEXPORT jint JNICALL Java_net_eenext_aoc_controls_NativeInput_cursor(JNIEnv* env, jclass, jfloatArray outState)
+{
+    float theState[5] = {0, 0, 0, 1, 1};
+    {
+        ActivityLock theLock;
+        int w, h;
+        SDL_Window* theWindow = FocusWindow(&w, &h);
+        if (theWindow) {
+            int thePixelWidth = w, thePixelHeight = h;
+            SDL_GetWindowSizeInPixels(theWindow, &thePixelWidth, &thePixelHeight);
+            float x = 0, y = 0;
+            SDL_GetMouseState(&x, &y);
+            theState[0] = x * (float)thePixelWidth / (float)(w > 0 ? w : 1);
+            theState[1] = y * (float)thePixelHeight / (float)(h > 0 ? h : 1);
+            theState[2] = SDL_GetWindowRelativeMouseMode(theWindow) ? 0.0f : 1.0f;
+            theState[3] = (float)thePixelWidth;
+            theState[4] = (float)thePixelHeight;
+        }
+    }
+    int theChanges;
+    {
+        std::lock_guard<std::mutex> theLock(sCursorLock);
+        if (!sCursorShown)
+            theState[2] = 0.0f;
+        theChanges = sCursorChanges;
+    }
+    env->SetFloatArrayRegion(outState, 0, 5, theState);
+    return theChanges;
+}
+
+// NativeInput.cursorImage(int[] outInfo) -> the shape's pixels (null: the system arrow); outInfo = {width, height,
+// hot x, hot y}
+JNIEXPORT jintArray JNICALL Java_net_eenext_aoc_controls_NativeInput_cursorImage(JNIEnv* env, jclass, jintArray outInfo)
+{
+    std::lock_guard<std::mutex> theLock(sCursorLock);
+    if (sCursor == NULL)
+        return NULL;
+    jint theInfo[4] = {sCursor->mWidth, sCursor->mHeight, sCursor->mHotX, sCursor->mHotY};
+    env->SetIntArrayRegion(outInfo, 0, 4, theInfo);
+    jintArray thePixels = env->NewIntArray((jsize)sCursor->mPixels.size());
+    if (thePixels)
+        env->SetIntArrayRegion(thePixels, 0, (jsize)sCursor->mPixels.size(),
+                               reinterpret_cast<const jint*>(sCursor->mPixels.data()));
+    return thePixels;
 }
 
 }   // extern "C"
