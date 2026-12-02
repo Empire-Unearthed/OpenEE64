@@ -607,6 +607,8 @@ public:
     // the name an epoch is shown by (a running mod's, else the original's string): inEpoch is the game's number;
     // the value past the chain's epochs is "random"
     static void GetEpochName(long inEpoch, UWideString& outName);
+    // the id of the string of that name (a control's tool tip names an epoch by it) -> 0 when none has it
+    static long GetEpochNameID(long inEpoch);
     long GetEpochStableID(long inEpoch) const;
     long GetEpochNumber(long inStableID) const;
     long GetReachableEpochCount() const { return this->mReachableEpochs; }

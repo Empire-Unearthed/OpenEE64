@@ -318,6 +318,17 @@ bool EEModGetEpochName(long inStableID, std::string& outName)
     return true;
 }
 
+// (a string of the interface's own, as the Mods page's tool tips are: EEModSetInterfaceText)
+long EEModGetEpochNameID(long inStableID)
+{
+    std::string theName;
+    if (!EEModGetEpochName(inStableID, theName))
+        return -1;
+    char theKey[48];
+    sprintf(theKey, "epoch_name_%ld", inStableID);
+    return EEModSetInterfaceText(theKey, theName);
+}
+
 long EEModGetEpochSource(long inStableID)
 {
     std::map<long, long>::const_iterator theSource = gModDatabase.mEpochSources.find(inStableID);

@@ -2314,8 +2314,11 @@ static int EEModScript_NetClose(lua_State* inState)
 // the pen is found as the mod loads.
 // ee.epochs.add("iron", "Iron Age", { after = ee.epochs.bronze }): a new epoch: its internal name, its title, and
 // where it goes ({ after = epoch } or { before = epoch }; without either it is in no chain until it is placed:
-// iron:after(bronze)). It is made from the epoch it is placed by, or { from = epoch }: that epoch's costs, music and
-// the buildings that research it. Its techs are the rows given it: tech.epoch = iron.
+// iron:after(bronze)). It is made from { from = epoch }, else from the epoch it is placed before: placed after an
+// epoch, the one that came next (whose place in the chain it takes), or that epoch itself when none came next. It
+// takes that epoch's costs, button, music and the buildings that research it. Made from the epoch it was placed after,
+// an epoch after the first had the first's row, which no building researches: no button, no cost, nowhere to be
+// researched. Its techs are the rows given it: tech.epoch = iron.
 static int EEModScript_EpochsIndex(lua_State* inState)
 {
     EEModTable* theTable = EEModTechTree(inState);
@@ -2353,6 +2356,10 @@ static int EEModScript_EpochAdd(lua_State* inState)
         }
         if (lua_getfield(inState, 3, "from") != LUA_TNIL)
             theFrom = EEModCheckEpoch(inState, lua_gettop(inState));
+    }
+    if (theFrom < 0 && thePlace >= 0 && theIsAfter) {
+        long theNext = EEModEpochRowOf(inState, theTable, EEModEpochField(inState, theTable, thePlace, "mNextEpoch"));
+        theFrom = theNext >= 0 ? theNext : thePlace;   // (the last epoch's next is itself)
     }
     if (theFrom < 0)
         theFrom = thePlace;

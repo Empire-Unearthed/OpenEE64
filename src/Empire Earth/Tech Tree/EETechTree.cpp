@@ -790,6 +790,19 @@ void EETechTree::GetEpochName(long inEpoch, UWideString& outName)
         gResource->GetString(IDS_EPOCH_NAME_FIRST + theID, outName);
 }
 
+// DEVIATION (new, the epochs are a chain): the id of an epoch's name, for what names it by an id. The original's
+// tables gave the id 30145 + the epoch's place (the post-game summary's epoch columns)
+long EETechTree::GetEpochNameID(long inEpoch)
+{
+    if (inEpoch < 0 || inEpoch >= gEpochCount)
+        return 0;
+    long theID = EEEpochStableID(inEpoch);
+    long theNameID = EEModGetEpochNameID(theID);
+    if (theNameID >= 0)
+        return theNameID;
+    return theID < kOriginalEpochCount ? IDS_EPOCH_NAME_FIRST + theID : 0;
+}
+
 // DEVIATION (new, the epochs are a chain): the three questions of ee/EETechTreeTechID.h, asked of the database's tree
 long EEEpochNumber(long inStableID)
 {

@@ -299,9 +299,11 @@ void EEModGetPrerequisites(long inID, std::vector<long>& ioPrerequisites);
 void EEModGetDependents(long inID, std::vector<long>& outDependents);
 // (a tech's epoch word and the rows' own numbers: ee/EEModOwnNumbers.h)
 // The epochs' questions (a script's ee.epochs): the name a running mod gave the epoch of that stable id -> false
+// when none did; the id of a string with that name (what names an epoch by a string's id: a control's tool tip) -> -1
 // when none did; the epoch a mod's new epoch was made from (its music, the buildings that research it) -> -1 for
 // an epoch of the game's own; the epoch the chain starts at -> -1 when no mod said (the table's first)
 bool EEModGetEpochName(long inStableID, std::string& outName);
+long EEModGetEpochNameID(long inStableID);
 long EEModGetEpochSource(long inStableID);
 long EEModGetFirstEpoch();
 

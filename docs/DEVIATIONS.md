@@ -8506,9 +8506,10 @@ nothing else and are gone.
   0x208 to 0x215. Art of Conquest's text has its own numbers for its form, which has one epoch more: 790, 0x226,
   0x315, 0x2e5, 0x216.
 - **What we do:** the gold star is the form's first bitmap from slot 0x32, and every other number follows from it and
-  the epoch count (`gEpochCount`, the tech tree's epochs): the bars end below the star, the epoch tab's are the last
-  16 per epoch, a bar's star lies `star - 0x31` above it, the titles run from 0x208, one per epoch. With either retail
-  table these are exactly that game's numbers. A star's slot past the form's slots reads as no control.
+  the form's epoch columns (its titles from 0x208, `PGSEpochColumns`): the bars end below the star, the epoch tab's
+  are the last 16 per column, a bar's star lies `star - 0x31` above it. With either retail table these are exactly
+  that game's numbers. A star's slot past the form's slots reads as no control. (The columns were the tech tree's
+  epoch count, `gEpochCount`, until a mod's epochs made it more than the form's: see the next entry.)
 - **Why:** the owner's crash (the tenth join's play build, Art of Conquest and NeoEE on, Exit on the summary): under
   the Art of Conquest mod the exe's numbers met Art of Conquest's form. `ShowEpochs` took slot 534 as the first
   epoch's bar, where Art of Conquest's table has the text label 'PGS Epoch - Title - 15'; `AddStatusBar` found no
@@ -8519,6 +8520,25 @@ nothing else and are gone.
 - **Why the base game does the same:** Empire Earth's table gives the star at 758 and 14 epochs: the same numbers as
   before. Art of Conquest's build: 790 and 15, its own. The search for the star runs at most the form's slots per
   call.
+
+### The post game summary's epoch tab has a column for every epoch of the chain
+
+- **Code:** `ShowEpochs`, `HideBars`, `AddStatusBar` (`UI Events/EEUIEPostGameSummaryEvents.cpp`) and the new helpers
+  `PGSEpochColumns`, `PGSAddedEpochSlot`, `PGSEpochNumeral`, `PGSEpochBar`, `PGSEpochTitle` there;
+  `EETechTree::GetEpochNameID` (`Tech Tree/EETechTree.cpp`) and `EEModGetEpochNameID` (`Mods/EEModDatabase.cpp`).
+- **The original's behaviour:** the epoch tab's columns are the form's: a title of the epoch's numeral (I to XIV) and
+  a bar each, their tool tips the string 30145 + the column's place, the epoch of that place.
+- **What we do:** an epoch past the form's columns gets one of its own in slots past the form's (from 0x600: a title,
+  then its 16 bars), made the first time it is shown, as a player's bars are, after the form's last column (its
+  numeral, its shade) and deleted by Close with them. Every column's title and bars name its own epoch in their tool
+  tips (`GetEpochNameID`: the name a mod gave it, as a string of the interface's own, else 30145 + its stable id). The
+  columns share the tab's width as before.
+- **Why:** the owner's crash with a mod that adds two epochs (Extended Ages): with 17 epochs the code took the epoch
+  bars to start three blocks early, among another tab's, and titles past the form's 14 were bars, deleted twice
+  on Close (the trap at Empire Earth.exe+0x3f3a of the entry above). The tool tips named the epoch of the place: with
+  Mesolithic after Paleolithic, column II said Stone Age.
+- **Why the base game does the same:** without a mod's epochs every column is the form's, its tool tip the same
+  string as before (the stable id is the place).
 
 ### Two-valued constants in texts of both games: media kinds, no category, families, first goal, first animation, load type
 

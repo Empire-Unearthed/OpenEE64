@@ -127,13 +127,104 @@ static UIControl* PGSControlAt(UIForm* inForm, unsigned long inIndex)
     return inIndex < inForm->GetControlCount() ? inForm->GetControl(inIndex) : NULL;
 }
 
-// The epoch tab's first bar slot: the last block of 16 per epoch below the gold star (the star's own slot when the
+// DEVIATION (the epochs are a chain): the epoch tab has a column for every epoch of the chain. The form's tables give
+// the original's columns, a title (the epoch's numeral) and a bar each; the epochs past them take slots past the
+// form's own (kPGSFirstAddedEpoch: a title, then a block of 16 bars), made the first time they are shown, as a
+// player's bars are, after the form's last columns. Each column's tool tip names its epoch: the tables named the
+// epoch of the column's place (30145 + it), another one when a mod's epoch is in the chain before it
+const unsigned long kPGSFirstAddedEpoch = 0x600;   // (past the form's last slot, 0x5fb)
+
+// The epoch columns the form's tables have: its titles from kPGSFirstEpochTitle
+static unsigned long PGSEpochColumns(UIForm* inForm)
+{
+    unsigned long theCount = 0;
+    while (dynamic_cast<UITextLabel*>(PGSControlAt(inForm, kPGSFirstEpochTitle + theCount)) != NULL)
+        theCount++;
+    return theCount;
+}
+
+// The epoch tab's first bar slot: the last block of 16 per column below the gold star (the star's own slot when the
 // form has fewer: no epoch bar is found)
 static unsigned long PGSFirstEpochBar(UIForm* inForm)
 {
     unsigned long theGoldStar = PGSGoldStar(inForm);
-    unsigned long theBars = 16 * (unsigned long)gEpochCount;
+    unsigned long theBars = 16 * PGSEpochColumns(inForm);
     return theGoldStar >= kPGSFirstBar + theBars ? theGoldStar - theBars : theGoldStar;
+}
+
+// The slot of an added epoch column's title (inEpoch past the form's columns); its bars follow it
+static unsigned long PGSAddedEpochSlot(UIForm* inForm, unsigned long inEpoch)
+{
+    return kPGSFirstAddedEpoch + 17 * (inEpoch - PGSEpochColumns(inForm));
+}
+
+// An epoch's numeral, as the form's titles have them (I .. XIV)
+static void PGSEpochNumeral(unsigned long inNumber, UWideString& outNumeral)
+{
+    static const char* const kTens[] = {"", "X", "XX", "XXX", "XL", "L", "LX", "LXX", "LXXX", "XC"};
+    static const char* const kOnes[] = {"", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"};
+    sprintf(outNumeral, "%s%s", kTens[inNumber / 10 % 10], kOnes[inNumber % 10]);
+}
+
+// The epoch column's bar (the first player's; the others' follow it). An added column's is made like the form's
+// last one of its shade (the columns' shades alternate) and placed as it is; NULL past the form's slots
+static UIStatusBar* PGSEpochBar(UIForm* inForm, unsigned long inEpoch)
+{
+    unsigned long theColumns = PGSEpochColumns(inForm);
+    if (inEpoch < theColumns)
+        return dynamic_cast<UIStatusBar*>(PGSControlAt(inForm, inEpoch * 16 + PGSFirstEpochBar(inForm)));
+    if (theColumns < 2)
+        return NULL;
+    UIStatusBar* theLast = PGSEpochBar(inForm, theColumns - 2 + (inEpoch - theColumns) % 2);
+    unsigned long theSlot = PGSAddedEpochSlot(inForm, inEpoch) + 1;
+    if (theLast == NULL || theSlot + 16 > inForm->GetControlCount())
+        return NULL;
+    UIStatusBar* theBar = dynamic_cast<UIStatusBar*>(inForm->GetControl(theSlot));
+    if (theBar == NULL) {
+        theBar = new UIStatusBar(theLast->GetId(), theLast->GetRectangle(), inForm, theSlot,
+                                 theLast->GetBorderThickness());
+        theBar->SetText(UWideString(), gFontTahoma8);
+        *theBar->GetGEText() = *theLast->GetGEText();
+        theBar->SetBgOpacity(theLast->GetBgOpacity());
+        theBar->SetDisplayMode(kDisplayModeHidden);
+        inForm->AddControl(theBar, 5);
+        sControls.push_back(theSlot);
+        sGroups.push_back(5);
+    }
+    theBar->SetRectangle(theLast->GetRectangle());
+    return theBar;
+}
+
+// The epoch column's title. An added column's is its numeral, made like the form's last title and placed as it is;
+// NULL past the form's slots
+static UITextLabel* PGSEpochTitle(UIForm* inForm, unsigned long inEpoch)
+{
+    unsigned long theColumns = PGSEpochColumns(inForm);
+    if (inEpoch < theColumns)
+        return dynamic_cast<UITextLabel*>(inForm->GetControl(kPGSFirstEpochTitle + inEpoch));
+    if (theColumns == 0)
+        return NULL;
+    UITextLabel* theLast = PGSEpochTitle(inForm, theColumns - 1);
+    unsigned long theSlot = PGSAddedEpochSlot(inForm, inEpoch);
+    if (theSlot + 17 > inForm->GetControlCount())
+        return NULL;
+    UITextLabel* theTitle = dynamic_cast<UITextLabel*>(inForm->GetControl(theSlot));
+    if (theTitle == NULL) {
+        UWideString theNumeral;
+        PGSEpochNumeral(inEpoch + 1, theNumeral);
+        theTitle = new UITextLabel(theNumeral, theLast->GetGEText()->GetFont(), theLast->GetId(),
+                                   theLast->GetRectangle(), inForm, 0, theSlot, theLast->GetBorderThickness());
+        *theTitle->GetGEText() = *theLast->GetGEText();
+        theTitle->SetText(theNumeral);
+        theTitle->SetAlignment(kTextAlignCenter);
+        theTitle->SetBgOpacity(theLast->GetBgOpacity());
+        theTitle->SetDisplayMode(kDisplayModeHidden);
+        inForm->AddControl(theTitle, 5);
+        sControls.push_back(theSlot);
+        sGroups.push_back(5);
+    }
+    theTitle->SetRectangle(theLast->GetRectangle());
+    return theTitle;
 }
 
 // FUNCTION: EXE 0x5e2a01
@@ -307,7 +398,8 @@ void AddStatusBar(UIForm* inForm, UIStatusBar* inControl, const UGraph& inGraph,
     bool theIsTimeLine;
     // DEVIATION (AoC as a mod): the slots from the form's gold star and the epoch count (PGSGoldStar, above)
     unsigned long theGoldStar = PGSGoldStar(inForm);
-    if (theStatusBar->GetIndex() >= PGSFirstEpochBar(inForm) && theStatusBar->GetIndex() < theGoldStar)
+    if (theStatusBar->GetIndex() >= PGSFirstEpochBar(inForm) && theStatusBar->GetIndex() < theGoldStar ||
+        theStatusBar->GetIndex() >= kPGSFirstAddedEpoch)   // DEVIATION: an added epoch column's (above)
         theIsTimeLine = true;
     else
         theIsTimeLine = false;
@@ -832,10 +924,15 @@ static void HideBars(UIForm* inForm)
         if (theStar)
             theStar->SetDisplayMode(kDisplayModeHidden);
     }
-    for (i = kPGSFirstEpochTitle; i < kPGSFirstEpochTitle + (unsigned long)gEpochCount; i++) {   // DEVIATION: above
+    for (i = kPGSFirstEpochTitle; i < kPGSFirstEpochTitle + PGSEpochColumns(inForm); i++) {   // DEVIATION: above
         UIControl* theLabel = inForm->GetControl(i);
         if (theLabel)
             theLabel->SetDisplayMode(kDisplayModeHidden);
+    }
+    for (i = kPGSFirstAddedEpoch; i < inForm->GetControlCount(); i++) {   // DEVIATION: the added epoch columns
+        UIControl* theControl = inForm->GetControl(i);
+        if (theControl)
+            theControl->SetDisplayMode(kDisplayModeHidden);
     }
 }
 
@@ -1072,12 +1169,13 @@ static void ShowEpochs(UIForm* inForm, const GEColor& inColor, unsigned long inP
     float theStep = (theRight - theLeft) / theCount;
     unsigned long theFirst = theManager->mFirstTime;
     for (unsigned long i = 0; i < theCount; i++) {
-        // DEVIATION (AoC as a mod): the slots from the form's gold star and the epoch count (PGSGoldStar, above)
-        UIStatusBar* theBar =
-            static_cast<UIStatusBar*>(inForm->GetControl((theFirst + i) * 16 + PGSFirstEpochBar(inForm)));
-        UIControl* theLabel = inForm->GetControl(theFirst + i + kPGSFirstEpochTitle);
+        // DEVIATION (AoC as a mod, the epochs are a chain): the column's bar and title, past the form's columns too, each
+        // naming its epoch (PGSEpochBar, PGSEpochTitle, above)
+        UIStatusBar* theBar = PGSEpochBar(inForm, theFirst + i);
+        UITextLabel* theLabel = PGSEpochTitle(inForm, theFirst + i);
         gResource->GetString(IDS_N, theText);
         if (theBar) {
+            theBar->SetStringTableID(EETechTree::GetEpochNameID(theFirst + i));
             if (theGraph.GetSeriesCount() > inPlayer - 1) {
                 theSeries = theGraph.GetSeries(inPlayer - 1);
                 for (unsigned long j = 0; j < theSeries.GetDataPointCount(); j++) {
@@ -1099,6 +1197,7 @@ static void ShowEpochs(UIForm* inForm, const GEColor& inColor, unsigned long inP
         }
         if (!theLabel)
             continue;
+        theLabel->SetStringTableID(EETechTree::GetEpochNameID(theFirst + i));
         theRectangle = theLabel->GetRectangle();
         theLabel->SetRectangle(GERectangle(GE2DPoint(i * theStep + theLeft, theRectangle.GetTop()),
                                            GE2DPoint((i + 1) * theStep + theLeft, theRectangle.GetBottom())));
