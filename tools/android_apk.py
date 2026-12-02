@@ -122,6 +122,9 @@ def main():
         ctl = ROOT / "android" / "assets" / "controls-default.json"   # the touch controls of a first run
         if ctl.exists():
             dst.write(ctl, "assets/controls-default.json")
+        presets = ROOT / "android" / "presets"   # the controls editor's built-in presets (Presets.java)
+        for p in sorted(presets.glob("*.json")) if presets.is_dir() else []:
+            dst.write(p, f"assets/presets/{p.name}")
         if bundle:   # one stored asset: it is already compressed, and the launcher streams it
             zpath, version, total = bundle
             dst.write(zpath, "assets/data.zip", compress_type=zipfile.ZIP_STORED)

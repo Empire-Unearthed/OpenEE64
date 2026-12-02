@@ -101,6 +101,7 @@ public final class Editor {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         bar.addView(row);
+        tb(row, "Presets", v -> presets());
         tb(row, "Add", v -> addMenu());
         tb(row, "Props", v -> inspector());
         tb(row, "Dup", v -> duplicate());
@@ -419,6 +420,119 @@ public final class Editor {
         } catch (IOException | JSONException e) {
             Toast.makeText(ctx, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    // ---- presets: ready-made layouts with an explanation (Presets.java)
+
+    private void presets() {
+        final java.util.List<Presets.Entry> all = Presets.list(ctx);
+        LinearLayout col = column();
+        TextView intro = new TextView(ctx);
+        intro.setTextColor(0xFFCCCCCC);
+        intro.setText(all.isEmpty() ? "No presets yet. Save this layout as one below."
+                : "Tap a preset to read what it is for and apply it. Applying can be undone.");
+        col.addView(intro);
+        ScrollView scroll = new ScrollView(ctx);
+        scroll.addView(col);
+        final AlertDialog[] shown = new AlertDialog[1];
+        for (final Presets.Entry e : all) {
+            LinearLayout item = new LinearLayout(ctx);
+            item.setOrientation(LinearLayout.VERTICAL);
+            int p = (int) (10 * d);
+            item.setPadding(0, p, 0, p);
+            TextView title = new TextView(ctx);
+            title.setTextColor(Color.WHITE);
+            title.setTextSize(16f);
+            title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            title.setText(e.name + (e.builtIn() ? "" : "   (yours)"));
+            item.addView(title);
+            if (!e.description.isEmpty()) {
+                TextView sub = new TextView(ctx);
+                sub.setTextColor(0xFFAAAAAA);
+                sub.setMaxLines(2);
+                sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                sub.setText(e.description);
+                item.addView(sub);
+            }
+            item.setBackgroundResource(android.R.drawable.list_selector_background);
+            item.setOnClickListener(v -> { if (shown[0] != null) shown[0].dismiss(); showPreset(e); });
+            col.addView(item);
+        }
+        shown[0] = dialog("Presets").setView(scroll)
+                .setPositiveButton("Save this layout as a preset", (dlg, w) -> savePreset())
+                .setNegativeButton("Close", null).show();
+    }
+
+    private void showPreset(final Presets.Entry e) {
+        LinearLayout col = column();
+        TextView text = new TextView(ctx);
+        text.setTextColor(0xFFDDDDDD);
+        text.setTextSize(15f);
+        text.setText((e.description.isEmpty() ? "No explanation given." : e.description)
+                + (e.builtIn() ? "" : "\n\nYours: " + e.file.getPath()));
+        col.addView(text);
+        final CheckBox runtime = new CheckBox(ctx);
+        runtime.setText("Also use its cursor and gyro settings");
+        runtime.setTextColor(0xFFCCCCCC);
+        col.addView(runtime);
+        ScrollView scroll = new ScrollView(ctx);
+        scroll.addView(col);
+        AlertDialog.Builder b = dialog(e.name).setView(scroll)
+                .setPositiveButton("Apply", (dlg, w) -> applyPreset(e, runtime.isChecked()))
+                .setNegativeButton("Back", (dlg, w) -> presets());
+        if (!e.builtIn()) b.setNeutralButton("Delete", (dlg, w) -> dialog("Delete " + e.name + "?")
+                .setMessage("The preset file is removed from this phone. Your current layout stays.")
+                .setPositiveButton("Delete", (d2, w2) -> {
+                    if (!e.file.delete()) Toast.makeText(ctx, "Could not delete it", Toast.LENGTH_SHORT).show();
+                    presets();
+                })
+                .setNegativeButton("Cancel", (d2, w2) -> showPreset(e)).show());
+        b.show();
+    }
+
+    private void applyPreset(Presets.Entry e, boolean withRuntime) {
+        String prior = snapshot();
+        try {
+            Profile mine = profile.copy();
+            profile.assign(Presets.load(ctx, e));
+            if (!withRuntime) profile.takeRuntime(mine);
+            profile.id = mine.id;
+            selection.clear();
+            overlay.setProfile(profile);   // (re-sorts and applies the gyro choice)
+            commit(prior);
+            Toast.makeText(ctx, "Applied " + e.name, Toast.LENGTH_SHORT).show();
+        } catch (IOException | JSONException ex) {
+            Toast.makeText(ctx, "Could not read the preset: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void savePreset() {
+        LinearLayout col = column();
+        final EditText name = field(col, "Name", "", false);
+        TextView t = new TextView(ctx);
+        t.setText("Explanation (what it is for, how to use it)");
+        t.setTextColor(0xFFCCCCCC);
+        col.addView(t);
+        final EditText about = new EditText(ctx);
+        about.setMinLines(4);
+        about.setGravity(Gravity.TOP | Gravity.START);
+        about.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        col.addView(about);
+        ScrollView scroll = new ScrollView(ctx);
+        scroll.addView(col);
+        dialog("Save as a preset").setView(scroll)
+                .setPositiveButton("Save", (dlg, w) -> {
+                    String n = name.getText().toString();
+                    if (n.trim().isEmpty()) { Toast.makeText(ctx, "Give it a name", Toast.LENGTH_SHORT).show(); return; }
+                    try {
+                        File f = Presets.save(ctx, profile, n, about.getText().toString());
+                        Toast.makeText(ctx, "Saved: " + f.getPath(), Toast.LENGTH_LONG).show();
+                    } catch (IOException | JSONException ex) {
+                        Toast.makeText(ctx, "Save failed: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Cancel", (dlg, w) -> presets()).show();
     }
 
     // ---- touch

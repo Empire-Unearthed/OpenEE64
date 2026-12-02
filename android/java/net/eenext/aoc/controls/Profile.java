@@ -161,6 +161,16 @@ public final class Profile {
         meta = o.meta;
     }
 
+    /** Takes back another profile's cursor and gyro settings (a preset applied keeps the player's own feel). */
+    public void takeRuntime(Profile o) {
+        pointerSensitivity = o.pointerSensitivity; pointerAcceleration = o.pointerAcceleration;
+        pointerAccelEnabled = o.pointerAccelEnabled; pointerRatioY = o.pointerRatioY;
+        gyroEnabled = o.gyroEnabled; gyroSensitivity = o.gyroSensitivity; gyroScaleX = o.gyroScaleX;
+        gyroScaleY = o.gyroScaleY; gyroInvertX = o.gyroInvertX; gyroInvertY = o.gyroInvertY;
+        gyroDeadzone = o.gyroDeadzone; gyroSmoothing = o.gyroSmoothing; gyroYawAxis = o.gyroYawAxis;
+        releaseAllOnPause = o.releaseAllOnPause;
+    }
+
     public Profile copy() {
         try { return fromJson(toJson()); } catch (JSONException e) { return new Profile(); }
     }
