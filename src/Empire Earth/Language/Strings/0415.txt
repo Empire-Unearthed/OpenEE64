@@ -1,0 +1,11 @@
+; The game's own texts in Polish (0409.txt says what they are). A translation: a native speaker's reading is welcome.
+
+; A refused join (the lobby's message box, below the game's own text of the refusal)
+mod_join_host_runs_none = Gra nie używa modów symulacji.
+mod_join_host_runs = Mody symulacji gry: %s.
+mod_join_you_run_none = Nie używasz żadnych.
+mod_join_you_run = Twoje mody symulacji: %s.
+mod_join_same_mods_differ = Te mody mają te same nazwy i wersje, ale nie są takie same: różnią się ich pliki, ustawienia odczytywane przy starcie gry lub to, co dodaje ich kod. Czy któryś zaktualizowano bez zmiany numeru wersji?
+mod_join_mods_match = Twoje mody symulacji zgadzają się z modami gry (%s). Różni się sama gra: jej wersja nie jest wersją gospodarza.
+mod_join_retail_host = Gospodarz używa oryginalnej gry w innej wersji (ta gra próbowała %s).
+mod_join_needs_same_mods = Gra przyjmuje tylko graczy z jej modami symulacji, w tej samej kolejności.

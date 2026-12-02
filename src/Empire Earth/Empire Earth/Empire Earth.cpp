@@ -9,6 +9,7 @@
 #include "EEDataText.h"   // EEDbFindFile: the db tables' text forms
 #include "ee/EEModTables.h"   // DEVIATION (AoC as a mod): EEDbLoadModTables, the running mods' own tables
 #include "ee/EEGraphicsEffects.h"   // DEVIATION: the rasterizer's effects
+#include "ee/EELanguage.h"   // DEVIATION: the install's language
 #include "platform/PlatMessage.h"
 void EETestFixtureStart();   // EETestFixture.cpp (TEST ONLY)
 #include "platform/PlatWindow.h"
@@ -2137,6 +2138,7 @@ static int EERun(HINSTANCE inInstance, char* inCommandLine)
             theLogFile.SetVolume(gStartupVolume);
             theLogFile.SetDirectory(gStartupDirectory);
             ESBeginRecording(theLogFile);
+            EEStartLanguage();   // DEVIATION: the install's language (its code page, texts and fonts: ee/EELanguage.h)
             gResource = new UResourceFile(inInstance);   // the language resources are linked into the exe
 
             ESVERIFY_AT(gResource, 3652);

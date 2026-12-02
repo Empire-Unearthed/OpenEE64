@@ -328,8 +328,8 @@ public:
     int mHeight, mAscent, mDescent;             // in the lobby's pixels
 };
 
-// wide text (GUIString) -> Windows-1252 bytes
-std::string PlatGUIToCp1252(const wchar_t* inText, unsigned short inLength);
+// wide text (GUIString) -> the game's text (its code page: platform/PlatString.h)
+std::string PlatGUIToText(const wchar_t* inText, unsigned short inLength);
 
 } // namespace WONAPI
 

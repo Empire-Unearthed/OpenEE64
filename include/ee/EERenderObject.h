@@ -43,6 +43,8 @@ class GEQuaternion;
 extern long& gHiddenUnitsMode;
 extern unsigned char& gShadowQuality;        // 0x5308d4 (DEVIATION: was bool& gDrawGroundShadows, the ground shadows
                                              // are drawn; mShadowQuality)
+// DEVIATION: not in the original. Whether the rasterizer draws the sun's shadows in the ground shadows' place
+bool EEDrawsSunShadows();
 
                        // 0x5308c8 (EEUnitPicker::Reset copies it; provisional name; types inferred)
 
@@ -57,7 +59,8 @@ public:
     void FillRenderLists();                 // 0x10eabe (EEROGroundShadows::FrameStarting; provisional name)
     void Fn10E8D1();                        // 0x10e8d1 (EEROTerrain::FrameStarting; provisional name)
     // FillRenderLists's per-unit helpers (thiscall, `this` unused; provisional names; types inferred)
-    bool IsUnitDrawn(EEUnit* inUnit, EETile* inTile, std::set<EEUnit*>& ioDrawn);  // 0x10b3b3: the unit is drawn this frame
+    // 0x10b3b3: the unit is drawn this frame (DEVIATION: inViewTest)
+    bool IsUnitDrawn(EEUnit* inUnit, EETile* inTile, std::set<EEUnit*>& ioDrawn, bool inViewTest = true);
     void DrawGroundCircle(const GETransformation& inLocation, float inRadius, long inMode);  // 0x10bba4: a ground circle (Art of Conquest's; in both games for the role shows_range_circle)
 #ifdef EE_EERENDERLISTS_H
     void FillObject(EEUnit* inUnit, EERenderShadow* outObject, EERenderShadowMap& ioMap, EERenderFrameInfo& ioInfo);
@@ -67,6 +70,7 @@ public:
     void FillDoppelgangerUnit(EEDoppelganger* inDoppelganger, EERenderUnit* outUnit, unsigned long& ioCount,
                   EERenderUnitMap& ioMap, unsigned long inMaximum, long inX, long inY, EERenderFrameInfo& ioInfo);
     bool GetUnitOpacity(EEUnit* inUnit, float& outOpacity);  // 0x10f412: the unit's opacity this frame
+    void FillShadowCasters(const EERenderFrameInfo& inInfo);  // DEVIATION: not in the original (FillRenderLists)
 #endif
 };
 

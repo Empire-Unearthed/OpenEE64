@@ -1303,6 +1303,14 @@ void EEROUnits::RenderScene()
     this->DrawUnitModels(EERenderLists::sInstance.mUnits0);
     this->DrawUnitModels(EERenderLists::sInstance.mUnits1);
     this->DrawObjectModels(EERenderLists::sInstance.mShadows1);
+    // DEVIATION: the units and map objects out of the view whose sun shadows fall into it, into the shadows only
+    // (EERenderObject::FillShadowCasters; lle/GERasterizer.h kGECapShadowCaster)
+    if (!EERenderLists::sInstance.mCasterUnits.empty() || !EERenderLists::sInstance.mCasterObjects.empty()) {
+        gRasterizer->SetEffect(kGECapShadowCaster, 1, theScreen);
+        this->DrawObjectModels(EERenderLists::sInstance.mCasterObjects);
+        this->DrawUnitModels(EERenderLists::sInstance.mCasterUnits);
+        gRasterizer->SetEffect(kGECapShadowCaster, 0, theScreen);
+    }
     // DEVIATION: the world is drawn: the rasterizer's shadows, occlusion and lights fall on it now, and not on what
     // is laid over it next (the ghosts, the bars, the effects' pass 5, the water) (lle/GERasterizer.h kGECapShade)
     gRasterizer->SetEffect(kGECapShade, kGEShadeWorld, theScreen);

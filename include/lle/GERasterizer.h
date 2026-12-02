@@ -22,6 +22,7 @@ class GERhombus;
 class GETerrainMesh;
 class GETexture;
 class GEText;
+class GEVector;
 class TSCriticalSection;
 template <class T> class U2DPoint;         // enough for DrawLines' parameter (game units that do not include
                                            // lle/U2DPoint.h never construct its serialization keys)
@@ -135,7 +136,7 @@ enum {
     kGECapAntiAliasing = 0x100,             // the 3D view antialiased: a kGEAntiAlias*
     kGECapAmbientOcclusion = 0x101,         // the ground darkened around what stands on it
     kGECapPixelLighting = 0x102,            // lit models lit per pixel
-    kGECapSunShadows = 0x103,               // the sun's shadows, in place of the ground shadows
+    kGECapSunShadows = 0x103,               // the sun's shadows, in place of the ground shadows: a kGESunShadows*
     kGECapFireLight = 0x104,                // fires, blasts and beams light what is around them
     // whether what is drawn added to the picture next is such a light (1, as it starts) or only glows (0: a unit's
     // lamps, sparks and shimmer, which light nothing)
@@ -147,11 +148,22 @@ enum {
     // kGECapShadowReceiver was 1 (the water, which writes no Z) takes the shadows too
     kGECapShade = 0x107,
     kGECapShadowReceiver = 0x108,
+    // what is drawn next only casts the sun's shadows (1) and is not drawn: a model out of the view whose shadow falls
+    // into it (0 again after it, as it starts)
+    kGECapShadowCaster = 0x109,
+    // what is drawn next lies on the ground (1: a farm's field and its crop): it takes the sun's shadows as the ground
+    // does and casts none (0 again after it, as it starts)
+    kGECapGroundDecal = 0x10A,
 };
 // kGECapShade's values
 enum {
     kGEShadeWorld = 1,
     kGEShadeReceivers = 2,
+};
+// kGECapSunShadows's values (0: off)
+enum {
+    kGESunShadowsStandard = 1,              // Shadow Quality 2
+    kGESunShadowsHigh = 2,                  // Shadow Quality 3: sharper
 };
 // kGECapAntiAliasing's values, in the order a list of them shows (more may follow the last)
 enum {
@@ -370,6 +382,12 @@ public:
     // SetEffect; a rasterizer that draws each piece as it comes keeps these, which do nothing
     virtual void Begin2DBatch(unsigned long inScreen) {}
     virtual void End2DBatch(unsigned long inScreen) {}
+    // DEVIATION: not in the original (the effects, kGECap* above). The light kGECapSunShadows casts its shadows from:
+    // the game's light of the hour, the sun's or (inMoon) the moon's, the direction it shines in (down: z < 0) and its
+    // brightness, and the ambient light's (0..1). Given each frame. The slot after End2DBatch; a rasterizer without
+    // effects keeps this one, which does nothing
+    virtual void SetSunLight(const GEVector& inDirection, float inBrightness, float inAmbient, bool inMoon,
+                             unsigned long inScreen) {}
 
 protected:
     GEColor mAmbientColor;                  // +0x04

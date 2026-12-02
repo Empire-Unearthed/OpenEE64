@@ -1,7 +1,7 @@
 // The WONAPI GUI's fonts on platform/PlatFont.h (WONLobbyPlatform.h), in place of the GDI backend's MSFont.cpp: the
 // same font request (the point size at a fixed 96 dpi as a character height, bold, italic), text drawn with its
 // cell's top-left at x, y in the graphics' colour on a transparent background (TextOut, TA_TOP | TA_LEFT,
-// TRANSPARENT), and MSFont's own underline. Text is converted to Windows-1252 (other characters show as '?').
+// TRANSPARENT), and MSFont's own underline. Text is converted to the game's code page (platform/PlatString.h; other characters show as '?').
 // The font is made at its size times the lobby's scale (WONLobbyPlatform.h: the scale) and drawn in device pixels;
 // what it tells the lobby (the cell's height, a string's width) is in the lobby's pixels, rounded up, so the text
 // has the room it takes. A surface of another scale (a picture drawn into) gets the font made at that scale.
@@ -26,13 +26,13 @@ namespace WONAPI {
 // onto the pixel grid; PlatFont has no hinting, and its unsmoothed text is ragged
 static const int kPlatGUIFontAntialiased = 1;
 
-std::string PlatGUIToCp1252(const wchar_t* inText, unsigned short inLength)
+std::string PlatGUIToText(const wchar_t* inText, unsigned short inLength)
 {
     std::string theText;
     if (inText == NULL || inLength == 0)
         return theText;
-    theText.resize(inLength);
-    uint32_t theCount = PlatWideToCp1252(inText, inLength, &theText[0], inLength);
+    theText.resize(2 * (size_t)inLength);   // (a double-byte code page's characters take two)
+    uint32_t theCount = PlatWideToText(inText, inLength, &theText[0], (uint32_t)theText.size());
     theText.resize(theCount);
     return theText;
 }
@@ -127,7 +127,7 @@ void PlatGUIFont::DrawString(DisplayContext* inContext, const GUIString& inText,
     float theScale = theSurface != NULL ? PlatSurfaceGetScale(theSurface) : 1.0f;
     const PlatFont* theFont = theSurface != NULL ? this->GetFontAt(theScale) : NULL;
     if (theSurface != NULL && theSurface->GetPixelsBase() != NULL && theFont != NULL && inLength != 0) {
-        std::string theBytes = PlatGUIToCp1252(inText.mData->mText + inOffset, inLength);
+        std::string theBytes = PlatGUIToText(inText.mData->mText + inOffset, inLength);
         PlatFontTarget theTarget;
         theTarget.mPixels = theSurface->GetPixelsBase();
         theTarget.mPitch = theSurface->GetBytesPerRow();
@@ -167,7 +167,7 @@ int PlatGUIFont::GetStringWidth(const GUIString& inText, unsigned short inOffset
     this->Sync();
     if (inLength == 0 || this->mFont == NULL)
         return 0;
-    std::string theBytes = PlatGUIToCp1252(inText.mData->mText + inOffset, inLength);
+    std::string theBytes = PlatGUIToText(inText.mData->mText + inOffset, inLength);
     return FromDevice(PlatFontMeasure(this->mFont, theBytes.data(), (uint32_t)theBytes.size()), this->mScale);
 }
 
@@ -178,7 +178,7 @@ int PlatGUIFont::GetCharacterWidth(int inChar)
     if (this->mFont == NULL)
         return 0;
     wchar_t theWide = (wchar_t)inChar;
-    std::string theByte = PlatGUIToCp1252(&theWide, 1);
+    std::string theByte = PlatGUIToText(&theWide, 1);
     return FromDevice(PlatFontMeasure(this->mFont, theByte.data(), (uint32_t)theByte.size()), this->mScale);
 }
 

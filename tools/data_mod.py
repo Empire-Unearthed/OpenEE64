@@ -203,9 +203,10 @@ def read_tables(a):
             stem = n[len('db\\'):-len('.dat')]
             if '\\' not in stem:
                 out[g][stem] = sources.resolve(path, n).read(n)
-    # (the Art of Conquest install's strings: its epochs' titles)
+    # (the Art of Conquest install's strings: its epochs' titles, of an English install; a translation's are not taken,
+    # so that the mod's tables are the same whatever the install's language: the players of a game share them)
     language = sources.game_dirs(a.game, a.base)[0] / 'Language.dll'
-    if language.is_file():
+    if language.is_file() and a.language in (None, ENGLISH):
         out['language'] = language.read_bytes()
     return out, 'the installs (%s)' % ', '.join(s.label for s in paths['aoc'])
 
@@ -678,6 +679,7 @@ STRING_RUN = ('mStringTableBegin', 'mStringTableEnd')
 # the control types whose mStringTableBegin and mStringTableEnd hold the number the control shows (EEModScript.cpp)
 NUMBER_CONTROL_TYPES = (5, 6, 0x14, 0x15, 0x18, 0x19)
 STRINGS_FILE = pathlib.PurePath('Strings', '0409.txt')
+ENGLISH = 0x0409   # (the language of the game's string table and of the mods' first Strings file)
 
 
 def holds_string_id(t, i, field):
@@ -2953,7 +2955,15 @@ def make_files(out, files, a):
     # which the one exe's table has not, so that the number finds them; lang_strings.asked_by_number)
     numbered = lang_strings.asked_by_number()
     language = sources_dll(a)
-    if language is not None:
+    if language is not None and a.language not in (None, ENGLISH):
+        # a translation: its strings in the install's language, over the repository's English text of Art of
+        # Conquest's (the English file, which the game reads first, has every string the translation lacks)
+        _, _, aoc = lang_strings.game_strings()
+        strings_from = "%s (the install's language, %04x), over %s" % (
+            language, a.language, lang_strings.AOC_RC.relative_to(ROOT).as_posix())
+        written = [lang_strings.write_keyed_strings(ENGLISH, aoc, 'aoc', out, strings_from, numbered)]
+        written += lang_strings.write_keyed(language, 'aoc', out, numbered, language=a.language)
+    elif language is not None:
         written = lang_strings.write_keyed(language, 'aoc', out, numbered)   # (a file per language the dll has)
         strings_from = str(language)
     else:
@@ -3096,6 +3106,7 @@ def files_signature(a):
     for f in sorted(paths) + ([dll] if dll is not None else []):
         st = f.stat()
         h.update(('%s\0%d\0%d\0' % (f, st.st_size, st.st_mtime_ns)).encode('utf-8', 'surrogateescape'))
+    h.update(('language %s\0' % (a.language,)).encode('ascii'))   # (the Strings files are made in it)
     return h.hexdigest()
 
 
@@ -3168,7 +3179,7 @@ def build_step(out, game_dir=None, base_dir=None):
     <out>/mods/Art of Conquest and proven, when the installs (or $EE_OPEN_DATA's trees) are there, and kept when what
     it is made from (inputs_hash) is what the last made one was made from; else a line that says why not, and what an
     earlier build made there is taken out"""
-    a = argparse.Namespace(data=None, game=game_dir, base=base_dir)
+    a = argparse.Namespace(data=None, game=game_dir, base=base_dir, language=None)   # (the build: the dll's own)
     folder = pathlib.Path(out) / 'mods' / MOD['folder']
     if install_sources(game_dir, base_dir) is None and data_dir() is None:
         # (what this tool made: its data.lua, its report, and the mod.ini it copied in when the folder has nothing
@@ -3216,6 +3227,8 @@ def main():
     ap.add_argument('--data', help='the binary trees (tools/open_data.py) instead of the installs')
     ap.add_argument('--game', help="Art of Conquest's install")
     ap.add_argument('--base', help="Empire Earth's install")
+    ap.add_argument('--language', type=lambda s: int(s, 16), metavar='ID',
+                    help="the installs' language (a Windows language id in hex: 0419; default the Language.dll's own)")
     ap.add_argument('--negative', action='store_true', help='check: also break the file nine ways')
     a = ap.parse_args()
     out = pathlib.Path(a.out).resolve()

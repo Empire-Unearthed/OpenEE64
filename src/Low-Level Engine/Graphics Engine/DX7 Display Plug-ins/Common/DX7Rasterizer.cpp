@@ -122,6 +122,7 @@ DX7Rasterizer::DX7Rasterizer(const UString& inName)
     : GERasterizer(inName)
 {
     this->mDebugColor = 0xff000040;
+    this->mCasterOnly = false;   // DEVIATION (kGECapShadowCaster)
 }
 
 // FUNCTION: DX7HR 0x100097bd
@@ -850,6 +851,8 @@ static unsigned long DX7GXEffect(unsigned long inCap)
     case kGECapTextureFiltering: return GXEFFECT_TEXTUREFILTER;
     case kGECapShade: return GXEFFECT_SHADE;   // (kGEShade* are GXSHADE_*)
     case kGECapShadowReceiver: return GXEFFECT_RECEIVER;
+    case kGECapShadowCaster: return GXEFFECT_CASTER;
+    case kGECapGroundDecal: return GXEFFECT_DECAL;
     default: return 0;
     }
 }
@@ -862,10 +865,20 @@ unsigned long DX7Rasterizer::GetCaps(unsigned long inCap, unsigned long inScreen
 }
 
 // DEVIATION: not in the original (GERasterizer.h kGECap*). Switches one of GX's effects, which are the process's,
-// whatever the screen. The value goes as it is: kGEAntiAlias* are GX's GXAA
+// whatever the screen. The value goes as it is: kGEAntiAlias* are GX's GXAA. kGECapShadowCaster is kept here too: the
+// models' draw leaves out its view test while it is on (DrawModelHierarchy)
 void DX7Rasterizer::SetEffect(unsigned long inEffect, unsigned long inValue, unsigned long inScreen)
 {
+    if (inEffect == kGECapShadowCaster)
+        this->mCasterOnly = inValue != 0;
     GXSetEffect(DX7GXEffect(inEffect), inValue);
+}
+
+// DEVIATION: not in the original (GERasterizer.h). The sun shadows' light goes to GX as it is
+void DX7Rasterizer::SetSunLight(const GEVector& inDirection, float inBrightness, float inAmbient, bool inMoon,
+                                unsigned long inScreen)
+{
+    GXSetSunLight(inDirection.GetX(), inDirection.GetY(), inDirection.GetZ(), inBrightness, inAmbient, inMoon);
 }
 
 // FUNCTION: DX7HR 0x1000ac5d

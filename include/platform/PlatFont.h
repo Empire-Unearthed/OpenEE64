@@ -6,7 +6,8 @@
 // Faces are TrueType data the caller registers (PlatFontRegister: the build embeds them, or they are read from the
 // data root). The game asks for "Arial" (and a few others): with Liberation Sans / Serif / Mono registered under the
 // names they are metric-compatible with ("Arial", "Times New Roman", "Courier New"), every advance width and line
-// height equals the Windows font's at the same size. Text is single-byte Windows-1252 (platform/PlatString.h).
+// height equals the Windows font's at the same size. Text is in the game's code page (platform/PlatString.h,
+// PlatSetCodePage): one byte a character, or a lead and a trail byte in a double-byte one.
 #ifndef PLATFORM_PLATFONT_H
 #define PLATFORM_PLATFONT_H
 
@@ -20,6 +21,10 @@ extern "C" {
 // valid while fonts of the face exist. -> nonzero on success (the data is a font).
 int PlatFontRegister(const char* inFace, int inBold, int inItalic, const void* inTrueType, uint32_t inSize);
 // The faces asked for under another name: PlatFontAlias("MS Sans Serif", "Arial"). -> nonzero on success.
+// Registers a face for the characters a font's own face lacks (GDI's font linking: the Korean and Chinese characters
+// of a Western face), in one weight; the fallback faces are searched in the order they were registered, a bold
+// font's bold one first. The data is used in place, as PlatFontRegister's. -> nonzero on success.
+int PlatFontRegisterFallback(int inBold, const void* inTrueType, uint32_t inSize);
 int PlatFontAlias(const char* inFace, const char* inRegisteredFace);
 // Registers the faces built into the program (src/Platform/Common/PlatFontData.c: Liberation Sans/Serif/Mono as
 // Arial/Times New Roman/Courier New, Tahoma and MS Sans Serif as aliases of Arial) -> nonzero when all registered.
@@ -34,7 +39,7 @@ PlatFont* PlatFontCreate(const char* inFace, int32_t inHeight, int inBold, int i
 void PlatFontDestroy(PlatFont* inFont);
 
 // GDI's TEXTMETRIC subset the game reads: the cell (tmHeight = tmAscent + tmDescent), the leading, the widths and
-// the character range (Windows-1252: 0x20..0xFF).
+// the range of the single bytes (0x20..0xFF).
 typedef struct PlatFontMetrics {
     int32_t mHeight;
     int32_t mAscent;
@@ -47,7 +52,8 @@ typedef struct PlatFontMetrics {
     uint8_t mLastChar;
 } PlatFontMetrics;
 void PlatFontGetMetrics(const PlatFont* inFont, PlatFontMetrics* outMetrics);
-// The width of inLength bytes of text in pixels (GetTextExtentPoint32's cx; its cy is mHeight)
+// The width of inLength bytes of text in pixels (GetTextExtentPoint32's cx; its cy is mHeight); a lead byte that is
+// the text's last byte is measured as '?'
 int32_t PlatFontMeasure(const PlatFont* inFont, const char* inText, uint32_t inLength);
 
 // A 32-bit pixel buffer to draw into: BGRA in memory (A8R8G8B8 little-endian, the game's 32-bit surfaces)

@@ -322,7 +322,12 @@ long DX7Rasterizer::DrawModelHierarchy(GEModel* inModel, unsigned long inScreen,
     GERasterizer::sTransformStack.push_back(TransformStack(&theTransformation, theScale));
     bool theIsVisible;
     bool theIsClipped;
-    if (!inOrthographic)
+    // DEVIATION: a shadow caster only (kGECapShadowCaster) is drawn out of the view too, where it is as a rule: its
+    // shadow falls into it (EERenderObject::FillShadowCasters)
+    if (this->mCasterOnly) {
+        theIsVisible = true;
+        theIsClipped = true;
+    } else if (!inOrthographic)
         this->IsPerspectiveModelVisible(inModel, theScale, theViewport, theTransformation, theIsVisible, theIsClipped);
     else
         this->IsOrthographicModelVisible(inModel, theViewport, theTransformation, theIsVisible, theIsClipped);

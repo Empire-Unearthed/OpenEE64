@@ -61,6 +61,8 @@ EXTRA_UNITS = {"lle": PLATFORM_UNITS + OPEN_FORMAT_UNITS + MUSIC_UNITS + LAYOUT_
                        # the language strings and their keys, generated from Language.rc and ee/EEStringIDs.h
                        # (tools/lang_strings.py)
                        "Empire Earth/Language/LanguageStrings.cpp", "Empire Earth/Language/LanguageKeys.cpp",
+                       # the install's language: its code page, texts and fonts (include/ee/EELanguage.h)
+                       "Empire Earth/Language/EELanguage.cpp",
                        # a unit with no code range of its own (every member was ICF-folded into another unit's)
                        "Empire Earth/Calamities/EEGlobalCalamityClass.cpp",
                        "Empire Earth/User Interface Thread/EEUIAnchorRules.cpp",

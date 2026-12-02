@@ -39,7 +39,7 @@ struct FF {
     mode: vec4u,     // lighting, diffuse from vertex, ambient from vertex, specular
     stage: vec4u,    // colour op, colour arg 1, colour arg 2, alpha op
     stage2: vec4u,   // alpha arg 1, alpha arg 2, alpha function (0 = no test), colour key
-    fx: vec4u,       // per-pixel lighting, a receiver (GXEFFECT_RECEIVER)
+    fx: vec4u,       // per-pixel lighting, a receiver (GXEFFECT_RECEIVER), on the ground (GXEFFECT_DECAL)
     lights: array<Light, 8>,
     ground: vec4f,           // GXGROUNDSTATE: the mode (0 none, 1 terrain, 2 water, 3 fog), the ripple's time,
                              // water, seabed
@@ -254,21 +254,29 @@ fn shade(i: VOut) -> vec4f {
     return shade(i);
 }
 
-// A draw into the scene (GXEffects.cpp) also writes the pixel's view-space depth, and its normal facing the viewer
-// with what drew it in the alpha: 1 a lit draw (a unit, a building, a tree), 0.5 an unlit one (the ground), and
-// under 0.5 a receiver (GXEFFECT_RECEIVER: the water), 0.49 times its alpha.
-// A lit draw gives its vertices' normal, an unlit one its triangle's
+// A draw into the scene (GXEffects.cpp) also writes the pixel's view-space depth, and its normal with what drew it in
+// the alpha: 1 a lit draw (a unit, a building, a tree), 0.5 an unlit one (the ground), and under 0.5 a receiver
+// (GXEFFECT_RECEIVER: the water), 0.49 times its alpha.
+// A lit draw gives its vertices' normal as it lights with it, both of a face's sides alike (turned towards the viewer,
+// a field's crop, its cards seen nearly end-on, turned on one side of a line across the screen and not on the
+// other); an unlit one its triangle's, facing the viewer. What lies on the ground (GXEFFECT_DECAL: a field and its
+// waving crop) is the ground's kind and faces up, as the ground under it
 struct SceneOut { @location(0) color: vec4f, @location(1) depth: f32, @location(2) normal: vec4f };
 @fragment fn fragment_scene(i: VOut) -> SceneOut {
     let lit = u.mode.x != 0u;
+    let own = lit && dot(i.vnrm, i.vnrm) > 1e-12;
     var N = cross(dpdx(i.vpos), dpdy(i.vpos));
-    if (lit && dot(i.vnrm, i.vnrm) > 1e-12) { N = i.vnrm; }
+    if (own) { N = i.vnrm; }
     if (dot(N, N) < 1e-30) { N = vec3f(0.0, 0.0, -1.0); }
     N = normalize(N);
-    if (dot(N, i.vpos) > 0.0) { N = -N; }
+    if (!own && dot(N, i.vpos) > 0.0) { N = -N; }
     let c = shade(i);
     var kind = select(0.5, 1.0, lit);
     if (u.fx.y != 0u) { kind = clamp(c.a, 0.0, 1.0) * 0.49; }
+    if (u.fx.z != 0u) {
+        N = normalize((u.wv * vec4f(0.0, 0.0, 1.0, 0.0)).xyz);
+        kind = 0.5;
+    }
     return SceneOut(c, i.vpos.z, vec4f(N * 0.5 + vec3f(0.5), kind));
 }
 )WGSL";
@@ -298,12 +306,12 @@ struct GXDeviceData {
     GXLIGHT mLights[8] = {};
     bool mLightOn[8] = {};
     GXGROUNDSTATE mGround = {};
-    GXVECTOR mGroundSun = {};   // the ground's first light as a light's direction (Sun)
     bool mUniformDirty = true;
     unsigned long mUniformOffset = 0;
     unsigned long long mUniformSerial = 0;
     bool mUniformPixelLighting = false;   // the effect's switch when the uniform was built
     bool mUniformReceiver = false;        // and GXEFFECT_RECEIVER
+    bool mUniformDecal = false;           // and GXEFFECT_DECAL
     // counts the changes of its state that the parts (DrawPart) draw with: all but the world transform and the
     // material (GXPartBatch)
     unsigned long long mPartSerial = 0;
@@ -998,6 +1006,7 @@ static void BuildUniform(GXDeviceData* d, GXSurfaceData* inTexture, GXFixedFunct
     u.mStage2[3] = rs[GXRS_COLORKEYENABLE] && inTexture && inTexture->Top()->mHasKey ? 1 : 0;
     u.mEffects[0] = GXGetEffects().mPixelLighting && rs[GXRS_SHADEMODE] != GXSHADE_FLAT ? 1 : 0;
     u.mEffects[1] = GXGetEffects().mReceiver && !rs[GXRS_ZWRITEENABLE] ? 1 : 0;
+    u.mEffects[2] = GXGetEffects().mDecal ? 1 : 0;
     const GXMATRIX& V = d->mTransform[GXTS_VIEW];
     for (int i = 0; i < 8; i++) {
         const GXLIGHT& L = d->mLights[i];
@@ -1123,27 +1132,6 @@ static GXSurface* CutOut(GXDeviceData* d, GXSurfaceData* inTexture, float& outAl
     return NULL;
 }
 
-// the sun of a lit draw with the device's state: its first directional light's world direction, or NULL. The ground
-// (a terrain kept on the GPU) is lit by the game's lights of its own (GXGROUNDSTATE, the directions towards them): its
-// first is the sun too, so a view of only ground and trees (which the game lights from straight above) has its sun
-// (without it such a view, zoomed in, lost its shadows)
-static const GXVECTOR* Sun(GXDeviceData* d)
-{
-    const GXGROUNDSTATE& g = d->mGround;
-    if (g.dwMode == GXGROUND_TERRAIN && g.dwLightCount > 0) {
-        d->mGroundSun.x = -g.dvLightDirection[0][0];
-        d->mGroundSun.y = -g.dvLightDirection[0][1];
-        d->mGroundSun.z = -g.dvLightDirection[0][2];
-        return &d->mGroundSun;
-    }
-    if (!d->mRenderState[GXRS_LIGHTING])
-        return NULL;
-    for (int i = 0; i < 8; i++)
-        if (d->mLightOn[i] && d->mLights[i].dltType == GXLIGHT_DIRECTIONAL)
-            return &d->mLights[i].dvDirection;
-    return NULL;
-}
-
 // tells the open scene (GXEffects.cpp) of a draw of triangles that writes z
 static void NoteSceneDraw(GXDeviceData* d, const unsigned char* inVertices, unsigned long inCount,
                           const unsigned short* inIndices, unsigned long inIndexCount, GXSurfaceData* inTexture)
@@ -1160,7 +1148,6 @@ static void NoteSceneDraw(GXDeviceData* d, const unsigned char* inVertices, unsi
     theDraw.mIndices = inIndices;
     theDraw.mIndexCount = inIndexCount;
     theDraw.mLit = d->mRenderState[GXRS_LIGHTING] != 0;
-    theDraw.mSun = Sun(d);
     theDraw.mGround = d->mGround.dwMode == GXGROUND_TERRAIN || d->mGround.dwMode == GXGROUND_WATER;
     theDraw.mCutOut = CutOut(d, inTexture, theDraw.mCutOutAlpha);
     GXSceneNote(theDraw);
@@ -1267,7 +1254,7 @@ static uint32_t DrawUniform(GXDeviceData* d, GXSurfaceData* inTexture)
     GXCore& theCore = GXGetCore();
     if (d->mUniformDirty || d->mUniformSerial != theCore.mSerial ||
         d->mUniformPixelLighting != GXGetEffects().mPixelLighting ||
-        d->mUniformReceiver != GXGetEffects().mReceiver) {
+        d->mUniformReceiver != GXGetEffects().mReceiver || d->mUniformDecal != GXGetEffects().mDecal) {
         GXFixedFunctionUniform theUniform;
         BuildUniform(d, inTexture, theUniform);
         d->mUniformOffset = theCore.Ring(theCore.mUniformRing, theCore.mUniformOffset, GXCore::kUniformRingSize - 2048,
@@ -1276,6 +1263,7 @@ static uint32_t DrawUniform(GXDeviceData* d, GXSurfaceData* inTexture)
         d->mUniformDirty = false;
         d->mUniformPixelLighting = GXGetEffects().mPixelLighting;
         d->mUniformReceiver = GXGetEffects().mReceiver;
+        d->mUniformDecal = GXGetEffects().mDecal;
     }
     return d->mUniformOffset;
 }
@@ -1310,6 +1298,17 @@ static GXRESULT Draw(GXDeviceData* d, GXPRIMITIVETYPE inType, const unsigned cha
     bool theScene = GXSceneTakes(theTarget, theDepth && d->mTransform[GXTS_PROJECTION]._34 != 0.0f,
                                  theDepth && rs[GXRS_ZENABLE] && !rs[GXRS_ZWRITEENABLE]);
 
+    unsigned long theTopology = inType == GXPT_POINTLIST ? 0 : inType == GXPT_LINELIST ? 1 : 2;
+    bool theBlend = rs[GXRS_ALPHABLENDENABLE] != 0;
+    bool theZ = theDepth && rs[GXRS_ZENABLE];
+    // (what the shadows go by; not what lies on the ground, GXEFFECT_DECAL)
+    bool theCaster = theScene && theTopology == 2 && theZ && rs[GXRS_ZWRITEENABLE] && !GXGetEffects().mDecal;
+    if (GXGetEffects().mCaster) {   // (GXEFFECT_CASTER: noted for the shadows, not drawn)
+        if (theCaster)
+            NoteSceneDraw(d, inVertices, inCount, inIndices, inIndexCount, theTexture);
+        return GX_OK;
+    }
+
     // room in the rings first (a full ring submits, which closes the pass)
     unsigned long theVertexBytes = inCount * 36;
     unsigned long theIndexBytes = inIndices ? ((inIndexCount * 2 + 3) & ~3u) : 0;
@@ -1328,10 +1327,7 @@ static GXRESULT Draw(GXDeviceData* d, GXPRIMITIVETYPE inType, const unsigned cha
         theIndexOffset = theCore.Ring(theCore.mIndexRing, theCore.mIndexOffset, GXCore::kIndexRingSize, inIndices,
                                       inIndexCount * 2, 4);
 
-    unsigned long theTopology = inType == GXPT_POINTLIST ? 0 : inType == GXPT_LINELIST ? 1 : 2;
-    bool theBlend = rs[GXRS_ALPHABLENDENABLE] != 0;
-    bool theZ = theDepth && rs[GXRS_ZENABLE];
-    if (theScene && theTopology == 2 && theZ && rs[GXRS_ZWRITEENABLE])
+    if (theCaster)
         NoteSceneDraw(d, inVertices, inCount, inIndices, inIndexCount, theTexture);
     if (theScene && theTopology == 2 && theBlend && rs[GXRS_SRCBLEND] == GXBLEND_ONE &&
         rs[GXRS_DESTBLEND] == GXBLEND_ONE && GXGetEffects().mFireLight && GXGetEffects().mLightSource)
@@ -1597,17 +1593,21 @@ GXRESULT GXDevice::DrawPart(const GXPART* inPart)
         b.mDepth = theDepth;
         b.mLastTexture = NULL;
     }
-    // its texture, held until it is drawn (what Draw does first with it)
+    // its texture, held until it is drawn (what Draw does first with it; a caster only, GXEFFECT_CASTER, is not drawn)
+    bool theCasterOnly = GXGetEffects().mCaster;
     GXSurface* theTexture = StageTexture(d) ? d->mTexture[0] : NULL;
     if (theTexture != b.mLastTexture && theTexture) {
         GXSceneEndFor(theTexture->mData->Top());
         if (b.mDevice != d)   // (the texture was the scene's target: the scene ended, and with it the parts waiting)
             return this->DrawPart(inPart);
-        theTexture->mData->ForGPURead();
-        theTexture->AddRef();
-        b.mTextures.push_back(theTexture);
+        theTexture->mData->ForGPURead();   // (a caster's cut-out is read by the shadows' draw)
+        if (!theCasterOnly) {
+            theTexture->AddRef();
+            b.mTextures.push_back(theTexture);
+        }
     }
-    b.mLastTexture = theTexture;
+    if (!theCasterOnly)
+        b.mLastTexture = theTexture;
 
     // its runs in the pools (all three again when a pool was emptied for one of them)
     unsigned long theFirst = 0, theNext = 0, theIndices = 0;
@@ -1633,11 +1633,13 @@ GXRESULT GXDevice::DrawPart(const GXPART* inPart)
     theInstance.mNext = theNext / 36;
     theInstance.mFraction = inPart->lpNextVertices ? inPart->dvFraction : 0.0f;
     theInstance.mUnused = 0;
-    b.mInstances.push_back(theInstance);
-    GXPartGroup theGroup = {theTexture, theIndices, inPart->dwIndexCount};
-    b.mGroups.push_back(theGroup);
-    // what the shadows go by
-    if (b.mScene && b.mDepth && rs[GXRS_ZENABLE] && rs[GXRS_ZWRITEENABLE]) {
+    if (!theCasterOnly) {
+        b.mInstances.push_back(theInstance);
+        GXPartGroup theGroup = {theTexture, theIndices, inPart->dwIndexCount};
+        b.mGroups.push_back(theGroup);
+    }
+    // what the shadows go by (not what lies on the ground, GXEFFECT_DECAL)
+    if (b.mScene && b.mDepth && rs[GXRS_ZENABLE] && rs[GXRS_ZWRITEENABLE] && !GXGetEffects().mDecal) {
         GXScenePart thePart = {};
         thePart.mView = &d->mTransform[GXTS_VIEW]._11;
         thePart.mProjection = &d->mTransform[GXTS_PROJECTION]._11;
@@ -1646,7 +1648,6 @@ GXRESULT GXDevice::DrawPart(const GXPART* inPart)
         thePart.mIndexOffset = theIndices;
         thePart.mIndexCount = inPart->dwIndexCount;
         thePart.mLit = rs[GXRS_LIGHTING] != 0;
-        thePart.mSun = Sun(d);
         thePart.mCutOut = CutOut(d, theTexture ? theTexture->mData : NULL, thePart.mCutOutAlpha);
         GXSceneNotePart(thePart);
     }

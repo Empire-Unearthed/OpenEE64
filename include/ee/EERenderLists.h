@@ -109,7 +109,8 @@ struct EERenderShadow {
 // DEVIATION (speed): the lists were std::multimaps by texture, emptied and filled again at every frame: a tree node
 // made and freed for each unit and object drawn. A list keeps its room from frame to frame and is put in the map's
 // order the first time it is walked: by texture (the lowest address first), in the order they were added within one
-// (a stable sort). The readers' code is the original's: insert, begin, end, an iterator's first and second, clear
+// (a stable sort). The readers' code is the original's: insert, begin, end, an iterator's first and second, clear;
+// and empty (EEROUnits::RenderScene's shadow casters, not in the original)
 template <class T>
 class EERenderList {
 public:
@@ -130,6 +131,7 @@ public:
         return this->mEntries.begin();
     }
     iterator end() { return this->mEntries.end(); }
+    bool empty() const { return this->mEntries.empty(); }
     void clear()
     {
         this->mEntries.clear();
@@ -187,6 +189,10 @@ struct EERenderLists {
     EERenderShadow* mSelectedObject;        // +0x3f87c (0x528cd4) (provisional name)
     unsigned long mRenderUnitCount;         // +0x3f880
     unsigned long mRenderShadowCount;       // +0x3f884
+    // DEVIATION: not in the original. The units and map objects out of the view whose sun shadows fall into it
+    // (EERenderObject::FillShadowCasters), drawn into the shadows only (EEROUnits::RenderScene)
+    EERenderUnitMap mCasterUnits;
+    EERenderShadowMap mCasterObjects;
 };
 
 // EERenderObject::FillRenderLists's frame state, passed to its per-unit helpers (a local at [ebp-0x3c]) (provisional
@@ -198,6 +204,9 @@ struct EERenderFrameInfo {
     float mNumFightingUnits;                // +0x08 (a sum FillRenderLists divides by its unit count for the music)
     unsigned long mFrame;                   // +0x0c (the frame counter)
     bool mAmbient;                          // +0x10 (the ambient sounds are updated this frame)
+    // DEVIATION: not in the original. The unit is filled only to cast its shadow (FillShadowCasters): it is not
+    // picked, selected or given a ground shadow
+    bool mCasterOnly;
 };
 // a textured 3D line drawn by EEROTerrain::RenderScene (0x18 bytes) (provisional name)
 struct EERenderLine {

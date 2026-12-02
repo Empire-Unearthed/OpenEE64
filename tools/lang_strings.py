@@ -53,6 +53,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 RC = ROOT / "src" / "Empire Earth" / "Language" / "Language.rc"
 sys.path.insert(0, str(ROOT / "tools"))
 import ee   # noqa: E402  (where Art of Conquest's tree is: src/, or mods/ once the switch is stripped)
+import languages as languages_mod   # noqa: E402  (a Language.dll's strings: tools/languages.py)
 AOC_RC = ee.AOC_SRC / "Empire Earth" / "Language" / "Language.rc"
 OUT = ROOT / "src" / "Empire Earth" / "Language" / "LanguageStrings.cpp"
 KEYS_OUT = ROOT / "src" / "Empire Earth" / "Language" / "LanguageKeys.cpp"
@@ -361,43 +362,12 @@ def parse_dll(path):
     edition has added blocks to in another (an English install's of 0x409 and 0x809, or of 0x409 and neutral), each of
     them. Each language's strings are every block as Windows' resource loader finds it for that language: the block in
     that language, else in one of its primary language, else a neutral one, else US English's, else the block's first,
-    so that each language has all the dll's strings. An empty string counts as missing, as LoadStringA has it"""
-    data = pathlib.Path(path).read_bytes()
-    pe = struct.unpack_from("<I", data, 0x3c)[0]
-    if data[pe:pe + 4] != b"PE\0\0":
-        sys.exit(f"{path}: not a Windows module")
-    sections, optional = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
-    magic = struct.unpack_from("<H", data, pe + 24)[0]
-    directory = pe + 24 + (96 if magic == 0x10b else 112) + 2 * 8   # the resource directory's entry
-    rva = struct.unpack_from("<I", data, directory)[0]
-    table = pe + 24 + optional
-    for i in range(sections):
-        vsize, vaddr, raw_size, raw = struct.unpack_from("<IIII", data, table + 40 * i + 8)
-        if vaddr <= rva < vaddr + max(vsize, raw_size):
-            root = raw + rva - vaddr
-            break
-    else:
-        sys.exit(f"{path}: no resources")
-
-    def entries(at):
-        named, ids = struct.unpack_from("<HH", data, root + at + 12)
-        for k in range(named + ids):
-            name, offset = struct.unpack_from("<II", data, root + at + 16 + 8 * k)
-            yield name, offset
-
-    languages = {}   # {language id: {block: {id: text}}}
-    for rtype, offset in entries(0):
-        if rtype != 6:
-            continue
-        for block, offset2 in entries(offset & 0x7fffffff):
-            for language, offset3 in entries(offset2 & 0x7fffffff):
-                data_rva, size = struct.unpack_from("<II", data, root + offset3)
-                q = root + data_rva - rva
-                texts = languages.setdefault(language, {}).setdefault(block, {})
-                for k in range(16):
-                    n = struct.unpack_from("<H", data, q)[0]
-                    texts[((block - 1) << 4) | k] = data[q + 2:q + 2 + 2 * n].decode("utf-16-le")
-                    q += 2 + 2 * n
+    so that each language has all the dll's strings. An empty string counts as missing, as LoadStringA has it. (A
+    translation's tag need not be its language: tools/languages.py detect tells that from the text.)"""
+    try:
+        languages = languages_mod.dll_blocks(path)   # {language id: {block: {id: text}}}
+    except ValueError as e:
+        sys.exit(str(e))
     if not languages:
         sys.exit(f"{path}: no strings")
 
@@ -474,17 +444,23 @@ def asked_by_number(tree=None):
     return ids
 
 
-def write_keyed(dll, game, out, numbered=()):
-    """A retail Language.dll's strings (game: whose ids they are, "ee" or "aoc") -> out/Strings/<language>.txt for each
-    language it has, the strings whose text is not the base game's of that key, in the dll's order of ids -> [(a file,
-    its line count)]"""
+def write_keyed(dll, game, out, numbered=(), language=None, folder="Strings"):
+    """A retail Language.dll's strings (game: whose ids they are, "ee" or "aoc") -> out/<folder>/<language>.txt, the
+    strings whose text is not the base game's of that key, in the dll's order of ids -> [(a file, its line count)]:
+    with language (a Windows language id: the install's, as the installer knows it), the one file of that language,
+    the dll's strings of that tag when it has them, else of the tag most of its blocks have (a translation tagged US
+    English is still the install's language); without, a file for each language it names"""
     source = (f"{pathlib.Path(dll).resolve()} ({game}): private, the text of that file (an install's, which a mod "
               "there may have changed)")
-    return [write_keyed_strings(language, strings, game, out, source, numbered)
-            for language, strings in sorted(parse_dll(dll).items())]
+    found = parse_dll(dll)
+    if language is not None:
+        tagged = language if language in found else max(found, key=lambda k: len(found[k]))
+        found = {language: found[tagged]}
+    return [write_keyed_strings(k, strings, game, out, source, numbered, folder)
+            for k, strings in sorted(found.items())]
 
 
-def write_keyed_strings(language, strings, game, out, source, numbered=()):
+def write_keyed_strings(language, strings, game, out, source, numbered=(), folder="Strings"):
     """The same of a game's strings ({id: text}, game: whose ids they are) in a language, read from source (said in the
     file's first line), the strings of numbered that the one exe's table has not with their own numbers (key #number =
     text: what the game's or a mod's code asks for by number) -> the file and its line count"""
@@ -497,7 +473,7 @@ def write_keyed_strings(language, strings, game, out, source, numbered=()):
     exe_ids = set(game_strings()[1])
     lines = [keyed_line(keys[sid], strings[sid], sid if sid in numbered and sid not in exe_ids else None)
              for sid in sorted(strings) if base.get(keys[sid]) != strings[sid]]
-    path = out / "Strings" / ("%04x.txt" % language)
+    path = out / folder / ("%04x.txt" % language)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"; made by tools/lang_strings.py --keyed from {source}\n"
                     + "".join(l + "\n" for l in lines), encoding="utf-8", newline="\r\n")
@@ -527,11 +503,14 @@ def main():
     ap.add_argument("--keyed", type=pathlib.Path, metavar="LANGUAGE_DLL")
     ap.add_argument("--game", choices=["ee", "aoc"])
     ap.add_argument("--out", type=pathlib.Path)
+    ap.add_argument("--language", type=lambda s: int(s, 16), metavar="ID",
+                    help="with --keyed: the install's language (a Windows language id in hex: 0419), the one file made")
+    ap.add_argument("--folder", default="Strings", help="with --keyed: the folder under --out (default Strings)")
     a = ap.parse_args()
     if a.keyed:
         if not a.game or not a.out:
             sys.exit("--keyed takes --game (whose ids the dll has) and --out")
-        for path, count in write_keyed(a.keyed, a.game, a.out):
+        for path, count in write_keyed(a.keyed, a.game, a.out, language=a.language, folder=a.folder):
             print(f"wrote {path}: {count} texts by key")
         return
     text, keys = generate(), generate_keys()

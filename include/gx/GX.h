@@ -463,7 +463,7 @@ enum GXEFFECT {
     GXEFFECT_ANTIALIAS = 1,          // the 3D view antialiased: a GXAA
     GXEFFECT_AMBIENTOCCLUSION = 2,   // the ground darkened softly around what stands on it
     GXEFFECT_PIXELLIGHTING = 3,      // lit draws lit per pixel (Direct3D 7's equation), with a sun highlight
-    GXEFFECT_SUNSHADOWS = 4,         // shadows of the lit draws from the 3D view's directional light (a shadow map)
+    GXEFFECT_SUNSHADOWS = 4,         // shadows of the lit draws from the game's light (GXSetSunLight): a GXSUNSHADOWS
     GXEFFECT_FIRELIGHT = 5,          // what is drawn added to the 3D view (a fire, a blast, a beam) lights it around
     // not an effect, a state of the draws: whether what is drawn added next is a light of GXEFFECT_FIRELIGHT's
     // (on at first; off around what only glows: a lamp, a spark, a unit's shimmer)
@@ -479,6 +479,12 @@ enum GXEFFECT {
     // when it ends, all that is in it
     GXEFFECT_SHADE = 8,
     GXEFFECT_RECEIVER = 9,
+    // not an effect either, and off at first: on, what is drawn only casts the sun shadows (GXEFFECT_SUNSHADOWS)
+    // and is not drawn: a model out of the view whose shadow falls into it
+    GXEFFECT_CASTER = 10,
+    // not an effect either, and off at first: on, what is drawn lies on the ground (a farm's field and its crop). It
+    // takes the sun shadows and the occlusion as the ground does, facing up, and casts no shadow
+    GXEFFECT_DECAL = 11,
 };
 // GXEFFECT_SHADE's values
 enum { GXSHADE_WORLD = 1, GXSHADE_RECEIVERS = 2 };
@@ -531,6 +537,11 @@ struct GXPART {
     GXCOLORVALUE dcvDiffuse;          // the material's diffuse and ambient colours (its specular, emissive and power:
     GXCOLORVALUE dcvAmbient;          // the device's material's)
 };
+// GXEFFECT_SUNSHADOWS's values: the maps the shadows are drawn from, cascaded by distance from the camera
+enum GXSUNSHADOWS {
+    GXSUNSHADOWS_STANDARD = 1,   // 4 maps of 2048 texels a side
+    GXSUNSHADOWS_HIGH = 2,       // 8 maps of 4096 (512 MB): sharper
+};
 // GXEFFECT_ANTIALIAS's values (GXANTIALIAS_* are Direct3D 7's render state's)
 enum GXAA {
     GXAA_NONE = 0,
@@ -540,5 +551,10 @@ enum GXAA {
 bool GXEffectSupported(unsigned long inEffect);                        // whether GX draws it (false: not an effect)
 // 0 off, else on; GXEFFECT_ANTIALIAS a GXAA (above the last: the last)
 GXRESULT GXSetEffect(unsigned long inEffect, unsigned long inValue);
+// The light GXEFFECT_SUNSHADOWS casts its shadows from: the game's light of the hour, the sun's or (inMoon) the moon's,
+// as the direction it shines in, in world space (down: z < 0), and its brightness and the ambient light's (0..1, as
+// the game lights with them: a shadow takes from a surface the share of its light the sun gives it, the moon's
+// shadows a part of that). Given each frame; until a light is given there are no sun shadows
+GXRESULT GXSetSunLight(float inX, float inY, float inZ, float inBrightness, float inAmbient, bool inMoon);
 
 #endif

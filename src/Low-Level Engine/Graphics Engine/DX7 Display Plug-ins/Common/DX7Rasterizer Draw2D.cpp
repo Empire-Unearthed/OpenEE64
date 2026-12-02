@@ -435,6 +435,13 @@ static uint32_t DX7TextColor(const GEColor& inColor)
            (uint32_t)(BYTE)(inColor.GetBlue() * 255.0f);
 }
 
+// The bytes of a text's string (UWideString::GetLength counts its characters, which a double-byte code page's take two
+// bytes each: platform/PlatString.h), as the font measures and draws them
+static uint32_t DX7TextBytes(GEText* inText)
+{
+    return (uint32_t)strlen((const char*)inText->GetText());
+}
+
 static bool DX7DrawTextPlat(const PlatFontTarget& inTarget, long inOriginX, long inOriginY, void* inJob)
 {
     DX7TextJob* theJob = static_cast<DX7TextJob*>(inJob);
@@ -448,7 +455,7 @@ static bool DX7DrawTextPlat(const PlatFontTarget& inTarget, long inOriginX, long
         return true;
     }
     const char* theString = inText->GetText();
-    uint32_t theLength = inText->GetText().GetLength();
+    uint32_t theLength = DX7TextBytes(inText);
     PlatFontRect theClip = {0, 0, inTarget.mWidth, inTarget.mHeight};
     if (theJob->mClip) {   // ETO_CLIPPED
         theClip.mLeft = theJob->mClip->left - inOriginX;
@@ -486,7 +493,7 @@ static RECT DX7TextBounds(GEText* inText, const RECT* inClip)
     if (theFont != NULL) {
         PlatFontMetrics theMetrics;
         PlatFontGetMetrics(theFont, &theMetrics);
-        theWidth = PlatFontMeasure(theFont, inText->GetText(), inText->GetText().GetLength());
+        theWidth = PlatFontMeasure(theFont, inText->GetText(), DX7TextBytes(inText));
         theHeight = theMetrics.mHeight;
     }
     GE2DPoint theLocation = inText->GetLocation();
@@ -518,7 +525,7 @@ static std::string DX7TextKey(GEText* inText, const RECT* inClip, const RECT& in
     if (thePlatFont == NULL)
         return theKey;
     GE2DPoint theLocation = inText->GetLocation();
-    int32_t theWidth = PlatFontMeasure(thePlatFont, inText->GetText(), inText->GetText().GetLength());
+    int32_t theWidth = PlatFontMeasure(thePlatFont, inText->GetText(), DX7TextBytes(inText));
     if (inText->GetAlignment() == kTextAlignCenter)
         theLocation.SetX(theLocation.GetX() - theWidth / 2);
     else if (inText->GetAlignment() == kTextAlignRight)
@@ -537,7 +544,7 @@ static std::string DX7TextKey(GEText* inText, const RECT* inClip, const RECT& in
                              inClip->top - inBounds.top, inClip->right - inBounds.left, inClip->bottom - inBounds.top);
         theKey.append(theHead, theLength);
     }
-    theKey.append((const char*)inText->GetText(), inText->GetText().GetLength());
+    theKey.append((const char*)inText->GetText(), DX7TextBytes(inText));
     return theKey;
 }
 

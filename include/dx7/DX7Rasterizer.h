@@ -189,6 +189,8 @@ public:
                            unsigned long inScreen);             // DEVIATION: not in the original (GERasterizer)
     virtual void Begin2DBatch(unsigned long inScreen);          // DEVIATION: not in the original (GERasterizer)
     virtual void End2DBatch(unsigned long inScreen);            // DEVIATION: not in the original (GERasterizer)
+    virtual void SetSunLight(const GEVector& inDirection, float inBrightness, float inAmbient, bool inMoon,
+                             unsigned long inScreen);           // DEVIATION: not in the original (GERasterizer)
 
 protected:
     virtual long ActivateRasterizer();
@@ -223,6 +225,9 @@ protected:
 
     std::vector<DX7RScreenState*> mDX7ScreenStates;     // +0x68
     unsigned long mDebugColor;              // +0x78 (ctor 0xff000040)
+    // DEVIATION: not in the original. kGECapShadowCaster is on: the models drawn cast shadows only, and are drawn out
+    // of the view too (DrawModelHierarchy)
+    bool mCasterOnly;
 };
 
 #endif

@@ -75,7 +75,8 @@ def main():
         kit_data = f"{work / 'kit.tar'}{sep}."
     args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--name", name,
             "--workpath", str(work / "work"), "--specpath", str(work), "--distpath", str(work / "dist"),
-            "--paths", str(HERE), "--add-data", kit_data]
+            "--paths", str(HERE), "--paths", str(ROOT / "tools"),   # (tools/languages.py: setup_core's too)
+            "--add-data", kit_data]
     if (HERE / "art").is_dir():
         args += ["--add-data", f"{HERE / 'art'}{sep}art"]
     icon = {"windows": HERE / "art" / "icon.ico", "macos": HERE / "art" / "icon.icns"}.get(plat)

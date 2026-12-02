@@ -1,6 +1,6 @@
 """Fetch what the Linux and macOS builds need into toolchain/ (gitignored), sha256-pinned.
 
-  python -I tools/fetch_posix.py [package ...] [--dl DIR ...]      packages: sysroot wgpu sdl3 fonts (default: all)
+  python -I tools/fetch_posix.py [package ...] [--dl DIR ...]   packages: sysroot wgpu sdl3 fonts cjk (default: all)
 
   sysroot  the Debian 11 (bullseye) x86_64 sysroot Chromium builds Linux against (glibc 2.31, libstdc++ 10, X11,
            Wayland, Vulkan headers): toolchain/sysroot/debian_bullseye_amd64/. Only for cross-compiling to Linux from
@@ -13,6 +13,11 @@
            as a static library per target).
   fonts    Liberation Fonts 2.1.5 TTF (SIL Open Font License 1.1; metric-compatible with Arial, Times New Roman and
            Courier New): toolchain/fonts/*.ttf and LICENSE.
+  cjk      Noto Sans CJK 2.004's Korean, Simplified and Traditional Chinese subsets, Regular and Bold (SIL Open Font
+           License 1.1): toolchain/fonts-cjk/NotoSans{KR,SC,TC}-{Regular,Bold}.otf and LICENSE. Not built in: the
+           installer's kit carries them (installer/make_kit.py), and a Korean or Chinese install gets its own two
+           (tools/languages.py), which draw the characters the Liberation fonts lack (ee/EELanguage.h). Every system's
+           kit takes them from here, Windows' too.
 
 Downloads are cached in toolchain/dl/ and refused on a sha256 mismatch; --dl DIR (repeatable) names directories that
 already hold them (read only). Archives are unpacked with Python's zipfile/tarfile only (no member is executed; links
@@ -54,6 +59,14 @@ FONTS = ("liberation-fonts-ttf-2.1.5.tar.gz",
          ("https://github.com/liberationfonts/liberation-fonts/releases/download/2.1.5/liberation-fonts-ttf-2.1.5.tar.gz",
           "https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz"),
          "7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0")
+CJK_RELEASE = "https://github.com/notofonts/noto-cjk/raw/Sans2.004/"
+CJK = [("NotoSansKR-Regular.otf", "Sans/SubsetOTF/KR/", "69975a0ac8472717870aefeab0a4d52739308d90856b9955313b2ad5e0148d68"),
+       ("NotoSansKR-Bold.otf", "Sans/SubsetOTF/KR/", "5a6ceb287ed2fc6cfc6213144ebea68cbd94b20fc9eb873d8486493bf02d9bda"),
+       ("NotoSansSC-Regular.otf", "Sans/SubsetOTF/SC/", "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9"),
+       ("NotoSansSC-Bold.otf", "Sans/SubsetOTF/SC/", "c6cb5a93abaa9edc8ee7463b7ebb7f42d618d40e6ed2f7a5371c97b0b64767c0"),
+       ("NotoSansTC-Regular.otf", "Sans/SubsetOTF/TC/", "5bab0cb3c1cf89dde07c4a95a4054b195afbcfe784d69d75c340780712237537"),
+       ("NotoSansTC-Bold.otf", "Sans/SubsetOTF/TC/", "55420b259eb119bf5f2a0aadba10cf9d736c12d64ab93e78546d69ef5f43558b"),
+       ("LICENSE", "", "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2")]
 RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 
 
@@ -231,17 +244,35 @@ def install_fonts(extra):
     print(f"fonts: Liberation 2.1.5 -> {dst}")
 
 
+def install_cjk(extra):
+    dst = TC / "fonts-cjk"
+    stamp = "\n".join(pin for _, _, pin in CJK)
+    if stamp_ok(dst, stamp):
+        print(f"cjk: {dst} is current")
+        return
+    files = [(name, fetch(f"noto-cjk-{name}" if name == "LICENSE" else name, CJK_RELEASE + folder + name, pin, extra))
+             for name, folder, pin in CJK]
+    if dst.exists():
+        shutil.rmtree(dst)
+    dst.mkdir(parents=True)
+    for name, p in files:
+        shutil.copyfile(p, dst / name)
+    (dst / ".package").write_text(stamp + "\n")
+    print(f"cjk: Noto Sans CJK 2.004 (KR, SC, TC) -> {dst}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("packages", nargs="*", help="sysroot wgpu sdl3 fonts (default: all)")
+    ap.add_argument("packages", nargs="*", help="sysroot wgpu sdl3 fonts cjk (default: all)")
     ap.add_argument("--dl", action="append", default=[], help="directory holding the downloads already (read only)")
     a = ap.parse_args()
-    todo = a.packages or ["sysroot", "wgpu", "sdl3", "fonts"]
-    bad = [p for p in todo if p not in ("sysroot", "wgpu", "sdl3", "fonts")]
+    todo = a.packages or ["sysroot", "wgpu", "sdl3", "fonts", "cjk"]
+    bad = [p for p in todo if p not in ("sysroot", "wgpu", "sdl3", "fonts", "cjk")]
     if bad:
         sys.exit(f"unknown package(s): {' '.join(bad)}")
     for p in todo:
-        {"sysroot": install_sysroot, "wgpu": install_wgpu, "sdl3": install_sdl, "fonts": install_fonts}[p](a.dl)
+        {"sysroot": install_sysroot, "wgpu": install_wgpu, "sdl3": install_sdl, "fonts": install_fonts,
+         "cjk": install_cjk}[p](a.dl)
 
 
 if __name__ == "__main__":

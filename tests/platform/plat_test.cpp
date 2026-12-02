@@ -308,30 +308,70 @@ static void TestStrings()
     CHECK(!PlatIsMbbLead('A'));
 
     Section("cp1252");
-    // every byte round-trips (the five undefined ones as the C1 controls)
+    // the game's code page at its start: 1252; every byte round-trips (the five undefined ones as the C1 controls)
+    CHECK(PlatGetCodePage() == 1252);
     char theAll[256];
     for (int i = 0; i < 256; i++)
         theAll[i] = static_cast<char>(i);
     wchar_t theWide[260];
-    CHECK(PlatCp1252ToWide(theAll, 256, NULL, 0) == 256);
-    CHECK(PlatCp1252ToWide(theAll, 256, theWide, 260) == 256 && theWide[256] == 0);
+    CHECK(PlatTextToWide(theAll, 256, NULL, 0) == 256);
+    CHECK(PlatTextToWide(theAll, 256, theWide, 260) == 256 && theWide[256] == 0);
     CHECK(theWide[0] == 0 && theWide['A'] == L'A' && theWide[0x80] == 0x20AC && theWide[0x81] == 0x81
           && theWide[0x9F] == 0x0178 && theWide[0xE9] == 0xE9 && theWide[0xFF] == 0xFF);
     char theBack[260];
-    CHECK(PlatWideToCp1252(theWide, 256, theBack, 260) == 256 && memcmp(theBack, theAll, 256) == 0
+    CHECK(PlatWideToText(theWide, 256, theBack, 260) == 256 && memcmp(theBack, theAll, 256) == 0
           && theBack[256] == 0);
     // terminated texts, capacity, unmappable characters
-    CHECK(PlatCp1252ToWide("caf\xe9 \x80", PLAT_TEXT_TERMINATED, theWide, 260) == 6 && theWide[3] == 0xE9
+    CHECK(PlatTextToWide("caf\xe9 \x80", PLAT_TEXT_TERMINATED, theWide, 260) == 6 && theWide[3] == 0xE9
           && theWide[5] == 0x20AC && theWide[6] == 0);
     // no room for the terminator: none written
-    CHECK(PlatCp1252ToWide("abcdef", PLAT_TEXT_TERMINATED, theWide, 3) == 3 && theWide[2] == L'c');
+    CHECK(PlatTextToWide("abcdef", PLAT_TEXT_TERMINATED, theWide, 3) == 3 && theWide[2] == L'c');
     const wchar_t theOdd[] = {L'x', 0x4E2D, 0x2122, 0x0153, L'y', 0};
-    CHECK(PlatWideToCp1252(theOdd, PLAT_TEXT_TERMINATED, theBack, 260) == 5
+    CHECK(PlatWideToText(theOdd, PLAT_TEXT_TERMINATED, theBack, 260) == 5
           && strcmp(theBack, "x?\x99\x9cy") == 0);
-    CHECK(PlatWideToCp1252(theOdd, PLAT_TEXT_TERMINATED, NULL, 0) == 5);
-    CHECK(PlatWideToCp1252(theOdd, PLAT_TEXT_TERMINATED, theBack, 2) == 2 && theBack[0] == 'x' && theBack[1] == '?');
+    CHECK(PlatWideToText(theOdd, PLAT_TEXT_TERMINATED, NULL, 0) == 5);
+    CHECK(PlatWideToText(theOdd, PLAT_TEXT_TERMINATED, theBack, 2) == 2 && theBack[0] == 'x' && theBack[1] == '?');
     const wchar_t thePair[] = {L'a', static_cast<wchar_t>(0xD83D), static_cast<wchar_t>(0xDE00), L'b', 0};
-    CHECK(PlatWideToCp1252(thePair, PLAT_TEXT_TERMINATED, theBack, 260) == 3 && strcmp(theBack, "a?b") == 0);
+    CHECK(PlatWideToText(thePair, PLAT_TEXT_TERMINATED, theBack, 260) == 3 && strcmp(theBack, "a?b") == 0);
+
+    Section("code pages");
+    // a language's ANSI code page (Windows' LOCALE_IDEFAULTANSICODEPAGE among the game's)
+    CHECK(PlatCodePageOfLanguage(0x0409) == 1252 && PlatCodePageOfLanguage(0x0407) == 1252);
+    CHECK(PlatCodePageOfLanguage(0x0419) == 1251 && PlatCodePageOfLanguage(0x0415) == 1250);
+    CHECK(PlatCodePageOfLanguage(0x0412) == 949 && PlatCodePageOfLanguage(0x0804) == 936
+          && PlatCodePageOfLanguage(0x0404) == 950);
+    // Russian (1251): single bytes, its Cyrillic letters
+    PlatSetCodePage(1251);
+    CHECK(PlatGetCodePage() == 1251);
+    CHECK(PlatTextToWide("\xce\xef\xf6\xe8\xe8", PLAT_TEXT_TERMINATED, theWide, 260) == 5 && theWide[0] == 0x041E
+          && theWide[4] == 0x0438);
+    const wchar_t theOptions[] = {0x041E, 0x043F, 0x0446, 0x0438, 0x0438, 0};
+    CHECK(PlatWideToText(theOptions, PLAT_TEXT_TERMINATED, theBack, 260) == 5
+          && strcmp(theBack, "\xce\xef\xf6\xe8\xe8") == 0);
+    CHECK(PlatMbsLen(reinterpret_cast<const unsigned char*>("\xce\xef\xf6")) == 3 && !PlatIsMbbLead(0xce));
+    // Korean (949): a lead and a trail byte a character, which the multibyte functions step over whole
+    PlatSetCodePage(949);
+    const unsigned char* k = reinterpret_cast<const unsigned char*>("\xb0\xd4\xc0\xd3 \xc1\xbe\xb7\xe1");   // (game end)
+    CHECK(PlatIsMbbLead(0xb0) && !PlatIsMbbLead('A'));
+    CHECK(PlatMbsLen(k) == 5 && PlatMbsNBCnt(k, 2) == 4 && PlatMbsNBCnt(k, 3) == 5 && PlatMbsNCCnt(k, 5) == 3);
+    CHECK(PlatMbsInc(k) == k + 2 && PlatMbsNInc(k, 3) == k + 5 && PlatMbsDec(k, k + 9) == k + 7
+          && PlatMbsDec(k, k + 5) == k + 4);
+    CHECK(PlatMbsChr(k, 0xc1be) == k + 5 && PlatMbsChr(k, ' ') == k + 4);
+    CHECK(PlatTextToWide(reinterpret_cast<const char*>(k), PLAT_TEXT_TERMINATED, theWide, 260) == 5
+          && theWide[0] == 0xAC8C && theWide[1] == 0xC784 && theWide[2] == L' ' && theWide[4] == 0xB8CC);
+    const wchar_t theGameEnd[] = {0xAC8C, 0xC784, L' ', 0xC885, 0xB8CC, 0};
+    CHECK(PlatWideToText(theGameEnd, PLAT_TEXT_TERMINATED, NULL, 0) == 9);
+    CHECK(PlatWideToText(theGameEnd, PLAT_TEXT_TERMINATED, theBack, 260) == 9
+          && strcmp(theBack, reinterpret_cast<const char*>(k)) == 0);
+    // a character that does not fit is not cut in two; a lead byte alone is '?'
+    CHECK(PlatWideToText(theGameEnd, PLAT_TEXT_TERMINATED, theBack, 3) == 2 && memcmp(theBack, k, 2) == 0);
+    CHECK(PlatTextToWide("a\xb0", 2, theWide, 260) == 2 && theWide[1] == L'?');
+    // a trail byte with a letter's value is not case-mapped (0xb0 0x41 is one character)
+    unsigned char theMixed[] = {'a', 0xb0, 0x61, 'b', 0};
+    PlatMbsUpr(theMixed);
+    CHECK(theMixed[0] == 'A' && theMixed[2] == 0x61 && theMixed[3] == 'B');
+    PlatSetCodePage(1252);   // (the rest of the tests' text is Western)
+    CHECK(PlatGetCodePage() == 1252 && !PlatIsMbbLead(0xb0));
 }
 
 // ---- files and paths

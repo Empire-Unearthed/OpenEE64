@@ -25,13 +25,13 @@ std::string StringToUpperCase(const std::string& theStr)
 }
 // The original converted with the ANSI code page (MultiByteToWideChar/WideCharToMultiByte), or with the code page
 // of the CRT locale's LC_CTYPE suffix (0x006a63e0/0x6a6570: none in the "C" locale, so the ANSI one again). The
-// game's narrow text is Windows-1252 on every system: every conversion here uses it.
+// game's narrow text is in the game's code page (platform/PlatString.h, CP_ACP's part): every conversion here uses it.
 // 0x6a6250: converts at most count characters into a fixed buffer
 static wchar_t* StringUtilToWideBuffer(wchar_t* out,const char* in,int count)
 {
     if(out==NULL) return NULL;
     *out=0;
-    if(in!=NULL) PlatCp1252ToWide(in,count,out,count);
+    if(in!=NULL) PlatTextToWide(in,count,out,count);
     return out;
 }
 // 0x6a63a0: converts at most count characters into a fixed buffer -> the bytes written
@@ -40,7 +40,7 @@ static unsigned int StringUtilToNarrowBuffer(char* out,const wchar_t* in,int cou
     if(out==NULL) return 0;
     *out=0;
     if(in==NULL) return 0;
-    return PlatWideToCp1252(in,count,out,count);
+    return PlatWideToText(in,count,out,count);
 }
 // FUNCTION: WON 0x006a6130
 // Converts a string to wide, stopping at the first NUL
@@ -71,25 +71,25 @@ std::string WStringToString(const std::wstring& in)
     return result;
 }
 // FUNCTION: WON 0x006a6410
-// Converts a wide string to narrow (any code page: Windows-1252), keeping embedded NULs
+// Converts a wide string to narrow (the game's code page), keeping embedded NULs
 std::string WStringToString(const std::wstring& in,int codePage)
 {
-    unsigned int count=PlatWideToCp1252(in.c_str(),in.length(),NULL,0);
+    unsigned int count=PlatWideToText(in.c_str(),in.length(),NULL,0);
     std::string result;
     result.reserve(count+1);
     result.resize(count);
-    if(count!=0) PlatWideToCp1252(in.c_str(),in.length(),&result[0],count);
+    if(count!=0) PlatWideToText(in.c_str(),in.length(),&result[0],count);
     return result;
 }
 // FUNCTION: WON 0x006a6590
-// Converts a string to wide (any code page: Windows-1252), keeping embedded NULs
+// Converts a string to wide (the game's code page), keeping embedded NULs
 std::wstring StringToWString(const std::string& in,int codePage)
 {
-    unsigned int count=PlatCp1252ToWide(in.c_str(),in.length(),NULL,0);
+    unsigned int count=PlatTextToWide(in.c_str(),in.length(),NULL,0);
     std::wstring result;
     result.reserve(count+1);
     result.resize(count);
-    if(count!=0) PlatCp1252ToWide(in.c_str(),in.length(),&result[0],count);
+    if(count!=0) PlatTextToWide(in.c_str(),in.length(),&result[0],count);
     return result;
 }
 }

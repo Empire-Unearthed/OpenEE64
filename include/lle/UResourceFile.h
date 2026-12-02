@@ -15,8 +15,12 @@ public:
     unsigned short GetLanguage() { return this->mLanguage; }
     HINSTANCE GetModule() const { return this->mModule; }
     long GetString(long inID, UWideString& outString);
-    // DEVIATION (new): asked first; true when it gave the string (a running mod's text for that id)
+    // DEVIATION (new): asked first; true when it gave the string (a running mod's text for that id, or the install's
+    // language's)
     static bool (*sStringOverride)(long inID, UWideString& outString);
+    // DEVIATION (new): the language of the game's strings when it is not the table's (the install's, its texts given
+    // through sStringOverride); set before the resource file is made, 0 for the table's
+    static unsigned short sLanguage;
 private:
     HINSTANCE mModule;                      // +0x04
     unsigned short mLanguage;               // +0x08
