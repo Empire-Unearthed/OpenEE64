@@ -108,7 +108,8 @@ struct GXCore {
     WGPUBuffer mVertexRing = NULL, mIndexRing = NULL, mUniformRing = NULL;
     unsigned long mVertexOffset = 0, mIndexOffset = 0, mUniformOffset = 0;
     std::vector<unsigned char> mVertexData, mIndexData, mUniformData;
-    static const unsigned long kVertexRingSize = 16u << 20, kIndexRingSize = 4u << 20, kUniformRingSize = 8u << 20;
+    // (the uniforms: the sun shadows' casters take one a cascade each, eight at GXSUNSHADOWS_HIGH)
+    static const unsigned long kVertexRingSize = 16u << 20, kIndexRingSize = 4u << 20, kUniformRingSize = 32u << 20;
 
     // shared objects
     WGPUBindGroupLayout mLayout = NULL;          // uniform (dynamic) + texture + sampler
@@ -256,10 +257,13 @@ WGPUShaderModule GXCreateShader(const char* inSource);   // GX.cpp
 // ---- effects (GXEffects.cpp; include/gx/GX.h GXEFFECT)
 struct GXEffects {
     unsigned long mAntiAlias = GXAA_NONE;
-    bool mAmbientOcclusion = false, mPixelLighting = false, mSunShadows = false, mFireLight = false;
+    bool mAmbientOcclusion = false, mPixelLighting = false, mFireLight = false;
+    unsigned long mSunShadows = 0;     // 0 off, else a GXSUNSHADOWS
     bool mLightSource = true;          // (GXEFFECT_LIGHTSOURCE)
     bool mTextureFilter = true;        // (GXEFFECT_TEXTUREFILTER)
     bool mReceiver = false;            // (GXEFFECT_RECEIVER)
+    bool mCaster = false;              // (GXEFFECT_CASTER)
+    bool mDecal = false;               // (GXEFFECT_DECAL)
 };
 const GXEffects& GXGetEffects();
 
@@ -300,8 +304,6 @@ struct GXSceneDraw {
     const unsigned short* mIndices;    // NULL: the vertices are a list
     unsigned long mIndexCount;
     bool mLit;                         // lighting on: a unit, a building, a tree (off: the ground, water)
-    const GXVECTOR* mSun;              // a lit draw's first directional light's world direction (the ground's: the
-                                       // ground's first light), or NULL
     bool mGround;                      // the terrain kept on the GPU (GXGROUND_TERRAIN, GXGROUND_WATER)
     GXSurface* mCutOut;                // the texture whose alpha cuts the draw out (alpha test), or NULL
     float mCutOutAlpha;                // its texels at or below this alpha are left out (0..1)
@@ -317,7 +319,6 @@ struct GXScenePart {
     unsigned long mIndexOffset;        // bytes into GXCore::mPartIndices
     unsigned long mIndexCount;
     bool mLit;
-    const GXVECTOR* mSun;
     GXSurface* mCutOut;
     float mCutOutAlpha;
 };

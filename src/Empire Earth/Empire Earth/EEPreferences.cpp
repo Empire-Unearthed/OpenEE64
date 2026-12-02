@@ -681,10 +681,10 @@ long EEGamePreferences::Load()
         theValue = this->mSettings.mAnimationSmoothing != false;
         this->mConfig.SetValue(kEEGameSection, "Animation Smoothing", theValue);
     }
-    // DEVIATION: [Graphics] "Shadow Quality" 0..2 (was [Game] "Display Shadows", a bool; EEGamePreferences.h)
+    // DEVIATION: [Graphics] "Shadow Quality" 0..3 (was [Game] "Display Shadows", a bool; EEGamePreferences.h)
     theResult = this->mConfig.GetValue(kEEGraphicsSection, "Shadow Quality", theValue);
     if (theResult == 0) {
-        this->mSettings.mShadowQuality = (unsigned char)(theValue < 0 ? 0 : theValue > 2 ? 2 : theValue);
+        this->mSettings.mShadowQuality = (unsigned char)(theValue < 0 ? 0 : theValue > 3 ? 3 : theValue);
     } else {
         this->mSettings.mShadowQuality = EEGamePreferences::sDefaultSettings.mShadowQuality;
         theValue = this->mSettings.mShadowQuality;

@@ -4,7 +4,7 @@
 // Keys: SDL scancodes (USB usage ids, layout-independent) map to DirectInput scan codes by a table; virtual-key
 // codes come from the scancode for the keys without a character and from the layout's keycode for letters, digits
 // and punctuation (as Windows derives VK_* from the active layout). Text arrives from SDL as UTF-8 and is handed on
-// as Windows-1252 (platform/PlatString.h).
+// in the game's code page (platform/PlatString.h, PlatSetCodePage).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,6 +34,7 @@
 
 #include "platform/PlatKeys.h"
 #include "platform/PlatMessage.h"
+#include "platform/PlatString.h"
 #include "platform/PlatThread.h"
 #include "platform/PlatTime.h"
 #include "platform/PlatWindow.h"
@@ -172,18 +173,12 @@ uint32_t ModifiersOf(SDL_Keymod inMod)
     return m;
 }
 
-// Windows-1252 0x80..0x9F
-const uint16_t kCP1252[32] = {0x20AC, 0,      0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
-                              0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0,      0x017D, 0,
-                              0,      0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
-                              0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0,      0x017E, 0x0178};
-
-// UTF-8 -> Windows-1252 into outText (inSize bytes, terminated) -> the bytes written
-size_t ToCP1252(const char* inUTF8, char* outText, size_t inSize)
+// UTF-8 -> the game's text into outText (inSize bytes, terminated) -> the bytes written
+size_t ToGameText(const char* inUTF8, char* outText, size_t inSize)
 {
-    size_t n = 0;
+    std::vector<wchar_t> theWide;
     const unsigned char* p = reinterpret_cast<const unsigned char*>(inUTF8 ? inUTF8 : "");
-    while (*p && n + 1 < inSize) {
+    while (*p) {
         uint32_t c;
         int theLength = *p < 0x80 ? 1 : (*p >> 5) == 6 ? 2 : (*p >> 4) == 14 ? 3 : (*p >> 3) == 30 ? 4 : 1;
         c = theLength == 1 ? *p : theLength == 2 ? (*p & 0x1F) : theLength == 3 ? (*p & 0x0F) : (*p & 0x07);
@@ -196,24 +191,24 @@ size_t ToCP1252(const char* inUTF8, char* outText, size_t inSize)
             c = (c << 6) | (p[i] & 0x3F);
         }
         p += theLength;
-        unsigned char b = '?';
-        if (c < 0x80 || (c >= 0xA0 && c <= 0xFF))
-            b = static_cast<unsigned char>(c);
-        else
-            for (int i = 0; i < 32; i++)
-                if (kCP1252[i] == c)
-                    b = static_cast<unsigned char>(0x80 + i);
-        outText[n++] = static_cast<char>(b);
+        theWide.push_back(c <= 0xFFFF ? static_cast<wchar_t>(c) : L'?');   // (no code page has one beyond)
     }
+    if (inSize == 0)
+        return 0;
+    size_t n = theWide.empty() ? 0 : PlatWideToText(theWide.data(), static_cast<uint32_t>(theWide.size()), outText,
+                                                    static_cast<uint32_t>(inSize - 1));
     outText[n] = 0;
     return n;
 }
 
+// the game's text -> UTF-8
 std::string ToUTF8(const char* inText)
 {
+    std::vector<wchar_t> theWide(PlatTextToWide(inText, PLAT_TEXT_TERMINATED, NULL, 0) + 1);
+    uint32_t theCount = PlatTextToWide(inText, PLAT_TEXT_TERMINATED, theWide.data(), static_cast<uint32_t>(theWide.size()));
     std::string theOut;
-    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(inText); *p; p++) {
-        uint32_t c = *p >= 0x80 && *p < 0xA0 ? (kCP1252[*p - 0x80] ? kCP1252[*p - 0x80] : '?') : *p;
+    for (uint32_t i = 0; i < theCount; i++) {
+        uint32_t c = static_cast<uint32_t>(theWide[i]);
         if (c < 0x80) {
             theOut += static_cast<char>(c);
         } else if (c < 0x800) {
@@ -317,12 +312,12 @@ bool Translate(const SDL_Event& e, PlatInputEvent* out)
     case SDL_EVENT_TEXT_INPUT:
         out->mType = PLAT_EVENT_TEXT;
         out->mWindow = WindowOf(e.text.windowID);
-        ToCP1252(e.text.text, out->mText.mText, sizeof(out->mText.mText));
+        ToGameText(e.text.text, out->mText.mText, sizeof(out->mText.mText));
         return true;
     case SDL_EVENT_TEXT_EDITING:
         out->mType = PLAT_EVENT_TEXT_EDITING;
         out->mWindow = WindowOf(e.edit.windowID);
-        ToCP1252(e.edit.text, out->mText.mText, sizeof(out->mText.mText));
+        ToGameText(e.edit.text, out->mText.mText, sizeof(out->mText.mText));
         out->mText.mCursor = e.edit.start;
         out->mText.mLength = e.edit.length;
         return true;
@@ -1243,7 +1238,7 @@ extern "C" char* PlatClipboardGetText(void)
     size_t theSize = strlen(theText) + 1;
     char* theResult = static_cast<char*>(malloc(theSize));
     if (theResult)
-        ToCP1252(theText, theResult, theSize);
+        ToGameText(theText, theResult, theSize);
     SDL_free(theText);
     return theResult;
 }

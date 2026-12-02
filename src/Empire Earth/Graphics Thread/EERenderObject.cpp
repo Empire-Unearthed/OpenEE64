@@ -493,7 +493,9 @@ static EETreeRecord* GetTreeRecord(const GETerrainMesh* inMesh, EEUnit* inUnit, 
 // FUNCTION: EXE 0x50b3b3
 // Returns whether a unit is drawn this frame: seen by the current player (or the free camera) and in the
 // view; a unit whose footprint spans several tiles counts once (ioDrawn)
-bool EERenderObject::IsUnitDrawn(EEUnit* inUnit, EETile* inTile, std::set<EEUnit*>& ioDrawn)
+// DEVIATION: inViewTest false leaves out the view's test, and only it (who sees the tile, the pool's room, a dead unit,
+// a foundation, a flare are asked as ever): FillShadowCasters chooses the tiles of what casts into the view itself
+bool EERenderObject::IsUnitDrawn(EEUnit* inUnit, EETile* inTile, std::set<EEUnit*>& ioDrawn, bool inViewTest)
 {
     GEPhysicalModel theModel;
     GETransformation theTransformation(false);
@@ -526,7 +528,7 @@ bool EERenderObject::IsUnitDrawn(EEUnit* inUnit, EETile* inTile, std::set<EEUnit
                     theResult = true;
                 }
                 if (theComplexUnit != NULL) {
-                    if (theComplexUnit->mUnitClass->mCategory != kUnitCategoryGate) {
+                    if (inViewTest && theComplexUnit->mUnitClass->mCategory != kUnitCategoryGate) {
                         theResult = theComplexUnit->mPhysicalModel.Intersects(gViewport, gOrthographicView);
                         if (!theResult)
                             return theResult;
@@ -557,7 +559,7 @@ bool EERenderObject::IsUnitDrawn(EEUnit* inUnit, EETile* inTile, std::set<EEUnit
                     theModel.SetModel(inUnit->GetModel()->mModels[0]);
                     theModel.SetFrame(0);
                     theModel.SetLocationAndScale(theTransformation, theStats->GetScale());
-                    theResult = theModel.Intersects(gViewport, gOrthographicView);
+                    theResult = !inViewTest || theModel.Intersects(gViewport, gOrthographicView);
                     if (theResult) {
                         if (inUnit->IsPathMarker() && inUnit->mPlayer != thePlayer)
                             theResult = false;
@@ -581,7 +583,9 @@ bool EERenderObject::IsUnitDrawn(EEUnit* inUnit, EETile* inTile, std::set<EEUnit
             EETreeRecord* theKept = GetTreeRecord(theMesh, inUnit, theX, theY);
             GEModel* theTreeModel = inUnit->GetModel()->mModels[0];
             float theScale = theStats->GetScale();
-            if (theKept != NULL && !gOrthographicView && theKept->mHasSphere
+            if (!inViewTest) {
+                theResult = true;
+            } else if (theKept != NULL && !gOrthographicView && theKept->mHasSphere
                 && theKept->mSphereYaw == gRenderEnvironment.mCameraYaw && theKept->mSphereModel == theTreeModel
                 && theKept->mSphereScale == theScale
                 && theKept->mSphereModelRadius == theTreeModel->GetBoundingRadius(0)) {
@@ -891,6 +895,12 @@ void EERenderObject::Fn10C036()
         gRasterizer->Light(gWorld.mMap->mTerrainMesh, gScreenIndex);
     }
 done:
+    // DEVIATION: the sun shadows' light (GERasterizer::SetSunLight): the one picked above, the moon's at night, and the
+    // ambient light, as bright as SetTerrainLighting lights with them
+    gRasterizer->SetSunLight(gU4E9210, gRenderEnvironment.mTerrainLightIntensity * sLightFade,
+                             gRenderEnvironment.mTerrainAmbientIntensity * sLightFade,
+                             theTimeOfDay >= kEERenderObject_F4413B8 && theTimeOfDay <= kEERenderObject_F4413B4,
+                             gScreenIndex);
     gRenderEnvironment.mShowHiddenUnits = gHiddenUnitsMode;
     gB529066 = true;
 }
@@ -994,6 +1004,7 @@ float EEGhostUnit::GetScale()
 // FUNCTION: EXE 0x50cba3
 // Fills a render object for a map object (a class with mIsTree: trees, rocks ...) and files it by texture,
 // in the picker and in the shadow lists
+// DEVIATION: a shadow caster's (ioInfo.mCasterOnly: FillShadowCasters) is filed in ioMap only
 void EERenderObject::FillObject(EEUnit* inUnit, EERenderShadow* outObject, EERenderShadowMap& ioMap,
                               EERenderFrameInfo& ioInfo)
 {
@@ -1046,9 +1057,10 @@ void EERenderObject::FillObject(EEUnit* inUnit, EERenderShadow* outObject, EERen
         outObject->mScale = 0.0f;
         outObject->mF1C = 0.0f;
     }
-    if (inUnit == thePlayer->mViewedUnit
-        || gFreeCamera && (inUnit->mIsEditorSelected
-                           || std::find(gU4E9230.begin(), gU4E9230.end(), inUnit->GetUnitID()) != gU4E9230.end())) {
+    if (!ioInfo.mCasterOnly
+        && (inUnit == thePlayer->mViewedUnit
+            || gFreeCamera && (inUnit->mIsEditorSelected
+                               || std::find(gU4E9230.begin(), gU4E9230.end(), inUnit->GetUnitID()) != gU4E9230.end()))) {
         outObject->mSelectionSize = inUnit->mUnitClass->mSelectionSize;
         EERenderLists::sInstance.mSelectedObjects.push_back(outObject);
     }
@@ -1069,6 +1081,8 @@ void EERenderObject::FillObject(EEUnit* inUnit, EERenderShadow* outObject, EERen
         outObject->mFraction = 0.0f;
     }
     ioMap.insert(EERenderShadowMap::value_type(outObject->mObject->mTextures[outObject->mModelIndex], outObject));
+    if (ioInfo.mCasterOnly)
+        return;
     gUnitPicker.AddUnit(inUnit, theTransformation, outObject->mOpacity);
     EERenderLists::sInstance.mShadows2.insert(EERenderShadowMap::value_type(outObject->mObject->mShadowTexture,
                                                                             outObject));
@@ -1266,6 +1280,8 @@ void EERenderObject::FillDoppelgangerUnit(EEDoppelganger* inDoppelganger, EERend
 // finally the ground height (0 over water)
 // DEVIATION (AoC as a mod): Art of Conquest's text, in both games (Empire Earth.exe 0x502622): the selection circle
 // by the unit's line of sight (the stat with its sight bonus) and two space buildings' foundation height
+// DEVIATION: a shadow caster's (ioInfo.mCasterOnly: FillShadowCasters) is filed in ioMap only, and its range circle
+// is not drawn
 void EERenderObject::FillUnit(EEUnit* inUnit, EERenderUnit* outUnit, EERenderUnitMap& ioMap, EERenderFrameInfo& ioInfo)
 {
     EEMap* theMap = gWorld.mMap;
@@ -1331,7 +1347,7 @@ void EERenderObject::FillUnit(EEUnit* inUnit, EERenderUnit* outUnit, EERenderUni
                 || theComplex->mActiveGoal->mKind == kGoalCastCalamity))
             ioInfo.mNumFightingUnits += 1.0f;
         // DEVIATION (AoC as a mod): the role shows_range_circle (the original named the unit type)
-        if (theComplex->mUnitClass->HasRole(kUnitRoleShowsRangeCircle) && theComplex->mIsBuilt
+        if (!ioInfo.mCasterOnly && theComplex->mUnitClass->HasRole(kUnitRoleShowsRangeCircle) && theComplex->mIsBuilt
             && theCurrent->mSelectedGroup->Contains(theComplex))
             this->DrawGroundCircle(theComplex->mPhysicalModel.GetLocation(), theStats->mRange, 2);
         if (!theComplex->IsFoundation()) {
@@ -1359,9 +1375,11 @@ void EERenderObject::FillUnit(EEUnit* inUnit, EERenderUnit* outUnit, EERenderUni
                 outUnit->mWheelModels[i] = theWheel->mModel;
             }
         }
-        if ((!gFreeCamera && (theCurrent->mSelectedGroup->Contains(theComplex) || theCurrent->mSelectedViewedUnit == inUnit))
-            || (gFreeCamera && inUnit->mIsEditorSelected)
-            || std::find(gU4E9230.begin(), gU4E9230.end(), inUnit->GetUnitID()) != gU4E9230.end()) {
+        if (!ioInfo.mCasterOnly
+            && ((!gFreeCamera
+                 && (theCurrent->mSelectedGroup->Contains(theComplex) || theCurrent->mSelectedViewedUnit == inUnit))
+                || (gFreeCamera && inUnit->mIsEditorSelected)
+                || std::find(gU4E9230.begin(), gU4E9230.end(), inUnit->GetUnitID()) != gU4E9230.end())) {
             if (!inUnit->mUnitClass->IsLandBuilding() || inUnit->GetHitPoints() != 0) {
                 switch (sL52906C) {
                 case 0:
@@ -1454,8 +1472,9 @@ void EERenderObject::FillUnit(EEUnit* inUnit, EERenderUnit* outUnit, EERenderUni
         }
     } else {
         outUnit->mScale = theStats->GetScale();
-        if (inUnit == theCurrent->mSelectedViewedUnit || (gFreeCamera && inUnit->mIsEditorSelected)
-            || std::find(gU4E9230.begin(), gU4E9230.end(), inUnit->GetUnitID()) != gU4E9230.end()) {
+        if (!ioInfo.mCasterOnly
+            && (inUnit == theCurrent->mSelectedViewedUnit || (gFreeCamera && inUnit->mIsEditorSelected)
+                || std::find(gU4E9230.begin(), gU4E9230.end(), inUnit->GetUnitID()) != gU4E9230.end())) {
             outUnit->mHealth = -1.0f;
             outUnit->mHealthBars.clear();
             EERenderLists::sInstance.mSelectedUnits.push_back(outUnit);
@@ -1514,9 +1533,10 @@ void EERenderObject::FillUnit(EEUnit* inUnit, EERenderUnit* outUnit, EERenderUni
         theMap->GetGroundPoint(thePoint, theGround);
         outUnit->mGroundZ = theGround.mZ;
     }
-    gUnitPicker.AddUnit(inUnit, outUnit->mTransformation, outUnit->mOpacity);
+    if (!ioInfo.mCasterOnly)
+        gUnitPicker.AddUnit(inUnit, outUnit->mTransformation, outUnit->mOpacity);
     ioMap.insert(EERenderUnitMap::value_type(outUnit->mSource->mTextures[outUnit->mAnimation], outUnit));
-    if (theComplex != NULL && !theComplex->IsFoundation())
+    if (!ioInfo.mCasterOnly && theComplex != NULL && !theComplex->IsFoundation())
         EERenderLists::sInstance.mUnits2.insert(EERenderUnitMap::value_type(outUnit->mSource->mShadowTexture, outUnit));
 }
 
@@ -1556,6 +1576,114 @@ void EERenderObject::Fn10E8D1()
     gCameraFollowing = true;
 }
 #endif   // EE_AOC
+
+// DEVIATION: not in the original. Whether the rasterizer draws the sun's shadows in the ground shadows' place (Shadow
+// Quality 2 and 3: lle/GERasterizer.h kGECapSunShadows)
+bool EEDrawsSunShadows()
+{
+    return gShadowQuality >= 2 && gRasterizer->GetCaps(kGECapSunShadows, gScreenIndex) != 0;
+}
+
+// how far from the view, in tiles towards the sun, what casts a shadow into it may stand (FillShadowCasters): a shadow
+// is at most about 1.7 times as long as its caster is tall, as the sun's light is laid no lower than 30 degrees
+static const long kShadowCasterReach = 24;
+
+// DEVIATION: not in the original. Files the units and map objects out of the view whose sun shadows may fall into it,
+// to be drawn into the shadows only (EERenderLists' mCasterUnits and mCasterObjects: EEROUnits::RenderScene): those
+// on the view's tiles and on the tiles around them up to kShadowCasterReach towards the sun that IsUnitDrawn takes but
+// for the view's own test, and that are not drawn already (in the picker). A cloaked unit and one rotting away cast
+// none: they are seen through. Without them a tower just out of the view took its shadow on the ground in view with
+// it. (FillRenderLists, with the picker's lock held)
+void EERenderObject::FillShadowCasters(const EERenderFrameInfo& inInfo)
+{
+    EEMap* theMap = gWorld.mMap;
+    EEPlayer* thePlayer = gWorld.GetCurrentPlayer();
+    GETerrainMesh& theMesh = theMap->mTerrainMesh;
+    // the view's tiles' bounds, stretched towards the sun (gU4E9210 is the way its light goes)
+    long theLeft = theMap->GetSize(), theRight = -1, theTop = theMap->GetSize(), theBottom = -1;
+    for (unsigned long theRow = 0; theRow < theMesh.GetNumVisibleTileRows(); theRow++) {
+        long theY;
+        long theFirst;
+        long theLast;
+        theMesh.GetVisibleTileRow(theRow, theY, theFirst, theLast);
+        if (theFirst < theLeft)
+            theLeft = theFirst;
+        if (theLast > theRight)
+            theRight = theLast;
+        if (theY < theTop)
+            theTop = theY;
+        if (theY > theBottom)
+            theBottom = theY;
+    }
+    if (theRight < theLeft)
+        return;
+    GEVector theTowards(-gU4E9210.GetX(), -gU4E9210.GetY(), 0.0f);
+    if (theTowards.GetX() != 0.0f || theTowards.GetY() != 0.0f) {
+        theTowards.Normalize();
+        long theAcross = UMCeil((float)UMAbs(theTowards.GetX()) * kShadowCasterReach);
+        long theAlong = UMCeil((float)UMAbs(theTowards.GetY()) * kShadowCasterReach);
+        if (theTowards.GetX() < 0.0f)
+            theLeft -= theAcross;
+        else
+            theRight += theAcross;
+        if (theTowards.GetY() < 0.0f)
+            theTop -= theAlong;
+        else
+            theBottom += theAlong;
+    }
+    if (theLeft < 0)
+        theLeft = 0;
+    if (theTop < 0)
+        theTop = 0;
+    if (theRight >= theMap->GetSize())
+        theRight = theMap->GetSize() - 1;
+    if (theBottom >= theMap->GetSize())
+        theBottom = theMap->GetSize() - 1;
+    EERenderFrameInfo theInfo = inInfo;
+    theInfo.mPickedUnit = NULL;
+    theInfo.mAmbient = false;
+    theInfo.mCasterOnly = true;
+    std::set<EEUnit*> theCounted;   // (a unit over several tiles once: IsUnitDrawn)
+    for (long theY = theTop; theY <= theBottom; theY++) {
+        for (long theX = theLeft; theX <= theRight; theX++) {
+            if (!theMap->IsTileUsed(theX, theY))
+                continue;
+            EETile* theTile = theMap->GetTile(theX, theY);
+            if (theTile->mUnits == NULL || (!theTile->IsVisibleTo(thePlayer) && !gFreeCamera))
+                continue;
+            for (RTSTileUnitNode* theNode = theTile->mUnits; theNode != NULL; theNode = theNode->mNext) {
+                EEUnit* theUnit = theNode->mUnit;
+                if (theUnit->mComplexUnit != NULL) {
+                    theUnit = theUnit->mComplexUnit;
+                    while (static_cast<EEComplexUnit*>(theUnit)->mPreviousPart != NULL)
+                        theUnit = static_cast<EEComplexUnit*>(theUnit)->mPreviousPart;
+                }
+                do {
+                    EEComplexUnit* theComplex = theUnit->mComplexUnit;
+                    bool theSeenThrough = theComplex != NULL
+                                          && (theComplex->GetCommandType() == kActionUnitRotting
+                                              || (theComplex->mIsCloakable && !gFreeCamera));
+                    if (!theSeenThrough && !gUnitPicker.Contains(theUnit)
+                        && this->IsUnitDrawn(theUnit, theTile, theCounted, false)) {
+                        EERenderLists& theLists = EERenderLists::sInstance;
+                        if (!theUnit->GetUnitClass()->mIsTree) {
+                            EERenderUnit* theRenderUnit = &theLists.mRenderUnits[theLists.mRenderUnitCount];
+                            theRenderUnit->mOpacity = 1.0f;
+                            this->FillUnit(theUnit, theRenderUnit, theLists.mCasterUnits, theInfo);
+                            theLists.mRenderUnitCount++;
+                        } else {
+                            EERenderShadow* theObject = &theLists.mRenderShadows[theLists.mRenderShadowCount];
+                            theObject->mOpacity = 1.0f;
+                            this->FillObject(theUnit, theObject, theLists.mCasterObjects, theInfo);
+                            theLists.mRenderShadowCount++;
+                        }
+                    }
+                    theUnit = theComplex != NULL ? theComplex->mNextPart : NULL;
+                } while (theUnit != NULL);
+            }
+        }
+    }
+}
 
 // FUNCTION: EXE 0x50eabe
 // Builds the frame's render lists: resets the pools, picks units, walks the visible tiles (units, map
@@ -1597,6 +1725,8 @@ void EERenderObject::FillRenderLists()
         EERenderLists::sInstance.mUnits2.clear();
         EERenderLists::sInstance.mSelectedObjects.clear();
         EERenderLists::sInstance.mSelectedUnits.clear();
+        EERenderLists::sInstance.mCasterUnits.clear();   // DEVIATION (FillShadowCasters)
+        EERenderLists::sInstance.mCasterObjects.clear();
         EERenderLists::sInstance.GrowFullPools(theUnitsFull, theShadowsFull);
         UnloadGhostRecords();
         gU529044 = NULL;
@@ -1619,6 +1749,7 @@ void EERenderObject::FillRenderLists()
                 gU4E9230.clear();
         }
         theInfo.mNumFightingUnits = 0.0f;
+        theInfo.mCasterOnly = false;   // DEVIATION (FillShadowCasters)
         if (!gFreeCamera) {
             gAmbientSoundManager.mFrameCount++;
             if (gAmbientSoundManager.IsUpdateDue())
@@ -1722,6 +1853,9 @@ void EERenderObject::FillRenderLists()
                 }
             }
         }
+        // DEVIATION: what is out of the view but casts the sun's shadows into it, for the shadows only
+        if (EEDrawsSunShadows())
+            this->FillShadowCasters(theInfo);
         gUnitPicker.GetLock()->Leave();
         this->FillGhostRecords();
         gB529068 = true;

@@ -298,7 +298,7 @@ long ApplySettings(UIForm* inForm, unsigned long& outModeIndex)
         gGamePreferences.GetSettings().mMIPLevelsToDrop = 1;
         gGamePreferences.GetSettings().mTerrainMIPLevelsToDrop = 1;
     }
-    // DEVIATION: the shadows box sets the shadow quality: off 0, on 1, a quality already on (2) is kept
+    // DEVIATION: the shadows box sets the shadow quality: off 0, on 1, a quality already on (2 or 3) is kept
     if (!theCheck86->GetIsChecked())
         gGamePreferences.GetSettings().mShadowQuality = 0;
     else if (gGamePreferences.GetSettings().mShadowQuality == 0)

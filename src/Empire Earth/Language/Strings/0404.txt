@@ -1,0 +1,11 @@
+; The game's own texts in Traditional Chinese (0409.txt says what they are). A translation: a native speaker's reading is welcome.
+
+; A refused join (the lobby's message box, below the game's own text of the refusal)
+mod_join_host_runs_none = 本局遊戲沒有使用模擬模組。
+mod_join_host_runs = 本局遊戲的模擬模組：%s。
+mod_join_you_run_none = 您沒有使用任何模組。
+mod_join_you_run = 您的模擬模組：%s。
+mod_join_same_mods_differ = 這些模組的名稱與版本相同，但內容不同：它們的檔案、遊戲開始時讀取的設定或程式碼加入的內容不一致。是否有模組更新後沒有變更版本號碼？
+mod_join_mods_match = 您的模擬模組與本局遊戲一致（%s）。不同的是遊戲本身：它的版本與主機的不同。
+mod_join_retail_host = 主機執行的是另一版本的原版遊戲（本遊戲嘗試了 %s）。
+mod_join_needs_same_mods = 遊戲只接受使用相同模擬模組且順序相同的玩家。

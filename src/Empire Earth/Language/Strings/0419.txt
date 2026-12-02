@@ -1,0 +1,11 @@
+; The game's own texts in Russian (0409.txt says what they are). A translation: a native speaker's reading is welcome.
+
+; A refused join (the lobby's message box, below the game's own text of the refusal)
+mod_join_host_runs_none = В игре нет модов симуляции.
+mod_join_host_runs = Моды симуляции игры: %s.
+mod_join_you_run_none = У вас их нет.
+mod_join_you_run = Ваши моды симуляции: %s.
+mod_join_same_mods_differ = У этих модов одинаковые названия и версии, но они не одинаковы: различаются их файлы, настройки, читаемые при запуске игры, или то, что добавляет их код. Не обновили ли один из них без изменения номера версии?
+mod_join_mods_match = Ваши моды симуляции совпадают с модами игры (%s). Отличается сама игра: её версия не совпадает с версией хоста.
+mod_join_retail_host = Хост запустил оригинальную игру другой версии (эта игра пробовала %s).
+mod_join_needs_same_mods = В игру принимаются только игроки с её модами симуляции, в том же порядке.

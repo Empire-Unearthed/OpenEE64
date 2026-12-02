@@ -3,12 +3,10 @@
 // Two groups:
 //  - byte strings: case-insensitive compares (ASCII letters; MSVC _stricmp/_strnicmp in the "C" locale), integer
 //    formatting (_itoa), a malloc'ed copy (_strdup, free it with free());
-//  - multibyte strings (MSVC <mbstring.h>, _mbs*): text in the process's multibyte code page, where a character is
-//    one byte or a lead byte plus a trail byte (the MSVC runtime: the system's ANSI code page, so double-byte on
-//    Japanese, Chinese and Korean Windows). "Characters" below are such characters, "bytes" are bytes. The game's
-//    UString/UWideString and the UI's text editing are written on these. Another implementation picks its own
-//    encoding (single-byte, or UTF-8 with these functions stepping over UTF-8 sequences) and must agree with the
-//    font and text input code; until then only Win32's behaviour is defined.
+//  - multibyte strings (MSVC <mbstring.h>, _mbs*): text in the game's code page (PlatSetCodePage below), where a
+//    character is one byte or a lead byte plus a trail byte (double-byte in the Chinese and Korean code pages).
+//    "Characters" below are such characters, "bytes" are bytes. The game's UString/UWideString and the UI's text
+//    editing are written on these; the fonts and the text input read the same code page.
 // Same arguments and results as the MSVC functions they are named after.
 #ifndef PLATFORM_PLATSTRING_H
 #define PLATFORM_PLATSTRING_H
@@ -57,16 +55,30 @@ int PlatIsMbcSpace(unsigned int inCharacter);                                   
 int PlatIsMbcDigit(unsigned int inCharacter);                                             // _ismbcdigit
 int PlatIsMbbLead(unsigned int inByte);                                                   // _ismbblead: a lead byte
 
-// ---- Windows-1252 <-> wide characters (UTF-16 code units on Windows, UTF-32 elsewhere), on every system the same
-// table (src/Platform/Common/PlatFont.cpp; MultiByteToWideChar / WideCharToMultiByte with code page 1252; the five
-// bytes 1252 leaves undefined map to the C1 controls U+0081, U+008D, U+008F, U+0090, U+009D, so every byte
-// round-trips). A wide character outside the code page becomes '?' (a UTF-16 surrogate pair one '?').
-// Converts inLength units of inText (PLAT_TEXT_TERMINATED: up to its terminating zero; zeros inside a counted text
-// are converted as characters) into outText, at most inCapacity units, and terminates it when room is left ->
-// the units written (not counting the terminator). outText NULL -> the units the whole text needs (no terminator).
+// ---- the game's code page: the encoding of its text, which Windows' ANSI code page (CP_ACP) was to the original
+// (1252 on a Western Windows, 1251 on a Russian one, 949 on a Korean one ...). The game sets it once at its start,
+// before any text is made, from the install's language (PlatCodePageOfLanguage); until then, and for a code page
+// this layer has no table of, it is 1252. The multibyte functions above step over its double-byte characters (a
+// lead byte and a trail byte: 936, 949, 950), and the conversions below and the fonts (platform/PlatFont.h) read it.
+// Windows: the system's own tables (MultiByteToWideChar, _setmbcp); elsewhere the same tables made from Python's
+// codecs at build time (tools/codepages.py).
+void PlatSetCodePage(uint32_t inCodePage);
+uint32_t PlatGetCodePage(void);
+// The ANSI code page of a Windows language (LANGID) -> 1250, 1251, 1252, 936, 949 or 950 (1252 for one of none
+// of those: GetLocaleInfo's LOCALE_IDEFAULTANSICODEPAGE among the code pages this layer has)
+uint32_t PlatCodePageOfLanguage(uint16_t inLanguage);
+
+// ---- the game's text <-> wide characters (UTF-16 code units on Windows, UTF-32 elsewhere), in the game's code page
+// (MultiByteToWideChar / WideCharToMultiByte with it; a single byte a code page leaves undefined maps to the C1
+// control of its value, as Windows maps them, so every byte of a single-byte code page round-trips). A wide
+// character outside the code page becomes '?' (a UTF-16 surrogate pair one '?'); a lead byte with no valid trail
+// byte becomes '?'. Converts inLength units of inText (PLAT_TEXT_TERMINATED: up to its terminating zero; zeros
+// inside a counted text are converted as characters) into outText, at most inCapacity units, and terminates it
+// when room is left -> the units written (not counting the terminator). outText NULL -> the units the whole text
+// needs (no terminator).
 #define PLAT_TEXT_TERMINATED 0xFFFFFFFFu
-uint32_t PlatCp1252ToWide(const char* inText, uint32_t inLength, wchar_t* outText, uint32_t inCapacity);
-uint32_t PlatWideToCp1252(const wchar_t* inText, uint32_t inLength, char* outText, uint32_t inCapacity);
+uint32_t PlatTextToWide(const char* inText, uint32_t inLength, wchar_t* outText, uint32_t inCapacity);
+uint32_t PlatWideToText(const wchar_t* inText, uint32_t inLength, char* outText, uint32_t inCapacity);
 
 #ifdef __cplusplus
 }

@@ -23,7 +23,11 @@ UResourceFile::UResourceFile(HINSTANCE inModule)
 {
     this->mModule = inModule;
     this->mLanguage = gResourceStringCount != 0 ? gResourceStringsLanguage : UGetOSLanguage();
+    if (UResourceFile::sLanguage != 0)   // DEVIATION (new): the install's language (EELanguage.cpp)
+        this->mLanguage = UResourceFile::sLanguage;
 }
+
+unsigned short UResourceFile::sLanguage = 0;
 
 // FUNCTION: LLE 0x1008280b
 // Destroys the resource file (the module is the game's own: mOwnsModule is always false)

@@ -94,6 +94,15 @@ def main():
                 shutil.copy2(item, mods / AOC / item.name)
     shutil.copytree(ROOT / "src" / "Empire Earth" / "Data", kit / "Data")
     shutil.copytree(ROOT / "src" / "Empire Earth" / "Language" / "Strings", kit / "Strings")
+    # the Korean and Chinese characters' fonts (tools/fetch_posix.py cjk): a Korean or Chinese install takes its own
+    cjk = ROOT / "toolchain" / "fonts-cjk"
+    if (cjk / "LICENSE").is_file():
+        (kit / "Fonts").mkdir()
+        for f in [*sorted(cjk.glob("*.otf")), cjk / "LICENSE"]:
+            shutil.copy2(f, kit / "Fonts" / f.name)
+    else:
+        print(f"warning: {cjk} has no fonts (python -I tools/fetch_posix.py cjk): this kit's Korean and Chinese "
+              "installs show no characters of theirs")
     copy_source(kit / "source")
     # the data tools' unpacker, built here (tools/eedata/blast.py): in the kit where those tools look for it
     sys.path.insert(0, str(ROOT / "tools" / "eedata"))

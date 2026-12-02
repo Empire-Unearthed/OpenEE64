@@ -8,6 +8,7 @@ The kit (installer/make_kit.py) is the prebuilt game for one platform plus the d
   kit/game/              Empire Earth.exe | Empire Earth.app | empire-earth
   kit/Mods/              NeoEE, and Art of Conquest's native module with its mod.ini
   kit/Strings/, kit/Data/  the game's own files that the original's data lacks
+  kit/Fonts/             Noto Sans CJK, the Korean and Chinese characters' font (a Korean or Chinese install's only)
   kit/source/            tools/, include/, src/: what the data tools read (they run as they do in the repository)
 
 The game's data comes from the player's own installs: Empire Earth's data as the game reads it
@@ -15,6 +16,11 @@ The game's data comes from the player's own installs: Empire Earth's data as the
 installs (tools/data_mod.py make). Nothing is written into the installs. An install may also be given as the setup
 program it comes from (an Inno Setup one, such as the Empire Earth Community's EE_Setup.exe): its games are unpacked
 for the install (installer/inno_setup.py) and removed after it.
+
+The install's language (tools/languages.py) is its Empire Earth folder's (its Language.dll's text) or, from a setup
+program, which holds every language, the one chosen. It goes into the data root as Language\\<id>.txt, the install's
+texts of the game's strings (tools/lang_strings.py), with the font its characters need (Fonts\\), and the Art of
+Conquest mod's strings are made in it (ee/EELanguage.h says what the game does with them).
 """
 import argparse
 import contextlib
@@ -32,7 +38,10 @@ import tempfile
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.insert(1, str(pathlib.Path(__file__).resolve().parent.parent / "tools"))   # (packed: in the program)
 import inno_setup  # noqa: E402
+import languages  # noqa: E402
+import setup_text  # noqa: E402
 
 PRODUCT = "OpenEE64"
 INSTALL_RECORD = "install.json"
@@ -100,12 +109,16 @@ def is_aoc(d):
 # ---- a setup program in place of the installs
 
 # The Empire Earth Community's setup program (EE_Setup.exe, empireearth.eu) holds both games. What is taken from it
-# is what the original games are: its components for them, in English, with their intro movies. Its other components
-# (dreXmod, HD content, more civilizations, map packs, DirectX wrappers) change the original's files and are left
-# out. From a setup program with no components, all its files are taken.
-SETUP_COMPONENTS = ("game", "gameaoc", "language", "language\\en", "additional\\movies")
-SETUP_LANGUAGE = "en"
+# is what the original games are: its components for them, in the language chosen (its language\<tag>, a tag of
+# tools/languages.py), with their intro movies. Its other components (dreXmod, HD content, more civilizations, map
+# packs, DirectX wrappers) change the original's files and are left out. From a setup program with no components,
+# all its files are taken.
+SETUP_LANGUAGE = "en"   # (the setup program's own language: its messages, which the files do not depend on)
 _SETUP_GAMES = {}
+
+
+def setup_components(lang):
+    return ("game", "gameaoc", "language", "language\\" + lang.tag, "additional\\movies")
 
 
 def setup_games(path):
@@ -120,7 +133,7 @@ def setup_games(path):
     key = (str(path.resolve()), stat.st_size, stat.st_mtime_ns)
     if key not in _SETUP_GAMES:
         try:
-            files = inno_setup.Installer(path).files(SETUP_COMPONENTS, SETUP_LANGUAGE).values()
+            files = inno_setup.Installer(path).files(setup_components(languages.ENGLISH), SETUP_LANGUAGE).values()
         except (inno_setup.SetupError, OSError):
             files = []
         named = {tuple(part.lower() for part in e.parts): e.parts for e in files}
@@ -139,8 +152,9 @@ def setup_games(path):
     return _SETUP_GAMES[key]
 
 
-def unpack_setups(classic, aoc, into, progress):
-    """-> (classic, aoc) as folders: a setup program given for either unpacked into into (each program once)"""
+def unpack_setups(classic, aoc, into, progress, lang):
+    """-> (classic, aoc) as folders: a setup program given for either unpacked into into (each program once), in the
+    language lang"""
     unpacked = {}
     found = []
     for which, chosen in enumerate((classic, aoc)):
@@ -151,10 +165,31 @@ def unpack_setups(classic, aoc, into, progress):
             unpacked[chosen] = into / str(len(unpacked))
             progress.on_line(f"unpacking {chosen.name}")
             inno_setup.Installer(chosen).extract(
-                unpacked[chosen], SETUP_COMPONENTS, SETUP_LANGUAGE,
+                unpacked[chosen], setup_components(lang), SETUP_LANGUAGE,
                 lambda *item: progress.on_files("unpacked", *item))
         found.append(unpacked[chosen].joinpath(*setup_games(chosen)[which]))
     return found[0], found[1]
+
+
+def install_language(classic, chosen=None):
+    """-> (the language an install from classic is in, whether it is the one chosen): a setup program's, which holds
+    every language, is the chosen one (English when none is); a folder's is its Language.dll's (English without one)"""
+    chosen = chosen or languages.ENGLISH
+    if not classic:
+        return chosen, True
+    path = pathlib.Path(classic)
+    if path.is_file():
+        return chosen, True
+    try:
+        key = (str(path.resolve()), path.stat().st_mtime_ns)
+    except OSError:
+        return languages.ENGLISH, False
+    if key not in _FOLDER_LANGUAGES:   # (the window asks as the player types: the dll is read once)
+        _FOLDER_LANGUAGES[key] = languages.folder_language(path) or languages.ENGLISH
+    return _FOLDER_LANGUAGES[key], False
+
+
+_FOLDER_LANGUAGES = {}
 
 
 def candidate_roots():
@@ -224,21 +259,18 @@ def default_dest(platform_name):
     return home / ".local" / "share" / PRODUCT
 
 
-def check_inputs(classic, aoc, dest):
-    """-> the problems, in words for the player (empty when it can go ahead)"""
+def check_inputs(classic, aoc, dest, ui="en"):
+    """-> the problems, in words for the player in the language ui (empty when it can go ahead)"""
     problems = []
     if not classic or not is_classic(classic):
-        problems.append("Choose the folder Empire Earth (Classic) is installed in (it has a Data folder and "
-                        "Empire Earth.exe) or its setup program.")
+        problems.append(setup_text.text(ui, "problem_classic"))
     if aoc and not is_aoc(aoc):
-        problems.append("The Art of Conquest must be a folder with a Data folder and EE-AOC.exe, or a setup program "
-                        "that holds it.")
+        problems.append(setup_text.text(ui, "problem_aoc"))
     if dest:
         d = pathlib.Path(dest).resolve()
         for src in (classic, aoc):
             if src and (d == pathlib.Path(src).resolve() or d.is_relative_to(pathlib.Path(src).resolve())):
-                problems.append("Install OpenEE64 outside your original game folders: they are only read, never "
-                                "changed.")
+                problems.append(setup_text.text(ui, "problem_dest"))
                 break
     return problems
 
@@ -451,16 +483,41 @@ def data_root_of(dest, platform_name):
 SETUP_ORIGINALS = ".setup-originals"   # (in the install's folder: the games unpacked from a setup program)
 
 
-def install(classic, aoc, dest, kit=None, progress=None, shortcuts=True):
-    """the whole install (or an update of an earlier one) -> the program to start"""
+def install(classic, aoc, dest, kit=None, progress=None, shortcuts=True, language=None, ui="en"):
+    """the whole install (or an update of an earlier one) -> the program to start. language: the language chosen (of
+    tools/languages.py) for an install from a setup program (a folder's is its own); ui: the language of the steps'
+    names"""
     dest = pathlib.Path(dest or default_dest(this_platform())).resolve()
     try:
-        return _install(classic, aoc, dest, kit, progress, shortcuts)
+        return _install(classic, aoc, dest, kit, progress, shortcuts, language, ui)
     finally:
         shutil.rmtree(dest / SETUP_ORIGINALS, ignore_errors=True)
 
 
-def _install(classic, aoc, dest, kit, progress, shortcuts):
+def place_language(kit, classic, root, lang, progress):
+    """the install's language in the data root: Language\\<id>.txt, its texts of the game's strings from Classic's
+    Language.dll (none without one: the game's own English), and Fonts\\, the font its characters need (none for a
+    language the built-in fonts draw); an earlier install's of another language go"""
+    folder = root / "Language"
+    shutil.rmtree(folder, ignore_errors=True)
+    dll = next((p for p in classic.iterdir() if p.name.lower() == "language.dll" and p.is_file()), None)
+    if dll is not None:
+        run_tool(kit, "lang_strings.py", ["--keyed", dll, "--game", "ee", "--out", root, "--language",
+                                          "%04x" % lang.id, "--folder", "Language"], progress)
+    fonts = root / "Fonts"
+    shutil.rmtree(fonts, ignore_errors=True)
+    if lang.font:
+        fonts.mkdir(parents=True)
+        for weight in languages.FONT_WEIGHTS:
+            name = f"{lang.font}-{weight}.otf"
+            if (kit / "Fonts" / name).is_file():
+                shutil.copy2(kit / "Fonts" / name, fonts / name)
+            else:
+                progress.on_line(f"this installer has no {name}: {lang.name}'s characters may not show")
+    progress.on_line(f"language: {lang.name} ({lang.tag}, %04x)" % lang.id)
+
+
+def _install(classic, aoc, dest, kit, progress, shortcuts, language, ui):
     progress = progress or Progress()
     kit = kit_dir(kit)
     info = kit_info(kit)
@@ -484,9 +541,11 @@ def _install(classic, aoc, dest, kit, progress, shortcuts):
     same_data = update and earlier.get("classic") == str(classic) and (root / "Data" / "Db").is_dir()
     chosen = dict(classic=str(classic), aoc=str(aoc) if aoc else "")   # (the record keeps what the player chose)
     setups = [p for p in (classic, aoc) if p is not None and p.is_file()]
-    steps = (["Unpacking the setup program"] if setups else []) + ["Copying the game", "Building the game data from Empire Earth" if not same_data else
-             "Keeping the game data", "Adding the mods", "Making Art of Conquest as a mod",
-             "Converting the movies", "Finishing"]
+    lang, _ = install_language(classic, languages.by_tag(language) if isinstance(language, str) else language)
+    chosen["language"] = lang.tag
+    steps = [setup_text.text(ui, key) for key in
+             (["step_unpack"] if setups else []) + ["step_copy", "step_build" if not same_data else "step_keep",
+                                                    "step_mods", "step_aoc", "step_movies", "step_finish"]]
     total = len(steps)
     t0 = time.time()
     numbers = iter(range(total))
@@ -498,7 +557,7 @@ def _install(classic, aoc, dest, kit, progress, shortcuts):
     # 0. the games, from their setup program
     if setups:
         next_step()
-        classic, aoc = unpack_setups(classic, aoc, dest / SETUP_ORIGINALS, progress)
+        classic, aoc = unpack_setups(classic, aoc, dest / SETUP_ORIGINALS, progress, lang)
 
     # 1. the program
     next_step()
@@ -544,6 +603,7 @@ def _install(classic, aoc, dest, kit, progress, shortcuts):
     # the game's own files the original's data lacks, and its texts by key
     merge_tree(kit / "Data", root / "Data", progress)
     copy_tree(kit / "Strings", root / "Strings", progress)
+    place_language(kit, classic, root, lang, progress)
 
     # 3. the mods that come with the game (each off until its player turns it on in the game's Mods page)
     next_step()
@@ -561,7 +621,8 @@ def _install(classic, aoc, dest, kit, progress, shortcuts):
         progress.on_line("this installer's game has no Art of Conquest mod yet on this system: it is left out")
     elif aoc:
         copy_tree(kit / "Mods" / "Art of Conquest", aoc_mod, progress)
-        run_tool(kit, "data_mod.py", ["make", aoc_mod, "--game", aoc, "--base", classic], progress)
+        run_tool(kit, "data_mod.py", ["make", aoc_mod, "--game", aoc, "--base", classic,
+                                      "--language", "%04x" % lang.id], progress)
     else:
         progress.on_line("no Art of Conquest install chosen: the Art of Conquest mod is left out (run the installer "
                          "again with it to add it)")
@@ -592,7 +653,7 @@ def _install(classic, aoc, dest, kit, progress, shortcuts):
                   program=str(program),
                   installed=time.strftime("%Y-%m-%d %H:%M:%S"))
     record_path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    progress.on_step(f"Done in {time.time() - t0:.0f} s", total, total)
+    progress.on_step(setup_text.text(ui, "step_done", seconds=f"{time.time() - t0:.0f}"), total, total)
     return program
 
 
@@ -631,6 +692,8 @@ def main():
     ap.add_argument("--aoc", help="The Art of Conquest's install (found when not given)")
     ap.add_argument("--dest", help="where OpenEE64 goes")
     ap.add_argument("--kit", help="the kit (installer/make_kit.py) when not the installer's own")
+    ap.add_argument("--language", help="a setup program's language to install (en, de, ru, ko, zh_CN ...; default the "
+                                       "system's); a folder's install is in the folder's own")
     ap.add_argument("--no-shortcuts", action="store_true")
     a = ap.parse_args()
     classic, aoc = a.classic, a.aoc
@@ -641,7 +704,10 @@ def main():
     print(f"Empire Earth: {classic or 'not found'}\nArt of Conquest: {aoc or 'not found'}", file=_console(),
           flush=True)
     try:
-        program = install(classic, aoc, a.dest, a.kit, shortcuts=not a.no_shortcuts)
+        chosen = languages.by_tag(a.language) if a.language else languages.system_language()
+        if chosen is None:
+            raise RuntimeError(f"no language {a.language}: one of " + ", ".join(x.tag for x in languages.LANGUAGES))
+        program = install(classic, aoc, a.dest, a.kit, shortcuts=not a.no_shortcuts, language=chosen)
     except Exception as e:
         print(str(e) if isinstance(e, RuntimeError) else __import__("traceback").format_exc(), file=_console(),
               flush=True)

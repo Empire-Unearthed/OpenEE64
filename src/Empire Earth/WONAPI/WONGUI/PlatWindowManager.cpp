@@ -377,15 +377,17 @@ void PlatWindowManager::HandlePlatEvent(const PlatInputEvent& inEvent)
         this->HandleKey(inEvent);
         break;
     case PLAT_EVENT_TEXT: {
-        // WM_CHAR: one character event per byte of the committed text
+        // WM_CHAR (a Unicode window's): one character event per character of the committed text
         PlatGUIWindow* theTarget = this->mPlatFocusWindow;
         if (theTarget == NULL)
             break;
         int theMod = KeyModFromPlat(PlatModifiers());
-        for (const char* p = inEvent.mText.mText; *p != 0; p++) {
+        for (const char* p = inEvent.mText.mText; *p != 0;) {
+            const uint32_t theBytes = PlatIsMbbLead((unsigned char)*p) && p[1] != 0 ? 2 : 1;
             wchar_t theChar = 0;
-            if (PlatCp1252ToWide(p, 1, &theChar, 1) == 1)
+            if (PlatTextToWide(p, theBytes, &theChar, 1) == 1)
                 theTarget->QueueEvent(new KeyEvent(InputEvent_KeyChar, (int)theChar, theMod));
+            p += theBytes;
         }
         break;
     }
@@ -631,7 +633,7 @@ void PlatWindowManager::Composite()
             const PlatFont* theFont = this->GetCaptionFont();
             if (theFont != NULL && cw > 4) {
                 std::wstring theWide = w->mTitle;
-                std::string theTitle = PlatGUIToCp1252(theWide.c_str(), (unsigned short)theWide.size());
+                std::string theTitle = PlatGUIToText(theWide.c_str(), (unsigned short)theWide.size());
                 PlatFontMetrics theMetrics;
                 PlatFontGetMetrics(theFont, &theMetrics);
                 PlatFontTarget theTarget;

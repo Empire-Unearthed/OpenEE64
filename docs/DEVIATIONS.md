@@ -772,19 +772,24 @@ is not listed (it goes back to the original's behaviour).
 - **The original's behaviour:** "Display Shadows" is on or off. On, the ground shadows are drawn: a round blob or the
   unit's shadow model flattened onto the ground, and the static shadows of trees and other map objects.
 - **What we do:** the setting is `[Graphics] Shadow Quality` in config.ini: 0 no shadows, 1 the ground shadows as in the
-  original, 2 sun shadows (the default). At 2 the rasterizer is asked for its sun shadows (`kGECapSunShadows`, below)
-  and they take the ground shadows' place; a rasterizer without them draws the ground shadows. The settings screen
-  keeps its one shadows box: ticked for 1 or 2; unticking sets 0, ticking sets 1, and a ticked box leaves a 2 as it
-  is. The byte stays where `mDisplayShadows` was, so the settings record keeps its layout.
+  original, 2 sun shadows (the default), 3 high sun shadows (sharper: about 512 MB of video memory). At 2 and 3 the
+  rasterizer is asked for its sun shadows (`kGECapSunShadows`, below, with `kGESunShadowsStandard` or
+  `kGESunShadowsHigh`) and they take the ground shadows' place; a rasterizer without them draws the ground shadows. The settings screen keeps its one shadows box: ticked for 1 to 3; unticking
+  sets 0, ticking sets 1, and a ticked box leaves a 2 or a 3 as it is. The byte stays where `mDisplayShadows` was,
+  so the settings record keeps its layout. The ground effects that `RenderScene` draws (a farm's field and its crop)
+  are drawn with `kGECapGroundDecal` on: they take the sun shadows as the ground does and cast none (a waving crop
+  shadowed itself in bands).
 - **Consequences:** none in play: the simulation does not read it. "Display Shadows" is no longer read (config.ini is
   made again at the first start).
 - **Off switch:** `Shadow Quality = 1` (the default is 2).
 
 ## Rasterizer effects
 
-- **Code:** `GERasterizer`'s `kGECap*` and `SetEffect` (`include/lle/GERasterizer.h`); `DX7Rasterizer::GetCaps` and
-  `DX7Rasterizer::SetEffect` (`DX7 Display Plug-ins/Common/DX7Rasterizer.cpp`); the two calls of
-  `EEApplyGraphicsEffects` after the rasterizer's start-up states (`src/Empire Earth/Empire Earth/Empire Earth.cpp`).
+- **Code:** `GERasterizer`'s `kGECap*`, `SetEffect` and `SetSunLight` (`include/lle/GERasterizer.h`);
+  `DX7Rasterizer::GetCaps`, `DX7Rasterizer::SetEffect` and `DX7Rasterizer::SetSunLight` (`DX7 Display
+  Plug-ins/Common/DX7Rasterizer.cpp`); the two calls of `EEApplyGraphicsEffects` after the rasterizer's start-up
+  states (`src/Empire Earth/Empire Earth/Empire Earth.cpp`); `SetSunLight` each frame at the end of
+  `EERenderObject::Fn10C036` (`Graphics Thread/EERenderObject.cpp`).
   The effects themselves are GX's (`GX/GXEffects.cpp`, `GX/GXDevice.cpp`) and the settings' reader is ours
   (`src/Empire Earth/Empire Earth/EEGraphicsEffects.cpp`).
 - **The original's behaviour:** the rasterizer draws the fixed-function picture. `GetCaps` was never asked anything
@@ -799,19 +804,44 @@ is not listed (it goes back to the original's behaviour).
   every texture point sampled, the menus' and the units' alike; a missing one written at its best) and its `Shadow Quality`
   2 (above). The DX7 rasterizer has all six, drawn by GX: a 3D view multisampled or smoothed along its edges, the
   ground darkened softly around what stands on it, lit models lit per pixel with a sun highlight, shadow-mapped
-  shadows of the lit models from the 3D view's sun, and the light of what the game draws added to its picture (its
-  fires, blasts and beams) on what is around it. What a unit only glows with is no such light: the glow sprite batch
-  (`FlushEffectBatch`: lamps, 2D particles, fire trails), `EEE3DParticle`, `EEE3DAdditivePass` and `EEE3DIcon` draw
-  with `kGECapLightSource` switched to 0 and back to 1.
-  The shadows, the occlusion and the lights darken and light the picture as it is when they are applied, so the
-  game says when its world is drawn: `EEROUnits::RenderScene` sets `kGECapShade` to `kGEShadeWorld` after the last
-  of its models, before the ghosts, the bars and the effects' pass 5, which are then drawn over the darkened picture
-  in the order they always were. `EEROWater::RenderScene` draws the water with `kGECapShadowReceiver` at 1 and
-  sets `kGECapShade` to `kGEShadeReceivers` after it: the water's surface takes the shadows by its alpha (the
-  ground beneath it has them as the world's).
+  shadows of the lit models from the game's light of the hour (the sun's, the moon's at night: `SetSunLight` hands
+  over the light `Fn10C036` picks and the ambient light, as bright as the terrain is lit with them; a shadow takes
+  from a surface the sun's share of its light, the moon's shadows 75% of that, so the shadows go and come with the
+  light where it hands over between the sun and the moon, and fade as a slope turns from the sun),
+  and the light of what the game draws added to its picture (its fires, blasts and beams) on what is around it. What a
+  unit only glows with is no such light: the glow sprite batch (`FlushEffectBatch`: lamps, 2D particles, fire trails),
+  `EEE3DParticle`, `EEE3DAdditivePass` and `EEE3DIcon` draw with `kGECapLightSource` switched to 0 and back to 1. The
+  shadows, the occlusion and the lights darken and light the picture as it is when they are applied, so the game says
+  when its world is drawn: `EEROUnits::RenderScene` sets `kGECapShade` to `kGEShadeWorld` after the last of its models,
+  before the ghosts, the bars and the effects' pass 5, which are then drawn over the darkened picture in the order they
+  always were. `EEROWater::RenderScene` draws the water with `kGECapShadowReceiver` at 1 and sets `kGECapShade` to
+  `kGEShadeReceivers` after it: the water's surface takes the shadows by its alpha (the ground beneath it has them as
+  the world's).
 - **Consequences:** none in play: they change only the picture, and they are on unless switched off. Off, the picture is the
   original's.
 - **Off switch:** the `[Graphics]` values at 0 (their defaults are on) and `Shadow Quality` at 1 (its default is 2).
+
+## The sun shadows of what is out of the view
+
+- **Code:** `EERenderObject::FillShadowCasters` and `EEDrawsSunShadows` (new), `IsUnitDrawn`'s `inViewTest`, the
+  `mCasterOnly` of `FillUnit` and `FillObject` and its field in `EERenderFrameInfo`, `FillRenderLists` (the casters
+  filed after the view's own) (`src/Empire Earth/Graphics Thread/EERenderObject.cpp`); `EERenderLists`'
+  `mCasterUnits` and `mCasterObjects` (`include/ee/EERenderLists.h`); `EEROUnits::RenderScene` (they are drawn there);
+  `GERasterizer`'s `kGECapShadowCaster`, `DX7Rasterizer::SetEffect` and `DrawModelHierarchy` (a caster only is not
+  left out by the models' own view test), and GX's `GXEFFECT_CASTER`.
+- **The original's behaviour:** only the units and map objects in the view are drawn (`IsUnitDrawn`: the tiles under
+  the view, then each model's bounding sphere against the view's sides). It had no sun shadows.
+- **What we do:** while the sun shadows are drawn (Shadow Quality 2 and 3), the units and map objects out of the view
+  whose shadows may fall into it are drawn into the shadows only: those on the view's tiles and on the tiles around
+  them up to 24 tiles towards the sun (a shadow is at most about 1.7 times as long as its caster is tall: the sun's
+  light is laid no lower than 30 degrees), by `IsUnitDrawn`'s rules but for the view's own test (only what the player
+  could see on that tile, no dead unit, foundation or flare), and not drawn already. A cloaked unit and one rotting away
+  cast none (seen through, they are drawn faded). They are filled as a drawn unit is, but are not picked or selected, do
+  not show a range circle and give no ground shadow, and do not count for the battle music or the ambient sounds; the
+  rasterizer is told (`kGECapShadowCaster` at 1) that what it is given next only casts shadows. Before, a tower just
+  out of the view took its shadow on the ground in view with it.
+- **Consequences:** none in play: they change only the picture.
+- **Off switch:** `Shadow Quality` at 1 (no sun shadows: nothing is filed).
 
 ## Mods
 
@@ -8832,3 +8862,25 @@ nothing else and are gone.
   network (`LanLogic`'s join check). An adapter the player chose is used as before.
 - **Consequences:** none in play: which of the machine's addresses the game names as its own.
 - **Off switch:** none; a machine whose name resolves first to its routed address gets the address it had.
+
+## The install's language: its code page, texts and fonts
+
+- **Code:** `EEStartLanguage` (`src/Empire Earth/Language/EELanguage.cpp`, `include/ee/EELanguage.h`); the code page
+  in `include/platform/PlatString.h` (`PlatSetCodePage`); the fonts' fallback faces in `include/platform/PlatFont.h`
+  (`PlatFontRegisterFallback`); `UResourceFile::sLanguage`; `EEModReadGameLanguage` (`src/Empire Earth/Mods/EEModStrings.cpp`).
+- **The original's behaviour:** a translated game was a translated install: its `Language.dll` held the strings in its
+  language, the game's text was in the system's ANSI code page (1251 on a Russian Windows, 949 on a Korean one), and
+  GDI drew the characters a face lacked from the system's linked fonts (Gulim, SimSun, MingLiU).
+- **What we do:** the string table built into the program is English; the installer writes the install's own strings,
+  from its `Language.dll`, as `Language\<language>.txt` in the data root, and that file names the install's language.
+  At the start the game takes its code page from the language (on every system the same: Windows' own tables there,
+  tables made from the same code pages elsewhere), gives the strings their install's texts, reads the game's and the
+  mods' `Strings\<language>.txt` in it, and registers the fonts of the data root's `Fonts` folder (the installer's Noto
+  Sans CJK for Korean and Chinese) as the faces the translation names and as every font's fallback for the characters
+  its face lacks. The resource file's language is the install's (the original's Korean settings read it). With no
+  `Language` folder the game is English, as before.
+- **Consequences:** a Russian, Polish, Korean or Chinese install shows its language, as its original did; text typed or
+  pasted, the clipboard and the lobby's text follow the same code page. The Korean and Chinese characters are Noto's,
+  not Gulim's, SimSun's or MingLiU's. The Art of Conquest mod's tables do not take a translation's epoch titles, so
+  that they are the same in every language.
+- **Off switch:** none; an English install, or one with no `Language` folder, is in English.

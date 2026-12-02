@@ -122,8 +122,15 @@ void EEModClearStrings();
 // key itself when neither file has it. The texts the game adds to the original's (the join refusal's) are there, not
 // in the code; they are no strings of the string table and take no id
 std::string EEModGameString(const char* inKey);
-// A text a running mod gave the string inID (UResourceFile::sStringOverride) -> false when none did
+// A text a running mod gave the string inID, else the install's language's (UResourceFile::sStringOverride) -> false
+// when neither did
 bool EEModGetText(long inID, UWideString& outString);
+// The install's language (a Windows LANGID) and its texts of the game's strings by key, the file inPath (a mod's
+// Strings file's form; none when empty), read once at the start, after the game's code page is set and before any
+// string is asked for: the strings no mod gives have these texts, and the mods' and the game's Strings\<language>.txt
+// are read in this language
+void EEModReadGameLanguage(unsigned int inLanguage, const std::string& inPath);
+unsigned int EEModGameLanguage();
 
 // EEModScript.cpp: runs a mod's scripts against gModDatabase: its main.lua, which pulls in what it wants of the mod's
 // other files (ee.include); a mod without a main.lua has every Lua file of its folder run, in the alphabetical order

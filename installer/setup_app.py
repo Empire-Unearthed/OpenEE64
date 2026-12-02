@@ -5,6 +5,10 @@ installer/setup_core.py does the rest.
 
 Art: installer/art/side.png (the picture down the left side, 260 x 560) is used when it is there; without it the
 side is drawn.
+
+The window speaks the system's language (tools/languages.py) when it is one the game was translated to, else
+English; the globe at the bottom of the side chooses another (installer/setup_text.py has the words). From a setup
+program, which holds every language, the game is installed in that language; from a game folder, in the folder's.
 """
 import pathlib
 import queue
@@ -17,6 +21,8 @@ from tkinter import filedialog, ttk
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import setup_core  # noqa: E402
+import languages  # noqa: E402  (tools/: setup_core puts it on the path)
+import setup_text  # noqa: E402
 
 WIDTH, HEIGHT = 820, 560
 SIDE = 260
@@ -34,12 +40,12 @@ def size_text(n):
     return f"{n:.0f} bytes"
 
 
-def time_text(seconds):
+def time_text(ui, seconds):
+    """the time left, in the language ui"""
     seconds = max(1, int(seconds + 0.5))
     if seconds < 60:
-        return f"About {seconds} second{'s' if seconds != 1 else ''}"
-    minutes = (seconds + 30) // 60
-    return f"About {minutes} minute{'s' if minutes != 1 else ''}"
+        return setup_text.text(ui, "seconds_left", n=seconds)
+    return setup_text.text(ui, "minutes_left", n=(seconds + 30) // 60)
 
 
 def resource(*parts):
@@ -55,7 +61,8 @@ class Installer(tk.Tk):
             self.info = setup_core.kit_info(self.kit)
         except OSError:
             self.info = dict(platform=setup_core.this_platform(), version="")
-        self.title("OpenEE64 Setup")
+        self.ui = languages.system_language()   # (the window's language, and a setup program's install's)
+        self.page = None                          # (the page shown: drawn again in another language)
         self.geometry(f"{WIDTH}x{HEIGHT}")
         self.resizable(False, False)
         self.configure(bg=COLORS["bg"])
@@ -70,7 +77,20 @@ class Installer(tk.Tk):
         self.aoc = tk.StringVar(value=str(aoc) if aoc else "")
         self.dest = tk.StringVar(value=str(setup_core.default_dest(self.info["platform"])))
         self.shortcuts = tk.BooleanVar(value=self.info["platform"] != "macos")
+        self.title(self.t("window_title"))
         self.welcome()
+
+    def t(self, key, **values):
+        return setup_text.text(self.ui.tag, key, **values)
+
+    def set_language(self, lang):
+        """the window in another language: its side and the page it shows drawn again"""
+        self.ui = lang
+        self.title(self.t("window_title"))
+        self.side.destroy()
+        self._side()
+        if self.page is not None:
+            self.page()
 
     # ---- look
 
@@ -87,10 +107,12 @@ class Installer(tk.Tk):
     def _side(self):
         c = tk.Canvas(self, width=SIDE, height=HEIGHT, highlightthickness=0, bg=COLORS["side_bottom"])
         c.place(x=0, y=0)
+        self.side = c
         art = resource("art", "side.png")
         if art.is_file():
             self._art = tk.PhotoImage(file=str(art))
             c.create_image(0, 0, image=self._art, anchor="nw")
+            self._language_button(c)
             return
         top, bottom = COLORS["side_top"], COLORS["side_bottom"]
         a = [int(top[i:i + 2], 16) for i in (1, 3, 5)]
@@ -100,11 +122,35 @@ class Installer(tk.Tk):
             col = "#%02x%02x%02x" % tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
             c.create_line(0, y, SIDE, y, fill=col)
         c.create_text(SIDE // 2, 120, text="OpenEE64", fill=COLORS["gold"], font=(self.font[0], 26, "bold"))
-        c.create_text(SIDE // 2, 160, text="Empire Earth, 64-bit", fill=COLORS["text"], font=self.font)
+        c.create_text(SIDE // 2, 160, text=self.t("side_subtitle"), fill=COLORS["text"], font=self.font)
         c.create_line(40, 190, SIDE - 40, 190, fill=COLORS["gold_dark"])
         version = self.info.get("version") or ""
         if version:
-            c.create_text(SIDE // 2, HEIGHT - 30, text=f"version {version}", fill=COLORS["dim"], font=self.font_small)
+            c.create_text(SIDE // 2, HEIGHT - 70, text=self.t("version", version=version), fill=COLORS["dim"],
+                          font=self.font_small)
+        self._language_button(c)
+
+    def _language_button(self, c):
+        """the globe and the window's language at the side's bottom: a click lists the languages, each in itself"""
+        x, y, r = 30, HEIGHT - 32, 9
+        tag = "language"
+        c.create_oval(x - r, y - r, x + r, y + r, outline=COLORS["gold"], width=1.5, tags=tag)
+        c.create_oval(x - r * 0.45, y - r, x + r * 0.45, y + r, outline=COLORS["gold"], width=1, tags=tag)
+        c.create_line(x - r, y, x + r, y, fill=COLORS["gold"], tags=tag)
+        c.create_line(x - r * 0.85, y - r * 0.5, x + r * 0.85, y - r * 0.5, fill=COLORS["gold"], tags=tag)
+        c.create_line(x - r * 0.85, y + r * 0.5, x + r * 0.85, y + r * 0.5, fill=COLORS["gold"], tags=tag)
+        c.create_text(x + r + 10, y, text=self.ui.name, anchor="w", fill=COLORS["text"], font=self.font, tags=tag)
+        # (a clear rectangle under them all, so that the whole of it takes the click)
+        c.tag_lower(c.create_rectangle(x - r - 6, y - r - 6, SIDE - 16, y + r + 6, outline="", fill="", tags=tag))
+        menu = tk.Menu(self, tearoff=0)
+        choice = tk.StringVar(value=self.ui.tag)
+        for lang in languages.LANGUAGES:
+            menu.add_radiobutton(label=lang.name, value=lang.tag, variable=choice,
+                                 command=lambda lang=lang: self.set_language(lang))
+        self._language_menu = (menu, choice)   # (kept: Tk's variable goes with its last reference)
+        c.tag_bind(tag, "<Button-1>", lambda e: menu.tk_popup(e.x_root, e.y_root))
+        c.tag_bind(tag, "<Enter>", lambda e: c.configure(cursor="hand2"))
+        c.tag_bind(tag, "<Leave>", lambda e: c.configure(cursor=""))
 
     def clear(self):
         for w in self.body.winfo_children():
@@ -137,18 +183,11 @@ class Installer(tk.Tk):
 
     def welcome(self):
         self.clear()
-        self.label(self.body, "Welcome", "title").place(x=30, y=40)
-        self.label(self.body, (
-            "OpenEE64 is Empire Earth rebuilt as a modern 64-bit game for Windows, macOS and Linux.\n\n"
-            "It plays with your own copy of the game. Setup reads your Empire Earth and Art of Conquest "
-            "folders (or their setup program), builds the game's data from them, and installs:\n\n"
-            "   •  the game, with its intro movies\n"
-            "   •  Art of Conquest as a mod (turn it on in the game's Mods page)\n"
-            "   •  NeoEE, for online play\n\n"
-            "Your original game folders and setup programs are only read, never changed."),
-            wraplength=WIDTH - SIDE - 60).place(x=30, y=100)
-        self.footer(self.button(self.body, "Next", self.locate, primary=True),
-                    self.button(self.body, "Cancel", self.destroy))
+        self.page = self.welcome
+        self.label(self.body, self.t("welcome_title"), "title").place(x=30, y=40)
+        self.label(self.body, self.t("welcome_body"), wraplength=WIDTH - SIDE - 60).place(x=30, y=100)
+        self.footer(self.button(self.body, self.t("next"), self.locate, primary=True),
+                    self.button(self.body, self.t("cancel"), self.destroy))
 
     def folder_row(self, y, title, hint, var, check, setups=False, on_setup=None):
         """a place the player chooses: a folder, or (setups) a folder or a setup program, on_setup(its path) told of
@@ -173,17 +212,18 @@ class Installer(tk.Tk):
 
         def browse_setup():
             chosen = filedialog.askopenfilename(parent=self, initialdir=start_in(), title=title,
-                                                filetypes=[("Setup programs", "*.exe"), ("All files", "*")])
+                                                filetypes=[(self.t("setup_programs"), "*.exe"),
+                                                           (self.t("all_files"), "*")])
             if chosen:
                 var.set(chosen)
                 if on_setup:
                     on_setup(chosen)
 
-        browse_button = self.button(self.body, "Browse…", browse_folder)
+        browse_button = self.button(self.body, self.t("browse"), browse_folder)
         if setups:
             menu = tk.Menu(self, tearoff=0)
-            menu.add_command(label="Its folder…", command=browse_folder)
-            menu.add_command(label="Its setup program…", command=browse_setup)
+            menu.add_command(label=self.t("its_folder"), command=browse_folder)
+            menu.add_command(label=self.t("its_setup"), command=browse_setup)
             browse_button.configure(command=lambda: menu.tk_popup(browse_button.winfo_rootx(),
                                                                   browse_button.winfo_rooty() +
                                                                   browse_button.winfo_height()))
@@ -202,44 +242,53 @@ class Installer(tk.Tk):
 
     def locate(self):
         self.clear()
-        self.label(self.body, "Your games", "title").place(x=30, y=30)
+        self.page = self.locate
+        self.label(self.body, self.t("games_title"), "title").place(x=30, y=30)
         self.checks = {}
         def setup_chosen(path):   # (a setup program that holds both games stands for both)
             if not self.aoc.get().strip() and setup_core.is_aoc(path):
                 self.aoc.set(path)
 
-        self.folder_row(80, "Empire Earth (Classic)",
-                        "The folder with Empire Earth.exe and its Data folder, or its setup program.",
+        self.folder_row(80, self.t("classic_title"), self.t("classic_hint"),
                         self.classic, setup_core.is_classic, setups=True, on_setup=setup_chosen)
-        self.folder_row(180, "Empire Earth: The Art of Conquest",
-                        "The folder with EE-AOC.exe, or its setup program. Leave empty to install without it.",
+        self.folder_row(180, self.t("aoc_title"), self.t("aoc_hint"),
                         self.aoc, lambda v: not v.strip() or setup_core.is_aoc(v), setups=True)
-        self.folder_row(280, "Install OpenEE64 in", "Any folder you like; it is made when it does not exist.",
+        self.folder_row(280, self.t("dest_title"), self.t("dest_hint"),
                         self.dest, lambda v: bool(v.strip()))
         if self.info["platform"] != "macos":
-            tk.Checkbutton(self.body, text="  Add Start menu and desktop shortcuts" if self.info["platform"] ==
-                           "windows" else "  Add to the applications menu", variable=self.shortcuts,
+            tk.Checkbutton(self.body, text="  " + self.t("shortcuts_windows" if self.info["platform"] == "windows"
+                                                          else "shortcuts_linux"), variable=self.shortcuts,
                            font=self.font, bg=COLORS["bg"], fg=COLORS["text"], selectcolor=COLORS["field"],
                            activebackground=COLORS["bg"], activeforeground=COLORS["text"],
                            highlightthickness=0, bd=0).place(x=26, y=384)
+        self.language_line = self.label(self.body, "", "small", wraplength=WIDTH - SIDE - 60)
+        self.language_line.place(x=30, y=414)
         self.problem = self.label(self.body, "", "small", fg=COLORS["bad"], wraplength=WIDTH - SIDE - 60)
-        self.problem.place(x=30, y=420)
-        self.install_button = self.button(self.body, "Install", self.start, primary=True)
-        self.footer(self.install_button, self.button(self.body, "Back", self.welcome))
+        self.problem.place(x=30, y=446)
+        self.install_button = self.button(self.body, self.t("install"), self.start, primary=True)
+        self.footer(self.install_button, self.button(self.body, self.t("back"), self.welcome))
         self.validate()
 
     def validate(self):
         if not hasattr(self, "install_button") or not self.install_button.winfo_exists():
             return
-        problems = setup_core.check_inputs(self.classic.get().strip() or None, self.aoc.get().strip() or None,
-                                           self.dest.get().strip() or None)
-        self.problem.configure(text=problems[0] if problems and self.classic.get().strip() else "")
+        classic = self.classic.get().strip() or None
+        problems = setup_core.check_inputs(classic, self.aoc.get().strip() or None,
+                                           self.dest.get().strip() or None, self.ui.tag)
+        self.problem.configure(text=problems[0] if problems and classic else "")
         self.install_button.configure(state="disabled" if problems else "normal")
+        text = ""
+        if classic and setup_core.is_classic(classic):
+            lang, chosen = setup_core.install_language(classic, self.ui)
+            text = self.t("language_setup" if chosen else "language_folder", name=lang.name)
+        self.language_line.configure(text=text)
 
     def start(self):
         self.clear()
-        self.label(self.body, "Installing", "title").place(x=30, y=30)
-        self.step = self.label(self.body, "Starting…", "head")
+        self.page = None   # (the language stays as it is while it installs)
+        self.side.tag_unbind("language", "<Button-1>")
+        self.label(self.body, self.t("installing"), "title").place(x=30, y=30)
+        self.step = self.label(self.body, self.t("starting"), "head")
         self.step.place(x=30, y=86)
         self.step_count = self.label(self.body, "", "small")
         self.step_count.place(x=30, y=112)
@@ -272,7 +321,7 @@ class Installer(tk.Tk):
             on_files=lambda *item: self.events.put(("files",) + item))
         try:
             program = setup_core.install(classic, aoc, dest, kit=self.kit, progress=progress,
-                                         shortcuts=self.shortcuts.get())
+                                         shortcuts=self.shortcuts.get(), language=self.ui, ui=self.ui.tag)
             self.events.put(("done", program))
         except Exception as e:
             detail = str(e) if isinstance(e, RuntimeError) else traceback.format_exc()
@@ -306,8 +355,7 @@ class Installer(tk.Tk):
         self.bar["value"] = 1000 * share
         if label == "movie":   # (a movie's amounts are frames: setup_core.convert_movies)
             return self.show_movie(done, total, done_bytes, total_bytes, name, now)
-        verb = {"files": "copied", "copied": "copied", "moved": "moved", "compared": "compared"}.get(label, label)
-        text = f"{done:,} of {total:,} files {verb}"
+        text = self.t("files_done", done=f"{done:,}", total=f"{total:,}")
         if total_bytes:
             text += f"  ·  {size_text(done_bytes)} of {size_text(total_bytes)}"
         self.amount.configure(text=text)
@@ -318,22 +366,24 @@ class Installer(tk.Tk):
             if total_bytes and done_bytes > first_bytes:
                 rate = (done_bytes - first_bytes) / spent
                 left = (total_bytes - done_bytes) / rate
-                speed = f"{size_text(rate)}/s  ·  {time_text(left)} remaining"
+                speed = f"{self.t('per_second', rate=size_text(rate))}  ·  {time_text(self.ui.tag, left)}"
             elif done > first_done:
                 rate = (done - first_done) / spent
                 left = (total - done) / rate
-                speed = f"{rate:,.0f} files/s  ·  {time_text(left)} remaining"
+                speed = f"{self.t('files_per_second', rate=f'{rate:,.0f}')}  ·  {time_text(self.ui.tag, left)}"
         self.speed.configure(text=speed)
         self.item.configure(text=name.replace("\\", "/")[-70:] if done < total else "")
 
     def show_movie(self, movie, movies, frames, total_frames, name, now):
-        self.amount.configure(text=f"Movie {movie} of {movies}  ·  frame {frames:,} of {total_frames:,}")
+        self.amount.configure(text=self.t("movie_progress", movie=movie, movies=movies, frames=f"{frames:,}",
+                                          total=f"{total_frames:,}"))
         _, began, first_frames, _ = self.phase
         spent = now - began
         speed = ""
         if spent >= 1.0 and frames > first_frames and frames < total_frames:
             rate = (frames - first_frames) / spent
-            speed = f"{rate:,.0f} frames/s  ·  {time_text((total_frames - frames) / rate)} remaining"
+            speed = (f"{self.t('frames_per_second', rate=f'{rate:,.0f}')}  ·  "
+                     f"{time_text(self.ui.tag, (total_frames - frames) / rate)}")
         self.speed.configure(text=speed)
         self.item.configure(text=name if frames < total_frames else "")
 
@@ -345,7 +395,8 @@ class Installer(tk.Tk):
                 if event[0] == "step":
                     _, title, done, total = event
                     self.step.configure(text=title)
-                    self.step_count.configure(text=f"Step {min(done + 1, total)} of {total}" if done < total else "")
+                    self.step_count.configure(text=self.t("step_of", n=min(done + 1, total), total=total)
+                                              if done < total else "")
                     if done >= total:
                         self.set_marquee(False)
                         self.bar["value"] = 1000
@@ -374,22 +425,22 @@ class Installer(tk.Tk):
 
     def finished(self):
         self.clear()
-        self.label(self.body, "Ready to play", "title").place(x=30, y=40)
-        self.label(self.body, (
-            f"OpenEE64 is installed in\n{self.dest.get()}\n\n"
-            "To play the expansion, open Mods in the game's menu and turn on Art of Conquest. "
-            "To play online, turn on NeoEE."), wraplength=WIDTH - SIDE - 60).place(x=30, y=100)
-        self.footer(self.button(self.body, "Play", self.play, primary=True),
-                    self.button(self.body, "Close", self.destroy))
+        self.label(self.body, self.t("ready_title"), "title").place(x=30, y=40)
+        self.label(self.body, self.t("ready_body", dest=self.dest.get()),
+                   wraplength=WIDTH - SIDE - 60).place(x=30, y=100)
+        self.footer(self.button(self.body, self.t("play"), self.play, primary=True),
+                    self.button(self.body, self.t("close"), self.destroy))
 
     def failed(self, detail):
-        self.step.configure(text="Setup could not finish", fg=COLORS["bad"])
+        self.step.configure(text=self.t("failed"), fg=COLORS["bad"])
         self.log.configure(state="normal")
         self.log.insert("end", "\n" + detail + "\n")
         self.log.see("end")
         self.log.configure(state="disabled")
-        self.footer(self.button(self.body, "Back", self.locate, primary=True),
-                    self.button(self.body, "Close", self.destroy))
+        self.side.destroy()   # (the language can be chosen again)
+        self._side()
+        self.footer(self.button(self.body, self.t("back"), self.locate, primary=True),
+                    self.button(self.body, self.t("close"), self.destroy))
 
     def play(self):
         if self.program:

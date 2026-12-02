@@ -243,9 +243,11 @@ def cmd_test(a):
     if why:
         sys.exit(f"{t.name}: {why}")
     srcs = [*platform_sources(t), ROOT / "tests" / "platform" / "plat_test.cpp"]
-    libs = [] if t.os == "windows" else (["-ldl"] if t.os == "linux" else [])
-    exe = build_program(t, "plat_test", srcs, includes=[PLATFORM_HEADERS, ROOT / "src" / "ThirdParty" / "stb"],
-                        libs=libs)
+    # (macOS: PlatMessage's PlatSystemHardwareSerial reads the machine's serial number through IOKit)
+    libs = [] if t.os == "windows" else (["-ldl"] if t.os == "linux" else
+                                         ["-framework", "IOKit", "-framework", "CoreFoundation"])
+    exe = build_program(t, "plat_test", srcs, includes=[PLATFORM_HEADERS, ROOT / "src" / "ThirdParty" / "stb",
+                                                       codepage_tables(t)], libs=libs)
     print(f"built {exe}")
     if a.no_run:
         return 0
@@ -264,8 +266,10 @@ def cmd_fonttest(a):
     why = t.can_build()
     if why:
         sys.exit(f"{t.name}: {why}")
-    srcs = [ROOT / "src" / "Platform" / "Common" / "PlatFont.cpp", ROOT / "tests" / "platform" / "font_test.cpp"]
-    exe = build_program(t, "font_test", srcs, includes=[PLATFORM_HEADERS, ROOT / "src" / "ThirdParty" / "stb"])
+    srcs = [ROOT / "src" / "Platform" / "Common" / "PlatFont.cpp", ROOT / "tests" / "platform" / "font_test.cpp",
+            *[s for s in platform_sources(t) if s.name == "PlatString.cpp"]]   # (the fonts read the code page)
+    exe = build_program(t, "font_test", srcs, includes=[PLATFORM_HEADERS, ROOT / "src" / "ThirdParty" / "stb",
+                                                       codepage_tables(t)])
     print(f"built {exe}")
     if a.no_run:
         return 0
@@ -321,7 +325,8 @@ def cmd_tcptest(a):
                 flags = ["-std=c++17", "-O0", "-g", *game_flags, f"-I{COMPAT}", *[f"-I{i}" for i in inc],
                          *[f"-D{d}" for d in unit_defs(src)]]
             else:
-                flags = [*POSIX_CXX, f"-I{PLATFORM_HEADERS}", f"-I{ROOT / 'src' / 'ThirdParty' / 'stb'}"]
+                flags = [*POSIX_CXX, f"-I{PLATFORM_HEADERS}", f"-I{ROOT / 'src' / 'ThirdParty' / 'stb'}",
+                         f"-I{codepage_tables(t)}"]
             run([t.clang(), *base, *flags, "-c", "-o", obj, src])
             objs.append(obj)
         run([t.clang(), *t.link_flags(), "-o", exe, *objs, *(["-ldl"] if t.os == "linux" else [])])
@@ -374,7 +379,8 @@ def build_won_test(t, name, units):
                 flags = ["-std=c++17", "-O0", "-g", *game_dialect_flags(t, True), "-fno-strict-aliasing", "-fwrapv",
                          "-w", f"-I{COMPAT}", *[f"-I{i}" for i in inc], *[f"-D{d}" for d in defs]]
             else:
-                flags = [*POSIX_CXX, f"-I{PLATFORM_HEADERS}", f"-I{ROOT / 'src' / 'ThirdParty' / 'stb'}"]
+                flags = [*POSIX_CXX, f"-I{PLATFORM_HEADERS}", f"-I{ROOT / 'src' / 'ThirdParty' / 'stb'}",
+                         f"-I{codepage_tables(t)}"]
             run([t.clang(), *base, *flags, "-c", "-o", obj, src])
             objs.append(obj)
         run([t.clang(), *t.link_flags(), "-o", exe, *objs, *(["-ldl", "-lpthread"] if t.os == "linux" else [])])
@@ -539,13 +545,14 @@ def cmd_sdltest(a):
     srcs = [ROOT / "tools" / "sdl_test" / "sdl_test.cpp", ROOT / "src" / "Platform" / "SDL" / "PlatWindow.cpp",
             ROOT / "src" / "Platform" / "Common" / "PlatFont.cpp",
             ROOT / "src" / "Platform" / "Common" / "PlatSim.cpp",   # gPlatSimMode, PlatDebugGetHandler (PlatWindow uses them)
-            *[s for s in platform_sources(t) if s.name in ("PlatMessage.cpp", "PlatThread.cpp", "PlatTime.cpp")]]
+            *[s for s in platform_sources(t)
+              if s.name in ("PlatMessage.cpp", "PlatThread.cpp", "PlatTime.cpp", "PlatString.cpp")]]
     libs = [*sdl_libs(t), wlib]
     if t.os == "linux":
         libs += ["-lm", "-ldl"]
     exe = build_program(t, "sdl_test", srcs,
                         includes=[sdl_prefix(t) / "include", wgpu / "include", PLATFORM_HEADERS,
-                                  ROOT / "src" / "ThirdParty" / "stb"],
+                                  ROOT / "src" / "ThirdParty" / "stb", codepage_tables(t)],
                         libs=libs, defines=["SDL_MAIN_HANDLED"])
     print(f"built {exe}")
     if a.no_run:
@@ -668,6 +675,7 @@ def cmd_census(a):
     if (TC / "fonts").exists():   # the built-in fonts for compilers without #embed
         inc.append(font_arrays(t))
     inc.append(general_midi_array(t))   # and the built-in general MIDI set
+    inc.append(codepage_tables(t))   # and the code pages of the platform layer's text
     have = {pathlib.Path(j[1]).resolve() for j in jobs}
     for s in platform_sources(t):
         if pathlib.Path(s).resolve() not in have:
@@ -800,6 +808,19 @@ def font_arrays(t):
             lines.append(",".join(str(b) for b in data[k:k + 32]) + ",")
         lines.append("};")
     header.write_text("\n".join(lines) + "\n")
+    return gen
+
+
+def codepage_tables(t):
+    """<out>/gen/PlatCodePageTables.h: the game's code pages for the platform layer's text outside Windows
+    (src/Platform/Posix/PlatString.cpp; tools/codepages.py) -> the directory"""
+    gen = t.out / "gen"
+    header = gen / "PlatCodePageTables.h"
+    source = ROOT / "tools" / "codepages.py"
+    if header.exists() and header.stat().st_mtime > source.stat().st_mtime:
+        return gen
+    gen.mkdir(parents=True, exist_ok=True)
+    run([sys.executable, "-I", str(source), str(header)])
     return gen
 
 
@@ -984,7 +1005,7 @@ def cmd_game(a):
            ROOT / "src" / "ThirdParty" / "dmusic" / "include",
            ROOT / "src" / "ThirdParty" / "lua" / "src",   # (the mods' units: src/Empire Earth/Mods)
            ROOT / "src" / "ThirdParty" / "stb", *[ROOT / "src" / d for d in ee.EEX_INCLUDE_DIRS],
-           wgpu / "include", sdl_prefix(t) / "include", font_arrays(t), general_midi_array(t)]
+           wgpu / "include", sdl_prefix(t) / "include", font_arrays(t), general_midi_array(t), codepage_tables(t)]
     opt = ["-O1"] if not a.debug else ["-O0"]
     san = [f"-fsanitize={a.sanitize}", "-fno-omit-frame-pointer"] if a.sanitize else []
     opt += san

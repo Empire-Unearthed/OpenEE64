@@ -8,8 +8,9 @@
 // with the strings' own. The ids stay the game's: the game asks for a string by its id, a mod names it by its key.
 //
 // A mod gives texts by key in one UTF-8 file per language in its folder, as EmpireEarthGold's Strings files give them
-// by id: Strings\<language>.txt, the language of the game's string table as 4 hex digits (0409 for English). The
-// English file is read first and the game's language's over it, so a key the language's file lacks has its English
+// by id: Strings\<language>.txt, the game's language as 4 hex digits (0409 for English; the install's language,
+// EEModReadGameLanguage). The English file is read first and the game's language's over it, so a key the language's
+// file lacks has its English
 // text, and a mod that ships the English file alone has its new strings in every language. A line `key = text`: the key
 // without the blanks around it (letter case does not count), the text all that follows "= " up to the line's end; \n in
 // it is a line break, \\ a backslash. `key #number = text` gives a new string its number too, for a mod's code or data
@@ -30,9 +31,12 @@
 // simulation mod then gives a text is given a simulation id from there on (the cosmetic id keeps its text). A
 // simulation mod that only names such a key, giving it no text, gets the cosmetic id, which another machine may not
 // have: a simulation mod is not to lean on a cosmetic one's keys. Each is logged by its key, so that a misspelled key,
-// which is a new string too, shows in Mods\mods.log. A text is UTF-8 and is given to the game in the game's code page,
-// Windows-1252 (platform/PlatString.h: a character the page lacks becomes '?', as tools/lang_strings.py makes the
-// game's own table).
+// which is a new string too, shows in Mods\mods.log. A text is UTF-8 and is given to the game in the game's code page
+// (platform/PlatString.h, the install's language's: a character the page lacks becomes '?').
+//
+// The install's own texts of the game's strings, in its language (the installer's Language\<language>.txt, made from
+// the install's Language.dll), are read once at the start, below every mod's: a string none of them gives has the
+// install's text, else the table's (English).
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +48,7 @@
 #include <vector>
 
 #include "lle/LowLevelEngine.h"
+#include "lle/UResourceFile.h"
 #include "lle/UResourceStrings.h"
 #include "lle/UWideString.h"
 #include "platform/PlatFile.h"
@@ -63,6 +68,8 @@ static long sNextID = -1;                               // a simulation mod's ne
 static long sNextCosmeticID = kLastStringID - 1;        // a cosmetic mod's next, down from the one below the last
 static std::set<std::string> sCosmeticKeys;             // the keys of the new strings that have a cosmetic mod's id
 static bool sIsSimulation = true;                       // whether the mod whose texts were read last is a simulation mod
+static std::map<long, std::string> sLanguageTexts;      // the install's texts of the game's strings by id, in its code page
+static unsigned int sLanguage = 0x0409;                 // the install's language (EEModReadGameLanguage)
 
 // A key as a script or a file writes it -> as the table has it (lower case)
 static std::string EEModStringKey(const std::string& inKey)
@@ -109,9 +116,9 @@ static std::string EEModGameText(const std::string& inText)
         theWide.push_back(theIsCharacter && theCharacter <= 0xffff ? (wchar_t)theCharacter : L'?');
         i += theLength;
     }
-    std::string theText(theWide.size(), '\0');
+    std::string theText(2 * theWide.size(), '\0');   // (a double-byte code page's characters take two)
     if (!theWide.empty())
-        theText.resize(PlatWideToCp1252(&theWide[0], (uint32_t)theWide.size(), &theText[0], (uint32_t)theText.size()));
+        theText.resize(PlatWideToText(&theWide[0], (uint32_t)theWide.size(), &theText[0], (uint32_t)theText.size()));
     return theText;
 }
 
@@ -310,7 +317,7 @@ void EEModReadStrings(const EEMod& inMod, const std::string& inRoot)
     std::map<std::string, std::string> theTexts;   // (by key, of both files: the new ones are given their ids in this order)
     std::map<std::string, long> theNumbers;        // (the keys the files give a number)
     std::string theTitle;   // (the files read, for the log)
-    const unsigned int theLanguages[2] = {kFallbackLanguage, (unsigned int)gResourceStringsLanguage};
+    const unsigned int theLanguages[2] = {kFallbackLanguage, sLanguage};
     for (int i = 0; i < 2; i++) {
         if (i == 1 && theLanguages[1] == kFallbackLanguage)
             break;
@@ -377,7 +384,7 @@ std::string EEModGameString(const char* inKey)
         std::map<std::string, std::string> theTexts;
         std::map<std::string, long> theNumbers;   // (not used: these are the game's own texts by key)
         if (PlatPathGetDataRoot(theRoot, sizeof(theRoot)) != 0) {
-            const unsigned int theLanguages[2] = {0x0409, (unsigned int)gResourceStringsLanguage};
+            const unsigned int theLanguages[2] = {0x0409, sLanguage};
             for (int i = 0; i < 2; i++) {
                 if (i == 1 && theLanguages[1] == theLanguages[0])
                     break;
@@ -393,12 +400,35 @@ std::string EEModGameString(const char* inKey)
     return theText != sGameTexts.end() ? theText->second : std::string(inKey);
 }
 
-// A string a running mod gave, by its id (UResourceFile::sStringOverride)
+// A string a running mod gave, else the install's language's text of it, by its id (UResourceFile::sStringOverride)
 bool EEModGetText(long inID, UWideString& outString)
 {
     std::map<long, std::string>::const_iterator theText = sTexts.find(inID);
-    if (theText == sTexts.end())
-        return false;
+    if (theText == sTexts.end()) {
+        theText = sLanguageTexts.find(inID);
+        if (theText == sLanguageTexts.end())
+            return false;
+    }
     outString = theText->second.c_str();
     return true;
+}
+
+void EEModReadGameLanguage(unsigned int inLanguage, const std::string& inPath)
+{
+    sLanguage = inLanguage;
+    std::map<std::string, std::string> theTexts;
+    std::map<std::string, long> theNumbers;   // (none: they are the game's own strings)
+    if (inPath.empty() || !EEModReadStringsFile(inPath, inPath, theTexts, theNumbers))
+        return;
+    for (std::map<std::string, std::string>::const_iterator it = theTexts.begin(); it != theTexts.end(); ++it) {
+        const long theID = EEModFindString(it->first);
+        if (theID >= 0)
+            sLanguageTexts[theID] = EEModGameText(it->second);
+    }
+    UResourceFile::sStringOverride = EEModGetText;
+}
+
+unsigned int EEModGameLanguage()
+{
+    return sLanguage;
 }

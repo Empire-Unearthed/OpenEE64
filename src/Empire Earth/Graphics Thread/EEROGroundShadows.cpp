@@ -135,14 +135,19 @@ void EEROGroundShadows::RenderScene()
     gRasterizer->SetZBuffer(kZBufferTestOnly, theScreen);
     gRasterizer->SetShadingColorSource(0, theScreen);
     gRasterizer->SetCulling(kCullNone);
-    // DEVIATION: the shadow quality (was if (gDrawGroundShadows); EEGamePreferences.h mShadowQuality). At 2 a
-    // rasterizer that has sun shadows draws them in the ground shadows' place
-    bool theSunShadows = gShadowQuality >= 2 && gRasterizer->GetCaps(kGECapSunShadows, theScreen) != 0;
-    gRasterizer->SetEffect(kGECapSunShadows, theSunShadows, theScreen);
+    // DEVIATION: the shadow quality (was if (gDrawGroundShadows); EEGamePreferences.h mShadowQuality). At 2 and 3 a
+    // rasterizer that has sun shadows draws them in the ground shadows' place, at 3 its high ones
+    bool theSunShadows = EEDrawsSunShadows();
+    gRasterizer->SetEffect(kGECapSunShadows,
+                           !theSunShadows ? 0 : gShadowQuality >= 3 ? kGESunShadowsHigh : kGESunShadowsStandard,
+                           theScreen);
     if (gShadowQuality != 0 && !theSunShadows) {
         this->DrawShadows(EERenderLists::sInstance.mShadows2);
         this->DrawUnitShadows(EERenderLists::sInstance.mUnits2);
     }
+    // DEVIATION: what these effects draw lies on the ground (a farm's field and its crop): it takes the sun shadows
+    // as the ground does and casts none (was drawn as it is)
+    gRasterizer->SetEffect(kGECapGroundDecal, 1, theScreen);
     for (theIterator = gEffectQueues[0].begin(); theIterator != gEffectQueues[0].end(); theIterator++) {
         BeginEffectBatches(theIterator->first);
         for (theEffect = theIterator->second.begin(); theEffect != theIterator->second.end(); theEffect++)
@@ -150,6 +155,7 @@ void EEROGroundShadows::RenderScene()
         FlushEffectBatches();
         EndEffectBatches();
     }
+    gRasterizer->SetEffect(kGECapGroundDecal, 0, theScreen);
     gRasterizer->SetAlphaTestingRefValue(theAlphaRefValue, gScreenIndex);
 }
 
