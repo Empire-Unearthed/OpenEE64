@@ -422,8 +422,11 @@ void EECPExplorationManager::Update(unsigned long inTime)
                         }
                     }
                     this->mUnitIDs.push_back(theNew->GetUnitID());
+                    // Held across PopSlot, which may release a dead unit's last reference before SetAIState.
+                    theNew->Reference();
                     theRequest->PopSlot();
                     theNew->SetAIState(0x46cd1);
+                    theNew->Dereference();
                     this->mPlayer->mCombatManager->mPersonnel->ReleaseRequest(theRequest->mID);
                     theRequest->Dereference();
                     this->mRequests.erase(this->mRequests.begin() + j);

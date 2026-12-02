@@ -2484,8 +2484,10 @@ bool EEComplexUnit::StepAside(EEPlayer* inPlayer, EEUnitClass* inClass, long inX
         inPlayer != NULL && (inPlayer == this->mPlayer || this->mPlayer->mEnemies[inPlayer->mPlayerID] == 0 ||
                           theUnarmed || inForce)) {
         if (theCommand == kActionWaitForOpenPosition) {
+            // A unit waiting for a spot whose goal is no longer a gather. The original dereferenced the null cast
+            // (a repair beside such a unit, seed 21 at minute 105).
             EEUGGather* theGather = dynamic_cast<EEUGGather*>(this->GetGoal());
-            if (theGather->FindGatherSpot(this)) {
+            if (theGather != NULL && theGather->FindGatherSpot(this)) {
                 this->StartAction(kActionMoveToWaitingArea);
                 this->GetUnitClass()->ActionChanged(this);
             }

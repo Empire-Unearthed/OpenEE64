@@ -139,6 +139,8 @@ bool EEUGBuildRepair::IsFootprintClear()
         EEGetFootprintTiles(this->mTarget, theTiles);
         for (unsigned long i = 0; i < theTiles.size() && theResult; ++i) {
             EEMapTile* theTile = ::gWorld.GetMap()->GetTile(theTiles[i].GetX(), theTiles[i].GetY());
+            if (theTile == NULL)   // a footprint tile off the map: nothing stands there
+                continue;
             EEGetBlockingUnits(this->mPlayer, this->mTargetType, theTile, 0, theUnits);
             if (theUnits.empty() || (theUnits.size() == 1 && theUnits[0] == this->mTarget)
                 || (theUnits.size() == 1 && theUnits[0]->GetUnitClass()->GetUnitType() == kUnitTypeAirportRunway && this->mTargetType == 0x42))

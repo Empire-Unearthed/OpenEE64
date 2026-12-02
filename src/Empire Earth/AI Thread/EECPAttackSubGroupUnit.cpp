@@ -8,6 +8,7 @@
 #include <deque>
 #include <map>
 #include <set>
+#include <stdio.h>
 #include <string.h>
 
 #include "lle/LowLevelEngine.h"
@@ -1139,6 +1140,15 @@ bool EECPAttackSubGroupUnit::CanAttack(EECPASTargetUnit* inTarget)
     long theKind = this->GetUnit()->mUnitClass->mAmmoType;
     long theArmor = theClass->mFamily;
     bool theResult = false;
+    // An attacker without an ammo type (only the projectile classes have -1) would index the damage table at -1.
+    // A sub group's unit is referenced, so this should not be another object; it cannot attack anything anyway.
+    if (theKind < 0) {
+        EEComplexUnit* theOwn = this->GetUnit();
+        fprintf(stderr, "EE-AI: attack sub group unit %lu (%s, valid %d, hit points %ld, references %lu) has no ammo type\n",
+                theOwn->GetUnitID() & 0xffffff, (const char*)theOwn->GetUnitClass()->GetName(), (int)theOwn->mIsValid,
+                (long)theOwn->mHitPoints, (unsigned long)theOwn->GetReferenceCount());
+        return false;
+    }
     if (theClass->CanBeAttacked()) {
         if (gU4E8708[theArmor][theKind] != 0.0f) {
             EEComplexUnit* theTarget = inTarget->mUnit;
