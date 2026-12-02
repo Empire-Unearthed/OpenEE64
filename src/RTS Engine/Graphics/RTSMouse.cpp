@@ -200,7 +200,14 @@ void RTSMouse::UpdateSystemPointer()
 {
     bool theIsTracked = gISMouse != NULL && !gISMouse->IsSuspended();
     void* theCursor = NULL;
-    if (theIsTracked && !gISMouse->IsPointerHeld() && !this->mIsFrozen) {
+#ifdef __ANDROID__
+    // port (Android): no system pointer shows without a physical mouse; the game always draws its own, moved by the
+    // touch controls' relative motion (src/Platform/SDL/PlatAndroid.cpp), as the empire_earth_next Android port does
+    const bool kSystemPointer = false;
+#else
+    const bool kSystemPointer = true;
+#endif
+    if (kSystemPointer && theIsTracked && !gISMouse->IsPointerHeld() && !this->mIsFrozen) {
         const float theScale = GetPointerScale();
         const unsigned long theGeneration = sPointerGeneration;
         if (theScale != sSystemPointerScale || theGeneration != sSystemPointerGeneration) {
@@ -532,3 +539,25 @@ void RTSMouse::Update()
     else
         this->mWheel = 0;
 }
+
+#ifdef __ANDROID__
+// port (Android): the touch controls' motion moves the pointer as a mouse's raw motion moved it in the original
+// (RTSMouse::Update of empire_earth_next, which its Android port kept): by (the bounds over the desktop times the
+// Mouse Sensitivity, plus 1/16) times 4 game pixels for each pixel moved, the smallest move being a pixel. The bridge
+// (src/Platform/SDL/PlatAndroid.cpp) keeps the pointer in window pixels: -> window pixels for each pixel moved,
+// across and down, for a window inWindowWidth x inWindowHeight
+extern "C" void EEAndroidPointerSpeed(int inWindowWidth, int inWindowHeight, float* outX, float* outY)
+{
+    *outX = *outY = 1.5f;   // (the default sensitivity's, before the mouse is made)
+    if (gMouse == NULL || gMouse->mDesktopWidth == 0 || gMouse->mDesktopHeight == 0)
+        return;
+    float theBoundsWidth = gMouse->mBounds.GetRight() - gMouse->mBounds.GetLeft();
+    float theBoundsHeight = gMouse->mBounds.GetBottom() - gMouse->mBounds.GetTop();
+    if (theBoundsWidth <= 0.0f || theBoundsHeight <= 0.0f)
+        return;
+    float theGameX = (theBoundsWidth / (float)gMouse->mDesktopWidth * gMouse->mSensitivity + 0.0625f) * 4.0f;
+    float theGameY = (theBoundsHeight / (float)gMouse->mDesktopHeight * gMouse->mSensitivity + 0.0625f) * 4.0f;
+    *outX = theGameX * (float)inWindowWidth / theBoundsWidth;   // (game pixels back to the window's)
+    *outY = theGameY * (float)inWindowHeight / theBoundsHeight;
+}
+#endif

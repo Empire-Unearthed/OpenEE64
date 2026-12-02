@@ -44,6 +44,9 @@
 #include "ee/EEGameSound.h"
 #include "ee/EEMouse.h"
 #include "ee/RTSGraphics.h"
+#ifdef __ANDROID__
+#include "platform/PlatWindow.h"
+#endif
 #include "ee/EEPhysics.h"   // DEVIATION: gPhysics (a game being played: Main, RTSFrameSlot)
 
 // FUNCTION: EXE 0x51a1cc
@@ -491,6 +494,28 @@ void RTSGraphics::RenderLobby()
         }
         EELobbyUnlockFrame();
     }
+#ifdef __ANDROID__
+    // port (Android): no system pointer shows without a physical mouse, so the lobby's arrow is the game's own pointer
+    // drawn over each lobby frame where the touch controls put the pointer (src/Platform/SDL/PlatAndroid.cpp), and a
+    // moved pointer shows a frame at once
+    static float sLobbyPointerX = -1.0f, sLobbyPointerY = -1.0f;
+    float thePointerX = -1.0f, thePointerY = -1.0f;
+    if (gGameWindow != NULL && gGameWindow->GetOSRepresentation() != NULL) {
+        PlatWindow* theWindow = gGameWindow->GetOSRepresentation();
+        int32_t theX = 0, theY = 0, theAreaLeft = 0, theAreaTop = 0, theAreaWidth = 0, theAreaHeight = 0;
+        PlatMouseGetState(theWindow, &theX, &theY);
+        PlatWindowGetPictureArea(theWindow, &theAreaLeft, &theAreaTop, &theAreaWidth, &theAreaHeight);
+        if (theAreaWidth > 0 && theAreaHeight > 0) {
+            thePointerX = (float)(theX - theAreaLeft) * (float)theTarget->GetWidth() / (float)theAreaWidth;
+            thePointerY = (float)(theY - theAreaTop) * (float)theTarget->GetHeight() / (float)theAreaHeight;
+        }
+    }
+    if (thePointerX != sLobbyPointerX || thePointerY != sLobbyPointerY) {
+        sLobbyPointerX = thePointerX;
+        sLobbyPointerY = thePointerY;
+        theChanged = true;
+    }
+#endif
     unsigned long theTime = TMGetTime();
     if (this->mLobbyFrame != NULL && (theChanged || theTime - this->mLobbyShownTime >= 100)) {
         GERectangle theSource(0.0f, 0.0f, (float)this->mLobbyFrame->GetWidth(), (float)this->mLobbyFrame->GetHeight());
@@ -507,6 +532,28 @@ void RTSGraphics::RenderLobby()
             this->mRasterizer->Clear(GEColor(0.0f, 0.0f, 0.0f), GERectangle(0.0f, 0.0f, theTargetWidth, theTargetHeight),
                                      this->mScreen);
         long theResult = this->mLobbyFrame->CopyTo(theTarget, theSource, theDestination, false);
+#ifdef __ANDROID__
+        if (theResult == kErrorOK && gMouse != NULL && thePointerX >= 0.0f && thePointerY >= 0.0f) {
+            gMouse->mRenderLock->Enter();
+            GESurface* thePointer = gMouse->GetPointerSurface(0);   // the game's Normal Pointer, blue transparent
+            if (thePointer != NULL) {
+                float theScale = RTSGetPointerScale(theTargetHeight);
+                float theWidth = (float)thePointer->GetWidth() * theScale;
+                float theHeight = (float)thePointer->GetHeight() * theScale;
+                float theX = (float)(long)thePointerX, theY = (float)(long)thePointerY;
+                // (kept inside the back buffer: the source is cut by as much as the destination)
+                float theDrawWidth = (std::min)(theWidth, (float)(theTargetWidth - theX));
+                float theDrawHeight = (std::min)(theHeight, (float)(theTargetHeight - theY));
+                if (theDrawWidth >= 1.0f && theDrawHeight >= 1.0f) {
+                    GERectangle thePointerSource(0.0f, 0.0f, (float)(long)(theDrawWidth / theScale + 0.5f),
+                                                 (float)(long)(theDrawHeight / theScale + 0.5f));
+                    GERectangle thePointerDestination(theX, theY, theX + theDrawWidth, theY + theDrawHeight);
+                    thePointer->CopyTo(theTarget, thePointerSource, thePointerDestination, true);
+                }
+            }
+            gMouse->mRenderLock->Leave();
+        }
+#endif
         if (theResult == kErrorOK)
             theResult = this->mRasterizer->ShowScene(this->mScreen);
         if (theResult == kErrorFailed)

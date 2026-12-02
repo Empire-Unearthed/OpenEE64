@@ -76,6 +76,9 @@ static void NoteFrame(double inWaited)
     sSecond = theNow;
 }
 
+#ifdef __ANDROID__
+#include <android/native_window.h>
+#endif
 void GXLog(const char* inFormat, ...)
 {
     char theText[1024];
@@ -1450,6 +1453,36 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
         sLastWidth = inSource->mWidth;
         sLastHeight = inSource->mHeight;
     }
+#ifdef __ANDROID__
+    {   // port: Android destroys and recreates the window on rotation and when the activity restarts; a surface kept
+        // over the old ANativeWindow makes wgpu panic in configure. The window is looked up again on every present.
+        PlatNativeWindow theNow = {};
+        if (!PlatWindowGetNative(this->mWindow, &theNow) || !theNow.mWindow) {
+            if (this->mSwapChain) {
+                GXLog("GX: android window gone (app in the background): surface released");
+                wgpuSurfaceRelease(this->mSwapChain);
+                this->mSwapChain = NULL;
+                this->mSwapWidth = this->mSwapHeight = 0;
+            }
+            return;
+        }
+        if (theNow.mWindow != this->mNative.mWindow) {
+            GXLog("GX: android window %p -> %p: new surface", this->mNative.mWindow, theNow.mWindow);
+            if (this->mSwapChain) {
+                wgpuSurfaceRelease(this->mSwapChain);
+                this->mSwapChain = NULL;
+            }
+            this->mSwapWidth = this->mSwapHeight = 0;
+            this->mNative = theNow;
+        }
+        int32_t theWindowWidth = ANativeWindow_getWidth((ANativeWindow*)theNow.mWindow);
+        int32_t theWindowHeight = ANativeWindow_getHeight((ANativeWindow*)theNow.mWindow);
+        if (theWindowWidth <= 0 || theWindowHeight <= 0)
+            return;
+        theClient.right = theWindowWidth;
+        theClient.bottom = theWindowHeight;
+    }
+#endif
     inSource->ForGPURead();
     static const bool sCheck = getenv("EE_GX_CHECK_PRESENT") != NULL;
     if (sCheck && inSource->mCPUValid && inSource->mMemory) {
@@ -1507,6 +1540,14 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
             theMetal.layer = n.mWindow;
             theDescriptor.nextInChain = &theMetal.chain;
             break;
+        case PLAT_NATIVE_ANDROID: {
+            static WGPUSurfaceSourceAndroidNativeWindow sAndroid;
+            sAndroid = {};
+            sAndroid.chain.sType = WGPUSType_SurfaceSourceAndroidNativeWindow;
+            sAndroid.window = n.mWindow;
+            theDescriptor.nextInChain = &sAndroid.chain;
+            break;
+        }
         default:
             return;
         }
@@ -1521,17 +1562,29 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
         for (size_t i = 0; i < theCaps.presentModeCount; i++)
             if (theCaps.presentModes[i] == WGPUPresentMode_Immediate || theCaps.presentModes[i] == WGPUPresentMode_Mailbox)
                 theMode = theCaps.presentModes[i];
-        if (this->mSwapFormat == WGPUTextureFormat_Undefined && theCaps.formatCount)
-            this->mSwapFormat = theCaps.formats[0];
         wgpuSurfaceCapabilitiesFreeMembers(theCaps);
     }
     if (this->mSwapFormat == WGPUTextureFormat_Undefined) {
+        // port: the game's colours are already gamma encoded, so the swap chain must be a plain (UNORM) format. An sRGB
+        // one encodes them a second time: washed out, grey blacks. Android's Vulkan surfaces offer RGBA8 (often the
+        // sRGB variant first) and no BGRA8, so prefer BGRA8Unorm, then RGBA8Unorm, then any non-sRGB format.
         WGPUSurfaceCapabilities theCaps = {};
         wgpuSurfaceGetCapabilities(this->mSwapChain, theCore.mAdapter, &theCaps);
         this->mSwapFormat = theCaps.formatCount ? theCaps.formats[0] : WGPUTextureFormat_BGRA8Unorm;
-        for (size_t i = 0; i < theCaps.formatCount; i++)
-            if (theCaps.formats[i] == WGPUTextureFormat_BGRA8Unorm)
-                this->mSwapFormat = WGPUTextureFormat_BGRA8Unorm;
+        int theRank = 3;   // 0 BGRA8Unorm, 1 RGBA8Unorm, 2 another non-sRGB format, 3 sRGB
+        for (size_t i = 0; i < theCaps.formatCount; i++) {
+            WGPUTextureFormat theFormat = theCaps.formats[i];
+            int theThis = theFormat == WGPUTextureFormat_BGRA8Unorm ? 0
+                : theFormat == WGPUTextureFormat_RGBA8Unorm         ? 1
+                : (theFormat == WGPUTextureFormat_BGRA8UnormSrgb || theFormat == WGPUTextureFormat_RGBA8UnormSrgb ||
+                   theFormat == WGPUTextureFormat_BC1RGBAUnormSrgb) ? 3
+                                                                    : 2;
+            if (theThis < theRank) {
+                theRank = theThis;
+                this->mSwapFormat = theFormat;
+            }
+        }
+        GXLog("GX: swap chain format %d (of %d offered)", (int)this->mSwapFormat, (int)theCaps.formatCount);
         wgpuSurfaceCapabilitiesFreeMembers(theCaps);
     }
     if ((unsigned long)theClient.right != this->mSwapWidth || (unsigned long)theClient.bottom != this->mSwapHeight ||
@@ -1558,6 +1611,19 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
         if (theTexture.texture)
             wgpuTextureRelease(theTexture.texture);
         this->mSwapWidth = 0;   // reconfigure next time
+#ifdef __ANDROID__
+        // port: after the app comes back the old surface can stay lost or outdated for good (a reconfigure keeps
+        // failing, nothing is shown but the Java overlay): the surface is made again from the window next frame
+        static unsigned long sFailures;
+        if ((sFailures++ % 60) == 0)
+            GXLog("GX: get current texture failed (status %d, %lu times): surface recreated", (int)theTexture.status,
+                  sFailures);
+        if (theTexture.status != WGPUSurfaceGetCurrentTextureStatus_Timeout && this->mSwapChain) {
+            wgpuSurfaceRelease(this->mSwapChain);
+            this->mSwapChain = NULL;
+            this->mSwapHeight = 0;
+        }
+#endif
         return;
     }
     // the frame keeps its shape in the window, with black beside it (PlatWindowGetPictureArea)

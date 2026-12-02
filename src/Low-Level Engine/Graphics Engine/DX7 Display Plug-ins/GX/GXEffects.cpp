@@ -66,6 +66,13 @@ GXRESULT GXSetEffect(unsigned long inEffect, unsigned long inValue)
         GXLog("GX: effect %lu is %lu", inEffect, inValue);
         return GX_OK;
     }
+#ifdef __ANDROID__
+    // port (Android): the 3D view's effects (antialiasing, occlusion, per-pixel light, sun shadows, fire light) lost
+    // the GPU device on a Mali-G76 as a game's first frames were drawn; a phone draws the original's way, as the
+    // empire_earth_next Android port does
+    if (inEffect >= GXEFFECT_ANTIALIAS && inEffect <= GXEFFECT_FIRELIGHT)
+        inValue = 0;
+#endif
     GXEffects theEffects = sEffects;
     switch (inEffect) {
     case GXEFFECT_ANTIALIAS: theEffects.mAntiAlias = std::min<unsigned long>(inValue, GXAA_MSAA4); break;

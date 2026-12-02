@@ -2047,11 +2047,13 @@ void EEUserInterface::HandleEvent(const PlatInputEvent& inEvent)
             gMousePointer->mThread->Post(0x404, NULL, NULL, true);
         break;
     case PLAT_EVENT_FOCUS_LOST:   // WM_ACTIVATEAPP FALSE
+#ifndef __ANDROID__   // Android: the controls editor's dialogs take focus; minimising would send the player home
         // DEVIATION: the original minimised at once (CloseWindow). A window stays; full screen minimises only once
         // the foreground is no passing overlay (the snipping tool, the Game Bar)
         if (gUserInterface != NULL && !gUserInterface->mIsQuitting && gGameWindow != NULL &&
             gGamePreferences.mSettings.GetFullScreen())
             PlatWindowMinimizeInBackground(gGameWindow->GetOSRepresentation());
+#endif
         if (gISKeyboard != NULL)
             gISKeyboard->Suspend();
         if (gISMouse != NULL)
