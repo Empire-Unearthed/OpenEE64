@@ -12,7 +12,7 @@
 //     setting 4, and its chat line (EEPhysics::Tick, not marked).
 // Adaptation (EEUCBasicPriest::UpdateConversion), Flaming Arrows (EEUCProjectile::ActionChanged) and Metallurgy's
 // payment (EEPlayer::Pay) are Art of Conquest's texts, carried. The powers are on offer and given by the module's
-// EECivilizationManager::Load and ApplyUpgradeLevel (EEAoCCivilization.cpp).
+// category of civilization upgrades (EEAoCCivilization.cpp).
 #include <windows.h>
 #include <vector>
 

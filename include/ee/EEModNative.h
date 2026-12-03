@@ -30,8 +30,9 @@
 //     the registrations of a mod left out later are dropped with it (EEModDropRegistrations, ee/EEModManager.h).
 //     What a module registers so far: its handlers of the events (mOn, ee/EEModEvents.h), its classes
 //     (mRegisterClass, ee/EEClassRegistry.h), the readers of its own tables (mRegisterClass with gModTableReaders,
-//     ee/EEModTables.h), its fields of the saved property store (mDeclareProperty, ee/EEModProperties.h) and its
-//     mod's save layout (mRegisterSaveLayout, ee/EEModSaveLayout.h). Its overrides of the game's marked functions
+//     ee/EEModTables.h), its fields of the saved property store (mDeclareProperty, ee/EEModProperties.h), its
+//     mod's save layout (mRegisterSaveLayout, ee/EEModSaveLayout.h) and its categories of civilization upgrades
+//     (mAddCivilizationCategory, ee/EEModCivilizations.h). Its overrides of the game's marked functions
 //     are no call: the module defines them, its build lists them, and the game sets them once EEModMain succeeded
 //     (ee/EEModOverride.h).
 //   - Every one of these registrations is made only from EEModMain, on the game's main thread as the mods start: one
@@ -81,6 +82,7 @@
 #define EE_MODNATIVE_H
 
 #include "ee/EEClassRegistry.h"
+#include "ee/EEModCivilizations.h"
 #include "ee/EEModEvents.h"
 #include "ee/EEModProperties.h"
 
@@ -140,6 +142,10 @@ struct EEModHost {
     // EEModMain), and may have another after they run again (a mod's script failed): a module asks for it where it
     // uses it (in a handler), never keeps one from EEModMain.
     long (*mFindString)(const char* inKey);
+    // A category of civilization upgrades the mod adds to the Civilization Builder's (ee/EEModCivilizations.h: its
+    // record made, and its levels applied, by the module's functions) -> false when it is refused (logged: the call is
+    // not from inMod's EEModMain (above), inMod was left out or is cosmetic, the category has no name or function)
+    bool (*mAddCivilizationCategory)(const EEMod& inMod, const EEModCivilizationCategory& inCategory);
 };
 
 // A module's registration of its function for a kind, in the registry's own form F (EEModHost::mRegisterClass)

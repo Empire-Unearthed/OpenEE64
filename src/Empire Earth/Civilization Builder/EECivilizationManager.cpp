@@ -77,7 +77,7 @@
 #include "ee/EECivilizationManager.h"
 #include "ee/EEGameVariant.h"
 #include "ee/EEStringIDs.h"
-#include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEModCivilizations.h"   // DEVIATION (AoC as a mod): the mods' categories
 
 // The premade civilizations' sort order (RTTI EECMPremadeCivSorter, vtable 0x44bfdc: only the deleting dtor; std::sort
 // copies it by value; the comparison is inline)
@@ -109,12 +109,14 @@ public:
 // deleted without a destructor call; ctor 0x2823e2 and Execute 0x282409 follow 0x28239e) (provisional member names)
 class EECBProcessUpgrade : public EEUnitSetFunctor {
 public:
-    EECBProcessUpgrade(long inPlayer, unsigned long inIndex, float inValue);
+    // DEVIATION: and the upgrade's category (a mod's category applies its own levels, ee/EEModCivilizations.h)
+    EECBProcessUpgrade(long inPlayer, unsigned long inCategory, unsigned long inIndex, float inValue);
     virtual bool Execute(long inUnitType);
 
     EEPlayer* mPlayer;                      // +0x04
     unsigned long mIndex;                   // +0x08 the upgrade's index in its category (1..0x3c)
     float mValue;                           // +0x0c
+    unsigned long mCategory;                // DEVIATION: the upgrade's category (structure only)
 };
 
 // 0x28239e: one armor kind of inUpgrade raised by inValue of its class's base (at least 1) (provisional name)
@@ -170,11 +172,12 @@ void EECivilizationManager::AddCategory(const EECivilizationCategoryEntry& inEnt
 #ifndef EE_AOC   // Art of Conquest: Empire Earth/Civilization Builder/EECivilizationManager.cpp
 // FUNCTION: EE 0x669292
 // Reads the upgrade categories from the civilization file
-// DEVIATION (AoC as a mod): opened for override: an expansion adds a civilization category built from its own tables as
-// the categories load, which no data carries
-EE_OVERRIDABLE(simulation)
+// DEVIATION (AoC as a mod): then the mods' categories, numbered after the file's last (Art of Conquest's text adds its
+// powers' category there; ee/EEModCivilizations.h)
 long EECivilizationManager::Load(FSFile* inFile)
 {
+    long theLastDatabaseID = 0;
+    long theLastIndex = 0;
     unsigned long theCount = 0;
     inFile->Open(kFileAccessRead);
     long theResult = inFile->Read(theCount);
@@ -188,10 +191,16 @@ long EECivilizationManager::Load(FSFile* inFile)
             if (!(theEntry.mIndex > 0))
                 continue;
             this->AddCategory(theEntry);
+            theLastDatabaseID = theEntry.mDatabaseID;
+            theLastIndex = theEntry.mIndex;
         }
+        EEModMakeCivilizationCategories(*this, theLastDatabaseID, theLastIndex);
     }
-    // DEVIATION (AoC as a mod): a category has the file's levels
-    this->mLevelCount = kCivilizationRecordLevels;
+    // DEVIATION (AoC as a mod): a category has the file's levels, all 60 of a record while a mod adds a category
+    if (EEModAddsCivilizationCategories())
+        this->mLevelCount = sizeof(EECivilizationCategoryEntry::mLevels) / sizeof(EECivilizationUpgradeValue);
+    else
+        this->mLevelCount = kCivilizationRecordLevels;
     inFile->Close();
     return theResult;
 }
@@ -199,6 +208,7 @@ long EECivilizationManager::Load(FSFile* inFile)
 
 // FUNCTION: EXE 0x681672
 // Reads the premade civilizations, sorts them by index and records the distinct era name ids in order
+// DEVIATION: the mods' declared civilizations' checksums made (ee/EEModCivilizations.h)
 long EECivilizationManager::LoadPremadeCivilizations(FSFile* inFile)
 {
     unsigned long theRead;
@@ -220,6 +230,7 @@ long EECivilizationManager::LoadPremadeCivilizations(FSFile* inFile)
     inFile->Close();
     if (theCivs.size() <= 0)
         return theResult;
+    EEModMakeDeclaredCivilizations(theCivs);
     USort(theCivs.begin(), theCivs.end(), EECMPremadeCivSorter());
     for (unsigned long j = 0; j < theCivs.size(); j++) {
         long theType = theCivs[j].mEraNameID;
@@ -446,7 +457,7 @@ bool EECivilizationManager::ApplyUpgrade(unsigned short inUpgrade, long inPlayer
     this->SplitAttribute(inUpgrade, &theCategory, &theIndex);
     long theSet = this->mCategories[theCategory].mUnitSet;
     if (this->LookupLevel(inUpgrade, &theValue, NULL)) {
-        EECBProcessUpgrade* theFunctor = new EECBProcessUpgrade(inPlayer, theIndex, theValue);
+        EECBProcessUpgrade* theFunctor = new EECBProcessUpgrade(inPlayer, theCategory, theIndex, theValue);
         gUnitSetManager.ForEach(theSet, theFunctor);
         delete theFunctor;
         theResult = true;
@@ -461,9 +472,6 @@ bool EECivilizationManager::ApplyUpgrade(unsigned short inUpgrade, long inPlayer
 // upgrade index inIndex (1..0x17) applied with inValue to inUpgrade, the
 // class inUnitType of inPlayer (provisional name)
 // port: theOther and the float theAdds are doubles: the original keeps them on the x87 stack, unrounded
-// DEVIATION (AoC as a mod): opened for override: an expansion has civilization levels of its own (Art of Conquest:
-// levels 0x26..0x3c apply a civilization power)
-EE_OVERRIDABLE(simulation)
 void EECivilizationManager::ApplyUpgradeLevel(EEUnitClassUpgrade* inUpgrade, unsigned long inIndex, long inUnitType, float inValue,
                                      EEPlayer* inPlayer)
 {
@@ -606,11 +614,13 @@ void EECBUpgradeArmor(EEUnitClassUpgrade* inUpgrade, long inKind, float inValue)
 
 // FUNCTION: EXE 0x6823e2
 // Creates the per-class upgrade functor for a player, level index and value
-EECBProcessUpgrade::EECBProcessUpgrade(long inPlayer, unsigned long inIndex, float inValue)
+// DEVIATION: and the upgrade's category
+EECBProcessUpgrade::EECBProcessUpgrade(long inPlayer, unsigned long inCategory, unsigned long inIndex, float inValue)
 {
     this->mPlayer = ::gWorld.mPlayers[inPlayer];
     this->mIndex = inIndex;
     this->mValue = inValue;
+    this->mCategory = inCategory;
 }
 
 // FUNCTION: EXE 0x682409
@@ -625,7 +635,11 @@ bool EECBProcessUpgrade::Execute(long inUnitType)
             theValue = (::gWorld.GetGameVariant()->GetFactor(inUnitType) + 1.0f) * this->mValue;
         else
             theValue = this->mValue;
-        gCivilizationManager.ApplyUpgradeLevel(theUpgrade, this->mIndex, inUnitType, theValue, this->mPlayer);
+        // DEVIATION (AoC as a mod): a mod's category's level applied by the mod (Art of Conquest's powers,
+        // ee/EEModCivilizations.h)
+        if (!EEModApplyCivilizationLevel(this->mCategory, theUpgrade, this->mIndex, inUnitType, (float)theValue,
+                                         this->mPlayer))
+            gCivilizationManager.ApplyUpgradeLevel(theUpgrade, this->mIndex, inUnitType, theValue, this->mPlayer);
     }
     return true;
 }

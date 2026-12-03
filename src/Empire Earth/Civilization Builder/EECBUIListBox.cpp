@@ -56,6 +56,7 @@
 #include "ee/EECBUIListBox.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEModCivilizations.h"   // DEVIATION: a mod's category's level names
 // the scroll bar's opacity (a unit-local float ahead of the statics' strings in .rdata: 0x4cfa64)
 static const float kScrollBarBgOpacity = 0.2f;
 
@@ -279,20 +280,27 @@ long EECBUIListBox::DrawCategoryLine(const GERectangle& inRectangle, GEText* inT
 #ifndef EE_AOC   // Art of Conquest: Empire Earth/Civilization Builder/EECBUIListBox.cpp
 // FUNCTION: EE 0x665fc7
 // Draws an upgrade line: value and name on the left, its points on the right
-// DEVIATION (AoC as a mod): opened for override: an expansion draws the civilization builder's upgrades its own way
-// (Art of Conquest: no value shown for its powers)
-EE_OVERRIDABLE(presentation)
+// DEVIATION (AoC as a mod): Art of Conquest's text, in both games: no value shown for a power (a level from 0x26, which
+// only a mod's category has, ee/EEModCivilizations.h)
 long EECBUIListBox::DrawUpgradeLine(const GERectangle& inRectangle, GEText* inText, const UWideString& inLine)
 {
     UWideString theValue;
     UWideString theName;
     UWideString thePoints;
     long theResult = 3;
+    unsigned long theUpgrade;
+    unsigned long theCategory;
+    unsigned long theIndex;
     if (EECBUIListBox::GetToken(inLine, kCivTokenUpgradeName, theName)
         && EECBUIListBox::GetToken(inLine, kCivTokenValue, theValue)
         && EECBUIListBox::GetToken(inLine, kCivTokenPoints, thePoints)) {
         theValue += " ";
         inText->SetAlignment(kTextAlignLeft);
+        if (EECBUIListBox::GetNumber(inLine, kCivTokenUpgrade, &theUpgrade)) {
+            gCivilizationManager.SplitAttribute((unsigned short)theUpgrade, &theCategory, &theIndex);
+            if (theIndex >= kCivilizationFirstPowerLevel)
+                theValue.Clear();
+        }
         inText->SetText(kIndent + theValue + theName);
         inText->SetLocation(inRectangle.GetTopLeft());
         inText->SetFgColor(kBlack);
@@ -440,7 +448,10 @@ bool EECBUIListBox::FormatUpgrade(unsigned short inUpgrade, UWideString& outLine
             static UWideString theUpgradeName;
             static UWideString theFormat;
             static UWideString theValueText;
-            theNameID = theIndex <= 0x25 ? theIndex + IDS_CIV_BONUS_BASE : theIndex + IDS_CIV_POWER_BASE;
+            // DEVIATION: a mod's category's level named by the mod (ee/EEModCivilizations.h)
+            theNameID = EEModGetCivilizationLevelNameID(theCategory, theIndex);
+            if (theNameID < 0)
+                theNameID = theIndex <= 0x25 ? theIndex + IDS_CIV_BONUS_BASE : theIndex + IDS_CIV_POWER_BASE;
             theError = gResource->GetString(theNameID, theUpgradeName);
             gResource->GetString(IDS_FORMAT_PERCENT_6_2G, theFormat);
             sprintf(theValueText, theFormat, theValue * 100.0f);

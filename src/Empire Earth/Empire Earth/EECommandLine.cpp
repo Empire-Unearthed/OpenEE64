@@ -57,6 +57,7 @@
 #include "ee/RTSWorld.h"
 #include "ee/EEWorld.h"
 #include "ee/EmpireEarth.h"
+#include "platform/PlatString.h"   // DEVIATION: PlatStrICmp (loadgame's extension)
 #include "ee/EECommunications.h"
 #include "ee/EEGameOptions.h"
 #include "ee/EEGamePreferences.h"
@@ -123,9 +124,15 @@ UString gCommandLineSavedGame;
 // DEVIATION: the main screen starts the loading (gCommunications a client until then, as without a command): the name
 // is remembered here and loaded as the screen first opens, from the interface's thread as the Load button loads
 // (EEUIEMSEOpen, EEStartLoadingSavedGame). Started here, before the interface's loop ran, the game never started
+// DEVIATION: the name may leave out the saved game's extension (gSavedGameExtension), which is then added
 long EELoadGameFromCommandLine(const UString& inName)
 {
     gCommandLineSavedGame = inName;
+    unsigned long theLength = inName.GetLength();
+    unsigned long theExtension = gSavedGameExtension.GetLength();
+    if (theLength < theExtension ||
+        PlatStrICmp((const char*)inName + theLength - theExtension, (const char*)gSavedGameExtension) != 0)
+        gCommandLineSavedGame += gSavedGameExtension;
     if (gCommunications != NULL)
         delete gCommunications;
     gCommunications = new EEClient;
@@ -134,7 +141,7 @@ long EELoadGameFromCommandLine(const UString& inName)
     return 0;
 }
 
-// DEVIATION: not in the original. "randommap" "<map size>" ["<seed>"]: a new random map game (map size 0 Tiny .. 5
+// DEVIATION: not in the original. "randommap" <map size> [<seed>] (in quotes or bare): a new random map game (map size 0 Tiny .. 5
 // Gigantic), the local player and one computer, started as the main screen first opens (EEUIEMSEStartRandomMap), as
 // "loadgame" starts a saved game; the same seed makes the same map (ee/EEUIEMainScreenEvents.h)
 long gCommandLineRandomMap = -1;
@@ -256,6 +263,40 @@ void EEUpdateSavedGames()
     gWorld.mLock->WriteUnlock();
 }
 
+// DEVIATION: not in the original. A command's values (outValues): the ones between quotes, as the original's commands
+// give them (-loadgame "My Game", -randommap "2" "7"), else the words after the command (-randommap 2 7); with
+// inIsOneValue the rest of the argument is one value, its words and all (-loadgame My Game). An argument ends at the
+// next dash outside quotes (EEParseCommandLine), so a value with a dash in it is given in quotes
+static void EECommandValues(const UString& inArgument, const UString& inCommand, bool inIsOneValue,
+                            std::vector<UString>& outValues)
+{
+    std::vector<UString> theTokens;
+    UString theArgument = inArgument;
+    theArgument.Tokenize(sQuote, theTokens);
+    outValues.clear();
+    if (theTokens.size() > 1) {
+        for (unsigned long i = 1; i < theTokens.size(); i += 2)
+            outValues.push_back(theTokens[i]);
+        return;
+    }
+    std::string theRest = (const char*)inArgument + inCommand.GetLength();
+    std::string theWord;
+    for (size_t i = 0; i <= theRest.size(); i++) {
+        bool theIsSpace = i == theRest.size() || theRest[i] == ' ' || theRest[i] == '\t';
+        if (!theIsSpace) {
+            theWord += theRest[i];
+            continue;
+        }
+        if (theWord.empty())
+            continue;
+        if (inIsOneValue && !outValues.empty())
+            outValues.back() += UString(" ") + UString(theWord.c_str());
+        else
+            outValues.push_back(UString(theWord.c_str()));
+        theWord.clear();
+    }
+}
+
 // FUNCTION: EXE 0x52d3a4
 // Returns whether an argument starts with a command (case-insensitively: the argument is lowered first)
 bool EEIsCommand(UString inArgument, UString inCommand)
@@ -353,15 +394,16 @@ bool EEParseCommandLine(const char* inCommandLine)
                 theResult = false;
                 theNoCommand = false;
             } else if (EEIsCommand(theArgument, UString("loadgame"))) {
-                theArgument.Tokenize(sQuote, theTokens);
-                if (theTokens.size() == 2) {
-                    EELoadGameFromCommandLine(theTokens[1]);
+                // DEVIATION: the name in quotes or bare (EECommandValues)
+                EECommandValues(theArgument, UString("loadgame"), true, theTokens);
+                if (theTokens.size() == 1) {
+                    EELoadGameFromCommandLine(theTokens[0]);
                     theNoCommand = false;
                 }
             } else if (EEIsCommand(theArgument, UString("randommap"))) {   // DEVIATION: not in the original
-                theArgument.Tokenize(sQuote, theTokens);
-                if (theTokens.size() == 2 || theTokens.size() >= 4) {
-                    EERandomMapFromCommandLine(atoi(theTokens[1]), theTokens.size() >= 4 ? atoi(theTokens[3]) : -1);
+                EECommandValues(theArgument, UString("randommap"), false, theTokens);
+                if (theTokens.size() >= 1) {
+                    EERandomMapFromCommandLine(atoi(theTokens[0]), theTokens.size() >= 2 ? atoi(theTokens[1]) : -1);
                     theNoCommand = false;
                 }
             } else if (EEIsCommand(theArgument, UString("balancer"))) {

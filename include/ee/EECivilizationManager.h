@@ -6,6 +6,8 @@
 
 #include "ee/EEModData.h"   // DEVIATION (AoC as a mod): EE_DATA, for the variables a native mod reads
 #include <stdint.h>   // int32_t/uint32_t: the on-disk fields' fixed widths
+#include <string>   // DEVIATION: EELoadCivilization's tags
+#include <vector>
 class FSFile;
 
 class EECBUIListBox;
@@ -50,6 +52,9 @@ static_assert(sizeof(EECivilizationCategoryEntry) == 600, "Art of Conquest's on-
 // DEVIATION (AoC as a mod): a record of Empire Earth's dbcivilization.dat: the entry's first 37 levels
 const unsigned long kCivilizationRecordSize = 0x1a0;
 const unsigned long kCivilizationRecordLevels = 37;
+// The first level that is a power, a thing a civilization buys once (Art of Conquest's, and a mod's category's): no
+// value is drawn for it, its name the string IDS_CIV_POWER_BASE + the level (EECBUIListBox); below it, the bonuses
+const unsigned long kCivilizationFirstPowerLevel = 0x26;
 
 class EECivilizationManager {
 public:
@@ -105,7 +110,8 @@ extern const UString kCivilizationsKey;     // 0x5654c0 "Civilizations"
 // directory (gStartupDirectory-based when inX); 0x280840 loads civilization inName from inDirectory (FSPath::FindFile
 // in gDataPath), returns keseOK on success
 UString EEGetCivilizationDirectory(bool inX);
+// DEVIATION: and the tags the file carries after its upgrades (ee/EEModCivilizations.h)
 long EELoadCivilization(const UString& inName, const UString& inDirectory, UWideString& outName,
-                        std::vector<unsigned short>& outUpgrades);
+                        std::vector<unsigned short>& outUpgrades, std::vector<std::string>& outTags);
 
 #endif

@@ -9,3 +9,6 @@ mod_join_same_mods_differ = Te mody mają te same nazwy i wersje, ale nie są ta
 mod_join_mods_match = Twoje mody symulacji zgadzają się z modami gry (%s). Różni się sama gra: jej wersja nie jest wersją gospodarza.
 mod_join_retail_host = Gospodarz używa oryginalnej gry w innej wersji (ta gra próbowała %s).
 mod_join_needs_same_mods = Gra przyjmuje tylko graczy z jej modami symulacji, w tej samej kolejności.
+
+; An upgrade into a unit a mod gives a civilization in place of another (%s: the unit's name)
+mod_upgrade_to = Ulepsz do: %s

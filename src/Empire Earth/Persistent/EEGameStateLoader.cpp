@@ -93,7 +93,6 @@
 #include "ee/EESaveLoad.h"
 #include "ee/EEGameStateLoader.h"
 #include "ee/EEPersistentTag.h"
-#include "ee/EEModProperties.h"
 #include "ee/EEModSaveBlock.h"
 
 void EEReportLoadFailure(const UString& inMessage, bool inArg, ESChecksum* inChecksum);  // 0x148362 (EEWorld.cpp's prototype)
@@ -275,15 +274,16 @@ bool EEGameStateLoader::Load(FSFile& inFile)
     theName = GetSaveTextName(inFile.GetFile(), false);
     sLoadingScenario = EEIsScenarioFile(inFile.GetFile());
     if ((inFile.GetIsOpen() || inFile.Open(kFileAccessRead) == kErrorOK) && theMemory.Load(inFile) == kErrorOK) {
-        // DEVIATION (AoC as a mod): the saved property store's values, from the mods block that follows the save's
-        // own bytes, where the file now stands (ee/EEModSaveBlock.h); nothing when no running mod declared a field
-        if (EEModHasProperties())
-            EEModReadSavedProperties(inFile);
+        // DEVIATION (AoC as a mod): the running mods' state (the saved property store's values, the players'
+        // civilizations), from the mods block that follows the save's own bytes, where the file now stands
+        // (ee/EEModSaveBlock.h); nothing when no running mod keeps any
+        if (EEModHasSavedState())
+            EEModReadSavedState(inFile);
         inFile.Close();
         theResult = this->LoadGame(theMemory, theMemory);
-        // DEVIATION (AoC as a mod): they are the game's, and only they, when the save loaded (ee/EEModProperties.h)
-        if (EEModHasProperties())
-            EEModKeepSavedProperties(theResult);
+        // DEVIATION (AoC as a mod): it is the game's, and only it, when the save loaded (ee/EEModSaveBlock.h)
+        if (EEModHasSavedState())
+            EEModKeepSavedState(theResult);
         theMemory.Close();
     }
     sLoadingScenario = false;

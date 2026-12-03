@@ -9,3 +9,6 @@ mod_join_same_mods_differ = 這些模組的名稱與版本相同，但內容不�
 mod_join_mods_match = 您的模擬模組與本局遊戲一致（%s）。不同的是遊戲本身：它的版本與主機的不同。
 mod_join_retail_host = 主機執行的是另一版本的原版遊戲（本遊戲嘗試了 %s）。
 mod_join_needs_same_mods = 遊戲只接受使用相同模擬模組且順序相同的玩家。
+
+; An upgrade into a unit a mod gives a civilization in place of another (%s: the unit's name)
+mod_upgrade_to = 升級為%s

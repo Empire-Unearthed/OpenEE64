@@ -10,6 +10,7 @@
 #include <string.h>
 #include <charconv>
 #include "lle/UFromChars.h"
+#include "platform/PlatString.h"
 #include <map>
 #include <string>
 #include <vector>
@@ -84,24 +85,6 @@ private:
         mP += n;
         return true;
     }
-    static void Utf8(std::string& ioOut, unsigned long inCode)
-    {
-        if (inCode < 0x80)
-            ioOut += (char)inCode;
-        else if (inCode < 0x800) {
-            ioOut += (char)(0xc0 | (inCode >> 6));
-            ioOut += (char)(0x80 | (inCode & 0x3f));
-        } else if (inCode < 0x10000) {
-            ioOut += (char)(0xe0 | (inCode >> 12));
-            ioOut += (char)(0x80 | ((inCode >> 6) & 0x3f));
-            ioOut += (char)(0x80 | (inCode & 0x3f));
-        } else {
-            ioOut += (char)(0xf0 | (inCode >> 18));
-            ioOut += (char)(0x80 | ((inCode >> 12) & 0x3f));
-            ioOut += (char)(0x80 | ((inCode >> 6) & 0x3f));
-            ioOut += (char)(0x80 | (inCode & 0x3f));
-        }
-    }
     bool Hex4(unsigned long& outCode)
     {
         outCode = 0;
@@ -156,7 +139,7 @@ private:
                     else
                         mP = theSave;
                 }
-                Utf8(outText, theCode);
+                PlatAppendUTF8(outText, theCode);
                 break;
             }
             default:

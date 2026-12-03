@@ -20,6 +20,7 @@
 #include "ee/EECivilization.h"
 #include "ee/EECivilizationManager.h"
 #include "ee/EECBEditableCivilization.h"
+#include "ee/EEModCivilizations.h"   // DEVIATION: a made civilization's tags
 #include "ee/EEStringIDs.h"
 // FUNCTION: EXE 0x67c9db
 // Creates the builder's editable copy of a civilization for a player, starting from its points and name
@@ -38,6 +39,9 @@ bool EECBEditableCivilization::Apply()
     UWideString theName(this->mName);
     bool theResult = false;
     if (this->HasChoices()) {
+        // DEVIATION: the civilization's tags sent first, the file's it was made from (ee/EEModCivilizations.h)
+        if (EEModUsesCivilizationTags())
+            EEModSendCivilizationTags(this->mPlayer, EEModGetBuilderTags());
         NEMessage* theMessage = new EEMCivUpgradesRequested(this->mPlayer, this->mUpgrades, theName, 0);
         if (gCommunications->GetIsMultiplayerSession())
             gCommunications->ProcessLocalUserInput(theMessage, kSlotServer);

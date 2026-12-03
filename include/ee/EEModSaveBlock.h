@@ -53,10 +53,17 @@ long EEModWriteSaveBlock(FSFile& inFile);
 // it names; empty when the save has no block
 void EEModReadSaveBlock(FSFileSpec& inFile, std::vector<EEModSavedMod>& outMods);
 
+// Whether the running mods keep state in a saved game: the saved property store's values (ee/EEModProperties.h), the
+// players' civilizations (ee/EEModCivilizations.h). The game's load asks it first; without it the load is the
+// original's
+bool EEModHasSavedState();
 // The game's load (EEGameStateLoader::Load), right after it read a saved game's own bytes: the block where the file
-// stands, its saved property store's values kept for the store (EEModReadProperties, ee/EEModProperties.h); none
-// when the save has no block, or a block without them
-void EEModReadSavedProperties(FSFile& inFile);
+// stands, its sections given to their parts (EEModReadProperties, EEModReadCivilizations); none when the save has
+// no block, or a block without them
+void EEModReadSavedState(FSFile& inFile);
+// The load done (inLoaded: it worked): the parts keep what the save had, or drop it (EEModKeepSavedProperties,
+// EEModKeepSavedCivilizations)
+void EEModKeepSavedState(bool inLoaded);
 
 // Reads the block where inFile stands, right after a saved game's own bytes (the header check's, ee/EEModSaveLayout.h)
 // -> the mods it names; empty when there is no block there. The position is left where the read stopped.

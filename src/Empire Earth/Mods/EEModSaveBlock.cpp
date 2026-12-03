@@ -8,6 +8,7 @@
 #include "platform/PlatString.h"
 #include "lle/FSFileSpec.h"
 
+#include "ee/EEModCivilizations.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModProperties.h"
 #include "ee/EEModSaveBlock.h"
@@ -21,6 +22,7 @@ static const uint32_t kFormat = 1;
 static const uint32_t kLongestBlock = 0x4000000;   // (a block claiming more is not one)
 // The kinds of the sections that follow the mods (ee/EEModSaveBlock.h)
 static const uint32_t kSectionProperties = 1;   // the saved property store's values
+static const uint32_t kSectionCivilizations = 2;   // the players' civilizations as the mods have them
 
 long EEModWriteSaveBlock(FSFile& inFile)
 {
@@ -42,6 +44,10 @@ long EEModWriteSaveBlock(FSFile& inFile)
     if (EEModHasProperties()) {
         EEModPut32(theBody, kSectionProperties);
         EEModWriteProperties(theBody);
+    }
+    if (EEModHasCivilizationState()) {
+        EEModPut32(theBody, kSectionCivilizations);
+        EEModWriteCivilizations(theBody);
     }
     std::vector<unsigned char> theBlock(kMark, kMark + sizeof(kMark));
     EEModPut32(theBlock, kFormat);
@@ -71,12 +77,14 @@ static void EEModReadBody(FSFile& inFile, std::vector<unsigned char>& outBody)
     }
 }
 
-// The mods a block's body names, and its saved property store's section (empty when it has none)
+// The mods a block's body names, and its sections of the saved property store and of the civilizations (each empty
+// when it has none)
 static void EEModReadMods(const std::vector<unsigned char>& inBody, std::vector<EEModSavedMod>& outMods,
-                          std::vector<unsigned char>& outProperties)
+                          std::vector<unsigned char>& outProperties, std::vector<unsigned char>& outCivilizations)
 {
     outMods.clear();
     outProperties.clear();
+    outCivilizations.clear();
     if (inBody.empty())
         return;
     EEModBlockReader theReader(inBody);
@@ -98,9 +106,13 @@ static void EEModReadMods(const std::vector<unsigned char>& inBody, std::vector<
         theReader.ReadBytes(theSection);
         if (theReader.mIsOK && theKind == kSectionProperties)
             outProperties.swap(theSection);
+        else if (theReader.mIsOK && theKind == kSectionCivilizations)
+            outCivilizations.swap(theSection);
     }
-    if (!theReader.mIsOK)
+    if (!theReader.mIsOK) {
         outProperties.clear();
+        outCivilizations.clear();
+    }
 }
 
 void EEModReadSaveBlock(FSFileSpec& inFile, std::vector<EEModSavedMod>& outMods)
@@ -113,17 +125,35 @@ void EEModReadSaveBlock(FSFileSpec& inFile, std::vector<EEModSavedMod>& outMods)
         EEModReadBody(inFile, theBody);
     inFile.SetPosition(0, kFileOriginBegin, false);
     std::vector<unsigned char> theProperties;
-    EEModReadMods(theBody, outMods, theProperties);
+    std::vector<unsigned char> theCivilizations;
+    EEModReadMods(theBody, outMods, theProperties, theCivilizations);
 }
 
-void EEModReadSavedProperties(FSFile& inFile)
+bool EEModHasSavedState()
+{
+    return EEModHasProperties() || EEModKeepsCivilizations();
+}
+
+void EEModReadSavedState(FSFile& inFile)
 {
     std::vector<unsigned char> theBody;
     EEModReadBody(inFile, theBody);
     std::vector<EEModSavedMod> theMods;
     std::vector<unsigned char> theProperties;
-    EEModReadMods(theBody, theMods, theProperties);
-    EEModReadProperties(theProperties);
+    std::vector<unsigned char> theCivilizations;
+    EEModReadMods(theBody, theMods, theProperties, theCivilizations);
+    if (EEModHasProperties())
+        EEModReadProperties(theProperties);
+    if (EEModKeepsCivilizations())
+        EEModReadCivilizations(theCivilizations);
+}
+
+void EEModKeepSavedState(bool inLoaded)
+{
+    if (EEModHasProperties())
+        EEModKeepSavedProperties(inLoaded);
+    if (EEModKeepsCivilizations())
+        EEModKeepSavedCivilizations(inLoaded);
 }
 
 void EEModReadSaveBlockHere(FSFile& inFile, std::vector<EEModSavedMod>& outMods)
@@ -131,7 +161,8 @@ void EEModReadSaveBlockHere(FSFile& inFile, std::vector<EEModSavedMod>& outMods)
     std::vector<unsigned char> theBody;
     EEModReadBody(inFile, theBody);
     std::vector<unsigned char> theProperties;
-    EEModReadMods(theBody, outMods, theProperties);
+    std::vector<unsigned char> theCivilizations;
+    EEModReadMods(theBody, outMods, theProperties, theCivilizations);
 }
 
 static void EEModListAdd(std::string& ioList, const std::string& inItem)

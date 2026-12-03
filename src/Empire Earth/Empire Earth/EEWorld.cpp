@@ -121,6 +121,7 @@
 #include "ee/EEE2DLightGlow.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EEModEvents.h"
+#include "ee/EEModCivilizations.h"
 #include "ee/EEModProperties.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
 #include "ee/EEUIEMainScreenEvents.h"   // DEVIATION: the command line's "randommap" (gCommandLineRevealMap)
@@ -478,6 +479,9 @@ void EEWorld::Clear()
     // a saved game loads, whose values its load has just put in; nothing when no running mod declared a field
     if (EEModHasProperties() && !this->mLoadingSavedGame)
         EEModClearPropertyValues();
+    // DEVIATION: the players' civilizations as the mods have them go with the game too (ee/EEModCivilizations.h)
+    if (EEModKeepsCivilizations() && !this->mLoadingSavedGame)
+        EEModClearCivilizations();
     this->mClearing = false;
 }
 

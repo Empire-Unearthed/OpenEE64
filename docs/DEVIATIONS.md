@@ -191,7 +191,8 @@ is not listed (it goes back to the original's behaviour).
   `EEUIEMSEStartRandomMap` (`EEUIEMainScreenEvents.cpp`, `EEUIESinglePlayerLoadEvents.cpp`), `EEWorld`'s start
   (`EEWorld.cpp`, `gCommandLineRevealMap`).
 - **The original's behaviour:** no such command.
-- **What we do:** `-randommap "<map size>" ["<seed>"]` (0 Tiny to 5 Gigantic) starts, as the main screen first opens, a
+- **What we do:** `-randommap <map size> [<seed>]` (0 Tiny to 5 Gigantic; the values bare or in quotes,
+  `EECommandValues`) starts, as the main screen first opens, a
   new random map game of the last game's options at that size, the local player and one computer, with that seed (the
   same seed, the same map). The local player has the whole map explored and in sight, as with "my name is methos", and
   the view starts on the map's middle: a map to measure the drawing of the whole of it by.
@@ -207,8 +208,11 @@ is not listed (it goes back to the original's behaviour).
   menu stayed.
 - **What we do:** the saved game is remembered and the game starts as without a command. The main screen, as it first
   opens, posts an event (`EEUIEMSELoadSavedGame`) that loads it from the interface's loop with the Load button's own
-  code (the file found as the original finds it, in Saved Games, by its whole name): the screen first opens before
-  that loop runs, and a load started then never came either.
+  code (the file found as the original finds it, in Saved Games): the screen first opens before that loop runs, and
+  a load started then never came either. The name may be given bare as well as in quotes (`-loadgame My Game`, the
+  rest of the argument: `EECommandValues`), and without its extension, which is then added (`.ees`,
+  `gSavedGameExtension`); the original took only a quoted name, whole. A name with a dash in it is still given in
+  quotes: the command line's arguments end at a dash outside quotes.
 - **Off switch:** none (without the command, nothing changes).
 
 ## Skip Intro Movies
@@ -1385,11 +1389,16 @@ the running mods that require it.
 ### `civilization_applied`
 
 - **Where:** `EEMCivUpgradesPurchased::Execute` (`src/Empire Earth/Communications/EEMessage.cpp`), after the
-  upgrades are applied. The function is one text for both games: the event is announced in both builds.
+  upgrades are applied; and `EEApplyCivilizationFile` (`src/Empire Earth/Civilization Builder/EECBCivilizationFiles.cpp`),
+  after a civilization file is applied. Both functions are one text for both games: the event is announced in both
+  builds.
 - **The original's behaviour:** the civilization a player chose (its name and bought upgrades) is applied to the
-  player, once when civilizations are bought.
-- **What we do:** then the running mods' handlers of the event are called with the player.
-- **Consequences:** none without a handler (one test).
+  player, once when civilizations are bought; a civilization file is applied to a player: the computer player's
+  random one as it starts (`EEComputerPlayer::ChooseCivilization`), a campaign's, and the scenario editor's choice.
+- **What we do:** then the running mods' handlers of the event are called with the player. Not in the scenario
+  editor (`EEModAnnounceCivilizationApplied`): no game runs there, and its players' civilizations are the scenario's.
+- **Consequences:** none without a handler, or a mod that declares a civilization's tag or trait, whose traits are
+  applied first (`EEModHearsCivilizationApplied`, one test; the entry "A civilization to the mods").
 - **Off switch:** no running mod with a handler of the event.
 
 ### `player_tick`
@@ -3988,18 +3997,6 @@ no line here.
   0x664be9; marked simulation): Radius 0 is always within; an effect whose unit set is not 4 stops at the continent's
   edge (a space dock or turret carried by a unit passes on its owner's planet); AoC's signature takes the unit. No
   general form carries it: the area test is code; the signature is wider in AoC.
-- `EECivilizationManager::Load` (`src/Empire Earth/Civilization Builder/EECivilizationManager.cpp`, Empire Earth.exe
-  0x669292; marked simulation): after the categories Art of Conquest adds a "Special Powers" category built from the
-  civ powers table and world value 0x56; carried by the module's own text (`src/Art of Conquest/Mod/
-  EEAoCCivilization.cpp`: Art of Conquest's text, reading the one exe's 37-level record), since Art of Conquest's
-  reads 60 levels a record and the one exe's file holds 37 (the entry "Civilization powers on offer and given under
-  the mod").
-- `EECivilizationManager::ApplyUpgradeLevel` (`src/Empire Earth/Civilization Builder/EECivilizationManager.cpp`,
-  Empire Earth.exe 0x669b64; marked simulation): the levels 0x26..0x3c (Art of Conquest's civilization powers) apply
-  a power through the powers' manager (`gCivPowersManager.ApplyPower`) and return; the owner's ruling of 2026-11-23
-  (the design's section 53). Carried by the module's own text (the levels 0x26..0x3c, then the game's text), since
-  Art of Conquest's whole text called a selection outline of its own (`EESelectedGroup::ShowSelectionAreas`, which
-  keeps to a continent): the entry "Civilization powers on offer and given under the mod".
 - `EEMBuildUnit::Execute` (`src/Empire Earth/Communications/EEMessage.cpp`, Empire Earth.exe 0x4b3d85; marked
   simulation): while a capitol stands Art of Conquest refuses only the capitol type, base every type the Citizen node
   holds; not carried: adopt (a) would need a data fact that the node holds the capitol alone, not evaluated.
@@ -5113,9 +5110,6 @@ no line here.
 - `EECBUIListBox::DrawCategoryLine` (`src/Empire Earth/Civilization Builder/EECBUIListBox.cpp`, Empire Earth.exe
   0x665f0a; marked presentation): The civilization builder shows the special powers' category in bold. No general form
   carries it: a draw of the builder's list, code; it writes nothing the game reads.
-- `EECBUIListBox::DrawUpgradeLine` (`src/Empire Earth/Civilization Builder/EECBUIListBox.cpp`, Empire Earth.exe
-  0x665fc7; marked presentation): The civilization builder shows no number beside a special power. No general form
-  carries it: a draw of the builder's list, code.
 - `EECBUIListBox::SortLines` (`src/Empire Earth/Civilization Builder/EECBUIListBox.cpp`, Empire Earth.exe 0x666bc1;
   marked presentation): The civilization builder lists the special powers first. No general form carries it: the order
   is a comparator in code.
@@ -8904,3 +8898,102 @@ nothing else and are gone.
   not Gulim's, SimSun's or MingLiU's. The Art of Conquest mod's tables do not take a translation's epoch titles, so
   that they are the same in every language.
 - **Off switch:** none; an English install, or one with no `Language` folder, is in English.
+
+## A civilization to the mods: its tags, its traits, and the mods' categories of upgrades (2026-12-02)
+
+- **Code:** the mod layer's new units `src/Empire Earth/Mods/EEModCivilizations.cpp` (tags, traits, a unit replaced,
+  the saved part), `EEModCivilizationTags.cpp` (a civilization file's block, the tags message) and
+  `EEModCivilizationCategories.cpp` (the mods' categories), all of `include/ee/EEModCivilizations.h`; the script's
+  `ee.civilization`, `ee.civilization_tag`, `ee.trait`, `ee.civ_builder.category`, the player's `tags`, `has_tag`,
+  `add_tag`, `give_trait`, `replace_unit` (`EEModScript.cpp`); `EEModHost::mAddCivilizationCategory`
+  (`ee/EEModNative.h`); the mods block's section 2 (`ee/EEModSaveBlock.h`); the message kind 0xfc
+  (`kMessageCivilizationTags`, `ee/EEModJoin.h`; `ee/EEMessage.h`: a mod's own kinds are 0xaf..0xfb). The original's
+  functions, each with its `DEVIATION` line:
+  - `EECivilizationManager::Load` (Empire Earth.exe 0x669292): no longer marked `EE_OVERRIDABLE`, its ledger line gone;
+    after the file's categories it adds the mods' (`EEModMakeCivilizationCategories`), numbered after the last the file
+    added, and a category has all 60 levels while a mod adds one (`mLevelCount`), else the file's 37.
+  - `EECivilizationManager::ApplyUpgradeLevel` (0x669b64): no longer marked, its ledger line gone; its text unchanged.
+  - `EECBProcessUpgrade` (0x6823e2, 0x682409): it carries the upgrade's category (`mCategory`, from `ApplyUpgrade`), and
+    `Execute` lets the mod whose category it is apply the level (`EEModApplyCivilizationLevel`) before the game does.
+  - `EECBUIListBox::FormatUpgrade` (0x67dd4f): a mod's category's level is named by the mod
+    (`EEModGetCivilizationLevelNameID`), every other as before.
+  - `EECBUIListBox::DrawUpgradeLine` (0x665fc7): Art of Conquest's text in both games (no value drawn for a level from
+    0x26, which only a mod's category has), no longer marked, its ledger line gone.
+  - `EELoadCivilization` (0x680840), `CivBuilderLoadCivilization`, `CivBuilderWriteCivilization` (0x6802ef),
+    `CivBuilderCreateCivilization` (0x680ffd), `EEApplyCivilizationFile` (0x6806e7) (`EECBCivilizationFiles.cpp`),
+    `EECBEditableCivilization::Apply` and `EEUIEPDCSOk` (`EEUIEPDCSEvents.cpp`): a civilization file's tags and its
+    mods' categories' upgrades read, written, sent and given to the player (below). `EELoadCivilization` reads the
+    file through `EEModReadCivilizationFile`, the one reader of a declared civilization's file too: the name bounded
+    by its buffer (the original read any length into 0x200 bytes), a list number kept by one rule (below).
+  - `EEMCivUpgradesPurchased::Execute` and `EEApplyCivilizationFile`: `civilization_applied` is announced while a mod
+    declares a tag or a trait too (`EEModHearsCivilizationApplied`), the civilization's traits applied first.
+  - `EEEvent::RunEffect` (one text, Art of Conquest's): effect 2 runs again for a unit a player has in place of the
+    effect's; effect 19 converts as the player's civilization has its units (`EEModConvertEventUnits`).
+  - `EEWorld::Clear`: the players' civilizations as the mods have them go with the game, but while a saved game loads.
+  - `EEGameStateLoader::Load`: the mods block's state is read before the save's own bytes load and kept once they did
+    (`EEModReadSavedState`, `EEModKeepSavedState`); the properties' own include gone with the call that needed it.
+  - The Art of Conquest module: its `EECivilizationManager::Load`, `ApplyUpgradeLevel` and the alias of the game's text
+    are gone; it adds its powers' category through the host (`EEAoCRegisterPowersCategory`,
+    `src/Art of Conquest/Mod/EEAoCCivilization.cpp`), and `module.build` lists `EECivilizationManager::Load` as one text
+    for its callers (`Same`).
+- **The original's behaviour:** a civilization is its name and its bought upgrades. Empire Earth's categories are the
+  file's; Art of Conquest's `Load` appends its "Special Powers" category (levels 0x26..0x3c, its cost world value 0x56)
+  and its `ApplyUpgradeLevel` applies those levels through the powers' manager.
+- **What we do:**
+  - A civilization has tags, which name what it is in no language: a premade's file name, the tags a mod gives that
+    premade, the tags a made civilization's file carries after its upgrade list (where the original stops reading: the
+    file's own layout is unchanged), and a handler's. A trait (a unit replaced: the player's technology that makes one
+    unit makes another, with its name, picture and costs) is given free by a tag, by a handler, or bought.
+  - A mod adds a category of upgrades: a module through the host, a script with `ee.civ_builder.category`, whose
+    powers are traits a civilization buys. The game's table keeps its 35 categories (the file's 25 leave 10); one that
+    finds the table full is left out, logged. A file keeps the upgrades of the game's own 25 categories in its list,
+    by number, as the original binaries read them; an upgrade of a mod's category (a table row's, a module's, a
+    script's) it names in the block after the list, by its category's name and its level's string key, since its
+    number depends on the mods that run (as an epoch is named, not numbered). On reading, a name becomes the number it
+    has with the mods running now; one no running mod has is left out, logged. A list number is kept when its
+    category's number never moves: one of the file's categories, or a mod's that asks for its number and has it (Art
+    of Conquest's powers ask for 27, after its file's 27, as retail numbers them, and are placed before any other
+    mod's category; logged when the number cannot be had); any other is left out, logged.
+  - A made civilization's tags travel in a message of their own (0xfc), sent before its purchase is requested, so
+    that the purchase finds them and applies their traits; one that comes after it applies them to the civilization
+    already applied. Only while a running mod declares a tag or a trait; the saved game keeps the players' tags, given traits and replaced units in the mods
+    block's section 2, only when there is any.
+- **Consequences:** none without a mod that declares a tag, a trait or a category (each opening tests that first): no
+  message, no section, no file block, the 37 levels. Art of Conquest's powers are its category added the registry's
+  way, with the same number (after the file's 25), ids, cost, levels and 60 levels a category, applied in the same
+  order (the category's own levels by the module, every other by the game): its games play as before. One difference,
+  in a hand-made file only: a level 0x26..0x3c of a category other than the powers' no longer applies a power (Art of
+  Conquest's text tested the level alone); no builder writes one. A civilization this builder saves with Art of
+  Conquest's Spaceships, Space Fighters or powers holds those in the block: retail Art of Conquest reads the list
+  alone and sees the civilization without them (its own builder's files, which hold them in the list, still read
+  here: the list number of a category whose number never moves is taken as it is). A list number of a category that
+  is not there (a retail Art of Conquest file read without the mod) is left out, logged, rather than sent to the host
+  as an upgrade no category has.
+- **Off switch:** no running mod that declares a tag, a trait or a category of civilization upgrades.
+
+## A mod declares a premade civilization (2026-12-02)
+
+- **Code:** `src/Empire Earth/Mods/EEModPremadeCivilizations.cpp` (new) and `include/ee/EEModCivilizations.h`; the
+  script's `ee.add_civilization` and `ee.has_civilization` (`EEModScript.cpp`). The original's functions, each with
+  its `DEVIATION` line:
+  - `EECivilizationManager::LoadPremadeCivilizations` (0x681672): before the sort, the declared civilizations' rows get
+    their checksums (`EEModMakeDeclaredCivilizations`), their upgrades then known by number.
+  - `EELoadCivilization` (0x680840): a declared civilization's name and upgrades come from its declaration
+    (`EEModLoadDeclaredCivilization`) before any file is looked for.
+  - `EEComputerPlayer::ChooseCivilization`: the declared civilizations whose `computers` epochs hold the epoch join
+    the list it picks from (`EEModAddComputerCivilizations`).
+- **The original's behaviour:** a premade civilization is a row of `dbpremadecivs.dat` and a `.civ` file of its name in
+  `Data\Civilizations`; the row's checksum is the file's (`MatchesPremadeCivilization`: the upgrades' count, the
+  name's characters, the upgrades' ids). The computer player picks from a list per epoch in its code.
+- **What we do:** a mod declares a premade civilization by its file name, its name's and era's string keys and its
+  upgrades (by category name and level key, or a `.civ` file of the mod's own). The first declaration of a name stands:
+  the game's own rows come first, then the mods in load order; a later one is left out, logged. The row is made by the
+  script (a copy of the last of its era, its index the next); its checksum is the game's formula over the upgrades
+  the running mods have, once the categories are loaded. An upgrade no running mod has is left out, logged. Art of
+  Conquest's Japan and Korea are declared this way (`tools/data_mod.py`), and its mod ships no `japan.civ` or
+  `korea.civ`.
+- **Consequences:** none for the game's own civilizations. A declared civilization travels and saves as a made one
+  does, its name and its upgrades: no new message, no save change. Art of Conquest's Japan and Korea have retail's
+  rows, checksums and upgrades in retail's order (the proof of `tools/data_mod.py`), so a game with retail players is
+  unchanged. A row's unused database id (`mUnusedDatabaseID`, which nothing reads) is the copied row's, not the next.
+- **Off switch:** no running mod declares a premade civilization.

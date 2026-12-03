@@ -8,6 +8,8 @@ struct EEModHost;
 
 // The civilization powers' handlers of the game's hooks registered for inMod (EEAoCCivPowers.cpp)
 void EEAoCRegisterCivPowers(const EEModHost* inHost, const EEMod& inMod);
+// The civilization powers' category of upgrades added for inMod (EEAoCCivilization.cpp)
+void EEAoCRegisterPowersCategory(const EEModHost* inHost, const EEMod& inMod);
 // Art of Conquest's own classes registered for inMod, each where the game makes its kind (EEAoCClasses.cpp)
 void EEAoCRegisterClasses(const EEModHost* inHost, const EEMod& inMod);
 // Art of Conquest's airplane family registered for inMod: its airplane, flying animal and planet spaceship, the

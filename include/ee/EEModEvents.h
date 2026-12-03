@@ -30,8 +30,9 @@
 // the store either (EEModIsOutsideSimulation).
 //
 // What a script's handler may call: a table read (a thing's fields, kind:rows(), find, count, ee.epochs.bronze), the
-// saved property store read and written (ee.properties, the simulation's handlers alone writing it), ee.setting,
-// ee.log (print), ee.mods.active and ee.mod's id, name, version and folder. What is this machine's alone (ee.store,
+// saved property store read and written (ee.properties, the simulation's handlers alone writing it), a player's
+// civilization and technologies read and changed (ee.player, ee/EEModPlayers.h: a simulation mod's simulation handlers
+// alone changing them), ee.setting, ee.log (print), ee.mods.active and ee.mod's id, name, version and folder. What is this machine's alone (ee.store,
 // ee.machine, ee.net) also from a handler that is not the simulation's (lobby_key_needed's, the presentation's), but
 // never from tech_cost's, can_afford's or can_convert's, whose answers the simulation takes too. The rest is taken
 // only while the mod's scripts first run, and from a handler is an error: ee.on, ee.properties' declaration, a table
@@ -154,6 +155,8 @@ void EEModDropScriptHandlers();
 // ee/EEModProperties.h; a script's handler may use ee.store, ee.machine and ee.net only then, never tech_cost's,
 // can_afford's or can_convert's: Mods/EEModScript.cpp)
 bool EEModIsOutsideSimulation();
+// Whether the scenario editor is open: no game runs, and its players and their technologies are the scenario's
+bool EEModIsInScenarioEditor();
 // Whether the event inName's handlers run outside the simulation while the simulation takes their answers too: the
 // interface asks them as well (tech_cost, can_afford, can_convert)
 bool EEModIsAskedBySimulationToo(const char* inName);
@@ -227,7 +230,10 @@ void EEModAnnounceProjectileHit(EEComplexUnit* inProjectile);
 void EEModAnnounceCargoLoaded(EEComplexUnit* inContainer, EEComplexUnit* inCargo);
 void EEModAnnounceCargoUnloaded(EEComplexUnit* inContainer, EEComplexUnit* inCargo);
 void EEModAnnouncePlayersCreated();
+// (the civilization's traits the mods declared applied first: ee/EEModCivilizations.h; the game asks
+// EEModHearsCivilizationApplied before it calls)
 void EEModAnnounceCivilizationApplied(EEPlayer* inPlayer);
+bool EEModHearsCivilizationApplied();
 // every player of the world in turn, nature (player 0) first
 void EEModAnnouncePlayerTick();
 long EEModAskDamageDealt(EEComplexUnit* inUnit, EEUnit* inTarget, long inDamage);

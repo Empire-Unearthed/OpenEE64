@@ -122,6 +122,8 @@ void EEModClearStrings();
 // key itself when neither file has it. The texts the game adds to the original's (the join refusal's) are there, not
 // in the code; they are no strings of the string table and take no id
 std::string EEModGameString(const char* inKey);
+// A text of the game's (its code page) as a script is given it: UTF-8
+std::string EEModScriptText(const char* inText);
 // A text a running mod gave the string inID, else the install's language's (UResourceFile::sStringOverride) -> false
 // when neither did
 bool EEModGetText(long inID, UWideString& outString);

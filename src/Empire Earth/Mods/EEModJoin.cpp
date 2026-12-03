@@ -18,6 +18,7 @@
 #include "ee/EEClient.h"
 #include "ee/EEMessage.h"
 #include "ee/EEClassRegistry.h"
+#include "ee/EEModCivilizations.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModJoin.h"
 #include "ee/EEJoinIdentity.h"
@@ -260,13 +261,23 @@ static NEMessage* EEModBuildSettingsMessage(unsigned char* inMemory)
     return new EEMModSettings(inMemory);
 }
 
+static NEMessage* EEModBuildTagsMessage(unsigned char* inMemory)
+{
+    // (as the settings message: the original's kind again once every simulation mod is left out)
+    if (!EEModRunsSimulation())
+        return EEMessage::BuildEEMessage(inMemory);
+    return EEModBuildCivilizationTagsMessage(inMemory);
+}
+
 void EERegisterMessageClasses()
 {
     // (only when a simulation mod runs this start: with none the kind is the original's, which the game's factory
     // alone makes, and a retail player's game may be in this one. The running mods were fixed before this by
     // EEModDatabase::Start, which runs EEModManager::Startup ahead of the registrations)
-    if (EEModRunsSimulation())
+    if (EEModRunsSimulation()) {
         gMessageClasses.RegisterOwn(kMessageModSettings, EEModBuildSettingsMessage);
+        gMessageClasses.RegisterOwn(kMessageCivilizationTags, EEModBuildTagsMessage);
+    }
 }
 
 // The bytes of the whole characters in the first inBytes of inText (a value is cut between characters, never inside one)

@@ -13,6 +13,37 @@
 #include "lle/GETextureCoordinate.h"
 #include "lle/GE3DPlane.h"
 #include "lle/GETerrainMesh.h"
+#include "lle/GESurface.h"
+#include "lle/GETextureManager.h"
+#include "lle/GETexture.h"
+#include "GEWindow.h"
+#include "lle/GEScreen.h"
+#include "lle/GEViewport.h"
+#include "lle/GEVertexArray.h"
+#include "lle/GERasterizer.h"
+#include "lle/GERhombus.h"
+#include "lle/GEBitmap.h"
+#include "lle/FSFileSpec.h"
+#include "lle/FSArchive.h"
+#include "lle/FSPath.h"
+#include "lle/TMPoll.h"
+#include "lle/TSCriticalSection.h"
+#include "lle/TSScheduler.h"
+#include "lle/SESample.h"
+#include "lle/SESMInstanceNode.h"
+#include "lle/SESoundManager.h"
+#include "lle/Input System.h"
+#include "lle/ISKeyboard.h"
+#include "lle/ISMouse.h"
+#include "lle/UIControl.h"
+#include "lle/UIEvent.h"
+#include "lle/UIEntityGroup.h"
+#include "lle/UIBackground.h"
+#include "lle/UIFontTable.h"
+#include "lle/UIHotKey.h"
+#include "lle/UIIMECandidate.h"
+#include "lle/UIForm.h"
+#include "lle/UIManager.h"
 #include "platform/PlatString.h"
 
 #include "ee/EEPlayer.h"
@@ -20,6 +51,8 @@
 #include "ee/RTSWorld.h"
 #include "ee/EEWorld.h"
 #include "ee/EmpireEarth.h"
+#include "ee/EEUIManager.h"
+#include "ee/EEModCivilizations.h"
 #include "ee/EEModEvents.h"
 #include "ee/EEModManager.h"
 
@@ -72,7 +105,8 @@ const EEModEvent kModEvents[kModEventCount] = {
      "The players of a new game were made, their units placed and their tech trees set up, before the game "
      "starts."},
     {"civilization_applied", "player",
-     "A player's civilization (its name and the upgrades bought for it) was applied to the player."},
+     "A player's civilization (its name and the upgrades bought for it) was applied to the player: one the player "
+     "chose, or the computer player's or the campaign's (not in the scenario editor)."},
     {"player_tick", "player",
      "Every tick of a game, for every player in turn (nature, player 0, first), before the units move."},
     {"damage_dealt", "unit, target, damage -> damage",
@@ -143,6 +177,11 @@ struct EEModOutsideSimulation {
 bool EEModIsOutsideSimulation()
 {
     return tOutsideSimulation != 0;
+}
+
+bool EEModIsInScenarioEditor()
+{
+    return gUIManager != NULL && gUIManager->GetInScenarioEditor();
 }
 
 bool EEModIsAskedBySimulationToo(const char* inName)
@@ -520,10 +559,17 @@ void EEModAnnouncePlayersCreated()
     EEModFireEvent("players_created");
 }
 
+bool EEModHearsCivilizationApplied()
+{
+    return gModHandlers[kModEventCivilizationApplied] != NULL || EEModUsesCivilizationTags();
+}
+
 void EEModAnnounceCivilizationApplied(EEPlayer* inPlayer)
 {
-    if (gLoadingSavedGame)
+    // (nor while the scenario editor sets a player's civilization: no game runs, and its players are the scenario's)
+    if (gLoadingSavedGame || EEModIsInScenarioEditor())
         return;
+    EEModApplyCivilizationTraits(inPlayer);
     EEModScriptCall theCall;
     EEModGivePlayer(theCall, inPlayer);
     for (EEModHandler* theHandler = gModHandlers[kModEventCivilizationApplied]; theHandler != NULL;

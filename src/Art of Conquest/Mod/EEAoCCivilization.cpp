@@ -1,14 +1,12 @@
 // EEAoCCivilization: the civilization powers on offer and given (new unit, not in the original game). Art of
-// Conquest's build has these texts in its own units and compiles none of this one; the module defines the game's
-// marked EECivilizationManager::Load (Art of Conquest's text, reading the one exe's record) and ApplyUpgradeLevel
-// (ee/EEModOverride.h; the game's own text and Art of Conquest's lines more), since the civilization file the one
-// exe reads is Empire Earth's layout (37 levels a record: the mod's data writes it so), not Art of Conquest's, whose
-// text reads 60:
-//   - Load: Art of Conquest's text: the file's categories, then the powers' category (one level per power,
-//     0x26..0x3c, its cost world value 0x56), and a category's levels all 60 (mLevelCount);
-//   - ApplyUpgradeLevel: the levels 0x26..0x3c apply their power (ApplyPower, below), every other level the game's;
-//   - MakePowerUpgrade: the powers' category's upgrade of a power (Art of Conquest's text, with the category Load
-//     records here);
+// Conquest's build has these texts in its own units and compiles none of this one; the module adds the powers'
+// category to the game's (ee/EEModCivilizations.h), which Art of Conquest's EECivilizationManager::Load makes after the
+// file's categories and its ApplyUpgradeLevel applies:
+//   - the category: one level per power, 0x26..0x3c, its cost world value 0x56 (the game gives every category all 60
+//     levels while a mod adds one, the number Art of Conquest's record has);
+//   - its levels 0x26..0x3c apply their power (ApplyPower, below), every other level the game's;
+//   - MakePowerUpgrade: the powers' category's upgrade of a power (Art of Conquest's text, with the category's number
+//     recorded as it is made);
 //   - EECivPowersManager::ApplyPower: Art of Conquest's text, but the research of the power's technology, which is the
 //     one exe's EETechTree::Research (Art of Conquest's takes a researching unit too, here none).
 #include <windows.h>
@@ -82,85 +80,60 @@
 #include "ee/EECivilizationManager.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EETechTreeTechID.h"
-#include "ee/EEModOverride.h"   // EE_MOD_DECORATED
+#include "ee/EEModNative.h"
+#include "EEAoCMod.h"
 
-// The game's own text of ApplyUpgradeLevel (ee/EEModOverride.h: F$base)
-extern "C" void EEAoCApplyUpgradeLevelBase(EECivilizationManager* inThis, EEUnitClassUpgrade* inUpgrade,
-                                           unsigned long inIndex, long inUnitType, float inValue, EEPlayer* inPlayer)
-    __asm__(EE_MOD_DECORATED("?ApplyUpgradeLevel@EECivilizationManager@@QEAAXPEAVEEUnitClassUpgrade@@KJMPEAVEEPlayer@@@Z$base",
-                              "_ZN21EECivilizationManager17ApplyUpgradeLevelEP18EEUnitClassUpgrademlfP8EEPlayer$base"));
-
-// the civilization powers' category index (0x965568; set by Load, read by MakePowerUpgrade)
+// the civilization powers' category index (0x965568; set as the category is made, read by MakePowerUpgrade)
 static unsigned long sPowersCategory;
-// the civilization powers' level value (0x44bfcc; Load) (provisional name)
+// the civilization powers' level value (0x44bfcc) (provisional name)
 static const float kPowerLevelValue = 0.01f;
 
-// Art of Conquest's EECivilizationManager::Load (0x681514), whole: the categories of the file, then, whenever the
-// file's count was read, the civ powers category (one level per power 0x26..0x3c, cost from world table entry 0x56),
-// numbered after the last category this read added. Two lines are the one exe's: a record is Empire Earth's
-// layout (kCivilizationRecordSize, the mod's data writes it so), and a category has all 60 levels (mLevelCount), the
-// number Art of Conquest's record has.
-long EECivilizationManager::Load(FSFile* inFile)
+// The civilization powers' category, as Art of Conquest's EECivilizationManager::Load (0x681514) makes it after the
+// file's categories: one level per power 0x26..0x3c, its cost world table entry 0x56
+static void EEAoCMakePowersCategory(unsigned long inCategory, EECivilizationCategoryEntry& ioEntry)
 {
-    long theLastU00 = 0;
-    long theLastU04 = 0;
-    unsigned long theCount = 0;
-    inFile->Open(kFileAccessRead);
-    long theResult = inFile->Read(theCount);
-    if (theResult == kErrorOK) {
-        for (unsigned long i = 0; i < theCount; i++) {
-            EECivilizationCategoryEntry theEntry;
-            unsigned long theRead;
-            memset(&theEntry, 0, sizeof(EECivilizationCategoryEntry));
-            theResult = inFile->Read(reinterpret_cast<unsigned char*>(&theEntry), kCivilizationRecordSize, theRead);
-            if (!(theEntry.mIndex > 0))
-                continue;
-            this->AddCategory(theEntry);
-            theLastU00 = theEntry.mDatabaseID;
-            theLastU04 = theEntry.mIndex;
-        }
-        // the civilization powers' category: one level per power 0x26..0x3c
-        EECivilizationCategoryEntry thePowers;
-        memset(&thePowers, 0, sizeof(EECivilizationCategoryEntry));
-        thePowers.mDatabaseID = theLastU00 + 1;
-        thePowers.mIndex = theLastU04 + 1;
-        thePowers.mNameID = IDS_SPECIAL_POWERS;
-        thePowers.mUnitSet = 0x66;
-        thePowers.mCost = gWorldTable.GetLongValue(0x56);
-        EECivilizationUpgradeValue* theLevel = &thePowers.mLevels[0x25];
-        unsigned long j = 0;
-        while (j < 0x17) {
-            EECivPower thePower = *gCivPowersManager.GetPowerRecord(j + 0x26);
-            j++;
-            theLevel->mBonus = thePower.mBonus;
-            theLevel->mValue = kPowerLevelValue;
-            theLevel++;
-        }
-        sPowersCategory = this->mCategoryCount;
-        this->AddCategory(thePowers);
+    ioEntry.mNameID = IDS_SPECIAL_POWERS;
+    ioEntry.mUnitSet = 0x66;
+    ioEntry.mCost = gWorldTable.GetLongValue(0x56);
+    EECivilizationUpgradeValue* theLevel = &ioEntry.mLevels[kCivilizationFirstPowerLevel - 1];
+    unsigned long j = 0;
+    while (j < 0x17) {
+        EECivPower thePower = *gCivPowersManager.GetPowerRecord(j + kCivilizationFirstPowerLevel);
+        j++;
+        theLevel->mBonus = thePower.mBonus;
+        theLevel->mValue = kPowerLevelValue;
+        theLevel++;
     }
-    // (a category's levels: Art of Conquest's record's 60)
-    this->mLevelCount = sizeof(EECivilizationCategoryEntry::mLevels) / sizeof(EECivilizationUpgradeValue);
-    inFile->Close();
-    return theResult;
+    sPowersCategory = inCategory;
+}
+
+// The powers' category's level bought, as Art of Conquest's EECivilizationManager::ApplyUpgradeLevel (0x681ed3)
+// applies it: levels 0x26..0x3c the civ power, every other level the game's
+static bool EEAoCApplyPowersLevel(unsigned long inCategory, EEUnitClassUpgrade* inUpgrade, unsigned long inIndex,
+                                  long inUnitType, float inValue, EEPlayer* inPlayer)
+{
+    if (inIndex >= kCivilizationFirstPowerLevel && inIndex <= 0x3c) {
+        gCivPowersManager.ApplyPower(inPlayer, inIndex);
+        return true;
+    }
+    return false;
+}
+
+void EEAoCRegisterPowersCategory(const EEModHost* inHost, const EEMod& inMod)
+{
+    EEModCivilizationCategory theCategory;
+    theCategory.mName = "Special Powers";
+    theCategory.mNumber = 27;   // (Art of Conquest's: after its file's 27 categories, as its upgrades' ids have it)
+    theCategory.mMake = EEAoCMakePowersCategory;
+    theCategory.mApplyLevel = EEAoCApplyPowersLevel;
+    theCategory.mLevelNameID = NULL;   // (the game names a power: IDS_CIV_POWER_BASE and on)
+    inHost->mAddCivilizationCategory(inMod, theCategory);
 }
 
 // Art of Conquest's EECivilizationManager::MakePowerUpgrade (0x681db1): the upgrade id of a civ power from its index
 unsigned long EECivilizationManager::MakePowerUpgrade(unsigned char inIndex)
 {
     return (inIndex & 0x3f) + (sPowersCategory << 6);
-}
-
-// Art of Conquest's EECivilizationManager::ApplyUpgradeLevel (0x681ed3): levels 0x26..0x3c apply the civ power; every
-// other level is the game's own text
-void EECivilizationManager::ApplyUpgradeLevel(EEUnitClassUpgrade* inUpgrade, unsigned long inIndex, long inUnitType,
-                                              float inValue, EEPlayer* inPlayer)
-{
-    if (inIndex > 0x25 && inIndex <= 0x3c) {
-        gCivPowersManager.ApplyPower(inPlayer, inIndex);
-        return;
-    }
-    EEAoCApplyUpgradeLevelBase(this, inUpgrade, inIndex, inUnitType, inValue, inPlayer);
 }
 
 // the graphic effects the 0x28 power loads (0x44bff8)

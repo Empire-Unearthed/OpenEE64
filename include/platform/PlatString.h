@@ -82,6 +82,47 @@ uint32_t PlatWideToText(const wchar_t* inText, uint32_t inLength, char* outText,
 
 #ifdef __cplusplus
 }
+
+#include <string>
+#include <vector>
+
+// A character (a Unicode code point) appended to a UTF-8 text
+inline void PlatAppendUTF8(std::string& ioText, unsigned long inCharacter)
+{
+    if (inCharacter < 0x80) {
+        ioText += (char)inCharacter;
+    } else if (inCharacter < 0x800) {
+        ioText += (char)(0xc0 | inCharacter >> 6);
+        ioText += (char)(0x80 | (inCharacter & 0x3f));
+    } else if (inCharacter < 0x10000) {
+        ioText += (char)(0xe0 | inCharacter >> 12);
+        ioText += (char)(0x80 | (inCharacter >> 6 & 0x3f));
+        ioText += (char)(0x80 | (inCharacter & 0x3f));
+    } else {
+        ioText += (char)(0xf0 | inCharacter >> 18);
+        ioText += (char)(0x80 | (inCharacter >> 12 & 0x3f));
+        ioText += (char)(0x80 | (inCharacter >> 6 & 0x3f));
+        ioText += (char)(0x80 | (inCharacter & 0x3f));
+    }
+}
+
+// The game's text (its code page) -> UTF-8: a UTF-16 surrogate pair one character, a lone surrogate '?'
+inline std::string PlatTextToUTF8(const char* inText)
+{
+    std::vector<wchar_t> theWide(PlatTextToWide(inText, PLAT_TEXT_TERMINATED, NULL, 0) + 1);
+    theWide.resize(PlatTextToWide(inText, PLAT_TEXT_TERMINATED, &theWide[0], (uint32_t)theWide.size()));
+    std::string theText;
+    for (size_t i = 0; i < theWide.size(); i++) {
+        unsigned long theCharacter = (unsigned long)theWide[i];
+        if (theCharacter >= 0xd800 && theCharacter < 0xdc00 && i + 1 < theWide.size() &&
+            (unsigned long)theWide[i + 1] >= 0xdc00 && (unsigned long)theWide[i + 1] < 0xe000)
+            theCharacter = 0x10000 + ((theCharacter - 0xd800) << 10) + ((unsigned long)theWide[++i] - 0xdc00);
+        else if (theCharacter >= 0xd800 && theCharacter < 0xe000)
+            theCharacter = '?';
+        PlatAppendUTF8(theText, theCharacter);
+    }
+    return theText;
+}
 #endif
 
 #endif

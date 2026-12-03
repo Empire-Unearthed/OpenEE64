@@ -68,6 +68,7 @@ EE_MOD_EXPORT long EEModMain(const EEModHost* inHost, const EEMod& inMod)
         return 1;
     EEModRegisterClass(inHost, inMod, gModTableReaders, 0, &EEAoCReadCivPowers, "db\\dbcivpowers.dat");
     EEAoCRegisterCivPowers(inHost, inMod);
+    EEAoCRegisterPowersCategory(inHost, inMod);
     EEAoCRegisterClasses(inHost, inMod);
     EEAoCRegisterAirplaneClasses(inHost, inMod);
     EEAoCRegisterEditor(inHost, inMod);

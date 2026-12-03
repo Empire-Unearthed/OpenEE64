@@ -13,9 +13,12 @@ Overrides = ..
 ;     Metallurgy handler answers as Art of Conquest's text does; without them EEPlayer::Pay and its callers are refused.
 ;   EECalamityManager::LoadCalamityClasses: the exe's text asks gCalamityClasses before its switch, and this module
 ;     registers Art of Conquest's nine classes there; without it EEInitializeDatabase and EEInitializePart1 are refused.
+;   EECivilizationManager::Load: the exe's text adds the mods' civilization categories after the file's, and this
+;     module adds Art of Conquest's powers' category there (EEAoCCivilization.cpp); without it EEInitializeDatabase
+;     and EEInitializePart1 are refused.
 ; Not here, and why: StartAction is the module's own (EEAoCCivPowers.cpp); no text the module carries calls AIStep; the
 ; epoch's and the tech tree's Loads are judged by the overload called (the saved game's Load is one text).
-Same = EEPlayer::CanAffordSingleResource, EEPlayer::CanAffordScaled, EECalamityManager::LoadCalamityClasses
+Same = EEPlayer::CanAffordSingleResource, EEPlayer::CanAffordScaled, EECalamityManager::LoadCalamityClasses, EECivilizationManager::Load
 
 ; The readers and writers of Art of Conquest's saved record, and what makes and frees what they save (the player's
 ; air traffic controls): they come together or not at all, as a game that wrote the record with half of them could

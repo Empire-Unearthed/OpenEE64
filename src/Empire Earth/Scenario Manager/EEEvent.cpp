@@ -24,6 +24,7 @@
 #include "lle/UResourceFile.h"
 #include "ee/EEUnitSetManager.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEModCivilizations.h"   // DEVIATION: the units a player's civilization has in place of others
 
 // DEVIATION (AoC as a mod): Art of Conquest's class, in both games (ApplyEventAttribute's attribute 42): the walk
 // over a unit set that allows or forbids a terrain type in the player's upgrades of its unit types
@@ -263,6 +264,10 @@ long EEEvent::RunEffect(unsigned long inEffect, long inPlayerIndex, long inID, E
         switch (gEventEffects[inEffect].mKind) {
         case 2:
             theResult = ApplyEventAttribute(&gEventEffects[inEffect], thePlayerIndex, inPlayer);
+            // DEVIATION: the units the player's civilization has in place of the effect's have it too
+            // (ee/EEModCivilizations.h)
+            if (EEModHasUnitReplacements())
+                EEModApplyEventAttributeToo(&gEventEffects[inEffect], thePlayerIndex, inPlayer);
             break;
         case 8:
             theResult = SetEventPrerequisite(&gEventEffects[inEffect], thePlayerIndex, inID, inPlayer);
@@ -299,7 +304,10 @@ long EEEvent::RunEffect(unsigned long inEffect, long inPlayerIndex, long inID, E
             theResult = SetEventUnitSound(&gEventEffects[inEffect], thePlayerIndex, inID, inPlayer);
             break;
         case 19:
-            if (gEventsEnabled && !gLoadingSavedGame)
+            // DEVIATION: the units converted as the player's civilization has them (ee/EEModCivilizations.h)
+            if (gEventsEnabled && !gLoadingSavedGame && EEModHasUnitReplacements())
+                theResult = EEModConvertEventUnits(&gEventEffects[inEffect], thePlayerIndex, inID, inUnit);
+            else if (gEventsEnabled && !gLoadingSavedGame)
                 theResult = ConvertEventUnits(&gEventEffects[inEffect], thePlayerIndex, inID, inUnit);
             else
                 theResult = 0;

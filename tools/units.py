@@ -46,6 +46,13 @@ EXTRA_UNITS = {"lle": PLATFORM_UNITS + OPEN_FORMAT_UNITS + MUSIC_UNITS + LAYOUT_
                        "Empire Earth/Mods/EEModNative.cpp", "Empire Earth/Mods/EEModStrings.cpp",
                        # the saved property store (include/ee/EEModProperties.h)
                        "Empire Earth/Mods/EEModProperties.cpp",
+                       # a player's civilization and technologies as a mod asks them (include/ee/EEModPlayers.h)
+                       "Empire Earth/Mods/EEModPlayers.cpp",
+                       # what a civilization is to the mods, its tags and traits (include/ee/EEModCivilizations.h)
+                       "Empire Earth/Mods/EEModCivilizations.cpp",
+                       "Empire Earth/Mods/EEModCivilizationTags.cpp",
+                       "Empire Earth/Mods/EEModCivilizationCategories.cpp",
+                       "Empire Earth/Mods/EEModPremadeCivilizations.cpp",
                        # the classes the game makes by kind, and the mods' own (include/ee/EEClassRegistry.h)
                        "Empire Earth/Mods/EEClassRegistry.cpp",
                        # a running mod's save layout (include/ee/EEModSaveLayout.h)

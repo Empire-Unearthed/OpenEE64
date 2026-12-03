@@ -11,6 +11,7 @@
 #include "platform/PlatPath.h"
 #include "platform/PlatString.h"
 
+#include "ee/EEModCivilizations.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModNative.h"
 #include "ee/EEModOverride.h"
@@ -215,9 +216,28 @@ static long EEModHostFindString(const char* inKey)
     return inKey != NULL ? EEModFindString(inKey) : -1;
 }
 
+static bool EEModHostAddCivilizationCategory(const EEMod& inMod, const EEModCivilizationCategory& inCategory)
+{
+    std::string theWhat = std::string("the civilization category ") + (inCategory.mName != NULL ? inCategory.mName : "");
+    if (!EEModHostMayRegister(inMod, theWhat) || !EEModHostIsStarting(inMod, theWhat))
+        return false;
+    std::string theWhy;
+    if (!inMod.mIsSimulation)
+        theWhy = "the mod is cosmetic (a cosmetic mod changes nothing of a game)";
+    else if (inCategory.mName == NULL)
+        theWhy = "a category has a name";
+    else if (EEModAddCivilizationCategory(inMod.mID, inCategory, theWhy)) {
+        gModManager.Log("%s: its native module adds %s", inMod.mFolder.c_str(), theWhat.c_str());
+        return true;
+    }
+    gModManager.Log("%s: its native module asked for %s: refused, %s", inMod.mFolder.c_str(), theWhat.c_str(),
+                    theWhy.c_str());
+    return false;
+}
+
 static const EEModHost kModHost = {EEModHostOn, EEModHostLog, EEModHostGetSetting, EEModHostRegisterClass,
                                    EEModHostDeclareProperty, EEModHostGetProperty, EEModHostSetProperty,
-                                   EEModHostRegisterSaveLayout, EEModHostFindString};
+                                   EEModHostRegisterSaveLayout, EEModHostFindString, EEModHostAddCivilizationCategory};
 
 // TEST ONLY: the native probe's partners handed to its module, and the override probe's calls of the marked
 // functions once the modules started (EETestFixture.cpp)

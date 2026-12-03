@@ -204,23 +204,7 @@ size_t ToGameText(const char* inUTF8, char* outText, size_t inSize)
 // the game's text -> UTF-8
 std::string ToUTF8(const char* inText)
 {
-    std::vector<wchar_t> theWide(PlatTextToWide(inText, PLAT_TEXT_TERMINATED, NULL, 0) + 1);
-    uint32_t theCount = PlatTextToWide(inText, PLAT_TEXT_TERMINATED, theWide.data(), static_cast<uint32_t>(theWide.size()));
-    std::string theOut;
-    for (uint32_t i = 0; i < theCount; i++) {
-        uint32_t c = static_cast<uint32_t>(theWide[i]);
-        if (c < 0x80) {
-            theOut += static_cast<char>(c);
-        } else if (c < 0x800) {
-            theOut += static_cast<char>(0xC0 | (c >> 6));
-            theOut += static_cast<char>(0x80 | (c & 0x3F));
-        } else {
-            theOut += static_cast<char>(0xE0 | (c >> 12));
-            theOut += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
-            theOut += static_cast<char>(0x80 | (c & 0x3F));
-        }
-    }
-    return theOut;
+    return PlatTextToUTF8(inText);
 }
 
 PlatWindow* WindowOf(SDL_WindowID inID)

@@ -9,3 +9,6 @@ mod_join_same_mods_differ = Estes mods têm os mesmos nomes e versões, mas não
 mod_join_mods_match = Seus mods de simulação correspondem aos da partida (%s). O jogo em si é diferente: a versão dele não é a do anfitrião.
 mod_join_retail_host = O anfitrião usa um jogo original de outra versão (este jogo tentou %s).
 mod_join_needs_same_mods = Uma partida só aceita jogadores com os mods de simulação dela, na mesma ordem.
+
+; An upgrade into a unit a mod gives a civilization in place of another (%s: the unit's name)
+mod_upgrade_to = Atualizar para %s

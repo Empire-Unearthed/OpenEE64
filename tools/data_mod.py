@@ -119,6 +119,25 @@ TECH_CODE_NUMBERS = [
     (15020, 'computer_first_goal', 1, 'EECPCivilizationManager::Update: the Future Research Sentinel'),
 ]
 OBJECTS = 'dbobjects'
+PREMADE = 'dbpremadecivs'
+CATEGORIES = 'dbcivilization'
+# The civilization categories the mod's native module adds after its table's, by name (EEAoCRegisterPowersCategory)
+MODULE_CATEGORIES = ['Special Powers']
+
+
+def string_id(name):
+    """The game's string id of that name (include/ee/EEStringIDs.h)"""
+    return int(re.search(r'#define\s+' + name + r'\s+(\d+)', STRING_IDS.read_text(encoding='latin-1')).group(1))
+
+
+# The string ids the game names a category's level with: a bonus up to level 0x25, a power past it (EEModLevelNameID)
+CIV_BONUS_BASE = string_id('IDS_CIV_BONUS_BASE')
+CIV_POWER_BASE = string_id('IDS_CIV_POWER_BASE')
+# While a mod adds a category, every category has 60 levels, those past its table's record 0 (EECivilizationManager::
+# Load: mLevelCount)
+CIV_LEVELS = 60
+# A premade civilization's file name holds fewer letters (EECivilizationEntry::mFileName)
+PREMADE_NAME = 100
 PREREQUISITE_FIELDS = ('mPrerequisite1', 'mPrerequisite2', 'mPrerequisite3', 'mPrerequisite4')
 EPOCH_FIELDS = ('mEpoch', 'mAvailableWithEpoch', 'mResearchedWithEpoch')
 # the numbers an epoch's own row keeps, which a script never writes (EEModSetNamed)
@@ -195,6 +214,8 @@ def read_tables(a):
         for g, tree in TREES.items():
             for p in sorted((d / tree / 'Data' / 'Db').glob('*.dat')):
                 out[g][p.stem.lower()] = p.read_bytes()
+        out['civilizations'] = {p.name.lower(): p.read_bytes()
+                                for p in sorted((d / TREES['aoc'] / 'Data' / 'Civilizations').glob('*.civ'))}
         return out, 'the binary trees in %s' % d
     import sources
     for g, path in paths.items():
@@ -203,6 +224,10 @@ def read_tables(a):
             stem = n[len('db\\'):-len('.dat')]
             if '\\' not in stem:
                 out[g][stem] = sources.resolve(path, n).read(n)
+    # (Art of Conquest's premade civilizations' files: the ones Empire Earth has not are declared, by their upgrades)
+    out['civilizations'] = {}
+    for n in sorted({n for s in paths['aoc'] for n in s.names('civilizations\\') if n.endswith('.civ')}):
+        out['civilizations'][n[len('civilizations\\'):].lower()] = sources.resolve(paths['aoc'], n).read(n)
     # (the Art of Conquest install's strings: its epochs' titles, of an English install; a translation's are not taken,
     # so that the mod's tables are the same whatever the install's language: the players of a game share them)
     language = sources.game_dirs(a.game, a.base)[0] / 'Language.dll'
@@ -777,6 +802,7 @@ class ModScript:
         self.first_epoch = -1
         self.mod_roles = {}                  # unit type -> [set, taken] (EEModSetUnitRole)
         self.role_rows = {}                  # sRoleRows: serial -> unit type
+        self.declared = []                   # sDeclared: (file name, [(category, level)], civilization file)
 
     # ---- helpers
     def table(self, word):
@@ -1322,6 +1348,9 @@ class ModScript:
                 self.unmade_call(thing, block)
             else:
                 self.row_call(thing, block)
+        elif op == 'add_civilization':
+            _, name, options = s
+            self.add_civilization(name, self.resolve(options))
         elif op == 'remove':
             _, word, name = s
             thing = self.kind_call(word, name)
@@ -1339,6 +1368,115 @@ class ModScript:
             self.set_named(t, i, field, self.resolve(value), self.title(t, i))
         else:
             raise ScriptError('no statement %s' % op)
+
+
+    # ---- premade civilizations (EEModScript_AddCivilization; Mods/EEModPremadeCivilizations.cpp)
+    def string_key_id(self, v, what, field):
+        """EEModScriptStringKey"""
+        sid = self.strings.find(v) if isinstance(v, bytes) else -1
+        if sid < 0:
+            raise ScriptError('%s: %s is a string\'s key (the mod\'s Strings file\'s, ee.text\'s or the game\'s), not '
+                              '"%s"' % (what, field, v.decode('latin-1') if isinstance(v, bytes) else '?'))
+        return sid
+
+    @staticmethod
+    def premade_row(t, name):
+        """EEModPremadeRow"""
+        for i in range(len(t.rows)):
+            if t.get(i, 'mFileName', 0)[1].lower() == name.lower():
+                return i
+        return -1
+
+    def add_civilization(self, name, options):
+        what = 'ee.add_civilization("%s")' % name.decode('latin-1')
+        if not name or len(name) >= PREMADE_NAME or any(c in b'\\/:*?"<>|' for c in name):
+            raise ScriptError("%s: a file's name, of fewer than %u letters" % (what, PREMADE_NAME))
+        name_id = era_id = -1
+        upgrades, file, has_upgrades = [], None, False
+        for key, v in options.items.items():
+            field = key.decode('latin-1') if isinstance(key, bytes) else ''
+            if field == 'name':
+                name_id = self.string_key_id(v, what, 'name')
+            elif field == 'era':
+                era_id = self.string_key_id(v, what, 'era')
+            elif field == 'upgrades':
+                has_upgrades = True
+                items = v.items if isinstance(v, LuaTable) else {}
+                for k in range(1, len(items) + 1):
+                    u = items.get(k)
+                    if not (isinstance(u, LuaTable) and len(u.items) == 2 and isinstance(u.items.get(1), bytes)
+                            and isinstance(u.items.get(2), bytes)):
+                        raise ScriptError("%s: upgrades: an upgrade is { a category's name, a level's string key }"
+                                          % what)
+                    upgrades.append((u.items[1], u.items[2]))
+            elif field == 'file':
+                if not isinstance(v, bytes) or not v or any(c in b'\\/:' for c in v):
+                    raise ScriptError("%s: file is a file's name in the mod's Data\\Civilizations" % what)
+                file = v
+            elif field == 'computers':
+                # (the model keeps no computer player's choice: its epochs are checked)
+                items = v.items if isinstance(v, LuaTable) else {}
+                self.check_field_epoch(items.get(b'from'), what, 'computers.from')
+                self.check_field_epoch(items.get(b'to'), what, 'computers.to')
+            else:
+                raise ScriptError('%s: a civilization has no "%s" (name, era, upgrades, file, computers)' % (what, field))
+        if name_id < 0 or era_id < 0:
+            raise ScriptError('%s: a civilization has a name and an era' % what)
+        if has_upgrades == (file is not None):
+            raise ScriptError('%s: a civilization has upgrades or a file, one of them' % what)
+        t = self.tables[PREMADE]
+        if self.premade_row(t, name) >= 0:
+            return   # (the first declared stands: the game's own, or an earlier mod's)
+        source, index = len(t.rows) - 1, 0
+        for i in range(len(t.rows)):
+            if int(t.get(i, 'mEraNameID', 0)[1]) == era_id:
+                source = i
+            index = max(index, int(t.get(i, 'mIndex', 0)[1]) + 1)
+        at = t.add_row(source, -1)
+        for field, value in (('mFileName', ('t', name)), ('mIndex', ('n', index)), ('mNameID', ('n', name_id)),
+                             ('mEraNameID', ('n', era_id)), ('mChecksum', ('n', 0))):
+            e = t.set(at, field, 0, value)
+            if e:
+                t.take_back_row(at)
+                raise ScriptError('%s: %s' % (what, e))
+        self.declared.append((name, upgrades, file))
+
+    def categories(self):
+        """The civilization categories in their order (gCivilizationManager.mCategories): (name, its row of the table;
+        None for the native module's)"""
+        t = self.tables[CATEGORIES]
+        out = [(t.get(i, 'label', 0)[1], i) for i in range(len(t.rows)) if int(t.get(i, 'mIndex', 0)[1]) > 0]
+        return out + [(n.encode('latin-1'), None) for n in MODULE_CATEGORIES]
+
+    def find_upgrade(self, category, level):
+        """EEModFindUpgrade: the upgrade id of a category's level by their names -> None for none (a native module's
+        category offers each level)"""
+        sid = self.strings.find(level)
+        if sid < 0:
+            return None
+        t = self.tables[CATEGORIES]
+        for c, (name, row) in enumerate(self.categories()):
+            if name.lower() != category.lower():
+                continue
+            for i in range(1, CIV_LEVELS + 1):
+                if row is not None and (2 * (i - 1) >= t.field_count(row, 'mLevels') or
+                                        t.get(row, 'mLevels', 2 * (i - 1))[1] == 0.0):
+                    continue
+                if (CIV_BONUS_BASE + i if i <= 0x25 else CIV_POWER_BASE + i) == sid:
+                    return (c << 6) | i
+        return None
+
+    def make_civilizations(self):
+        """The declared civilizations' checksums, as the game makes them once the categories loaded
+        (EEModMakeDeclaredCivilizations: the upgrades' count, the name's characters and the upgrades' ids; the model
+        reads no civilization file, a data file names its upgrades)"""
+        t = self.tables[PREMADE]
+        for name, upgrades, file in self.declared:
+            i = self.premade_row(t, name)
+            if file is not None or i < 0:
+                continue
+            ids = [u for u in (self.find_upgrade(c, l) for c, l in upgrades) if u is not None]
+            t.set(i, 'mChecksum', 0, ('n', len(ids) + sum(name) + sum(ids)))
 
 
 def epoch_name_from_label(label):
@@ -1439,8 +1577,9 @@ def lua_unescape(body, line):
 
 class Parser:
     """The statements of a data file, in the forms this tool writes (each a statement of Lua that the game's reader
-    runs as the model does): ee.epochs.add(name, title, { after = epoch }); epoch { ... }; kind "Name" { ... };
-    kind "Name":remove(); kind "Name".field = value; epoch.field = value. Anything else is refused."""
+    runs as the model does): ee.epochs.add(name, title, { after = epoch }); ee.add_civilization(file, { ... });
+    epoch { ... }; kind "Name" { ... }; kind "Name":remove(); kind "Name".field = value; epoch.field = value. Anything
+    else is refused."""
 
     def __init__(self, text, kinds):
         self.kinds = set(w for w, _ in kinds)
@@ -1495,6 +1634,14 @@ class Parser:
     def statement(self):
         t = self.peek()
         if t[1] == b'ee':
+            if self.peek(2)[1] == b'add_civilization':
+                for x in (b'ee', b'.', b'add_civilization', b'('):
+                    self.take(text=x)
+                name = self.string()
+                self.take('punct', b',')
+                options = self.table()
+                self.take('punct', b')')
+                return ('add_civilization', name, options)
             if self.peek(4)[1] == b'add':
                 for x in (b'ee', b'.', b'epochs', b'.', b'add', b'('):
                     self.take(text=x)
@@ -1776,8 +1923,7 @@ class Games:
         if 'language' in self.files:
             aoc = {k: v for k, v in dll_strings(self.files['language']).items() if v}
             self.titles_from = "the Art of Conquest install's Language.dll"
-        first = int(re.search(r'#define\s+IDS_EPOCH_NAME_FIRST\s+(\d+)', STRING_IDS.read_text(encoding='latin-1'))
-                    .group(1))
+        first = string_id('IDS_EPOCH_NAME_FIRST')
         m = re.search(r'kOriginalEpochCount\s*=\s*EE_AOC_VALUE\((\d+),\s*(\d+)\)',
                       TECH_IDS.read_text(encoding='latin-1'))
         if m is None:   # (the two-game switch stripped: its one value, Empire Earth's, and Art of Conquest's record)
@@ -1802,6 +1948,12 @@ class Games:
         path = pathlib.Path(folder) / STRINGS_FILE
         keys = strings_file_keys(path) if path.is_file() else {}
         self.strings = Strings(self.string_keys['ee'], keys, self.first_new_string)
+
+    def aoc_categories(self):
+        """Art of Conquest's civilization categories in their order: (name, its row; None for its native module's)"""
+        t = self.aoc[CATEGORIES]
+        out = [(t.get(i, 'label', 0)[1], i) for i in range(len(t.rows)) if int(t.get(i, 'mIndex', 0)[1]) > 0]
+        return out + [(n.encode('latin-1'), None) for n in MODULE_CATEGORIES]
 
     def script(self):
         """A model of the reader on Empire Earth's tables, as a mod's script starts on them"""
@@ -1892,6 +2044,7 @@ def differences(games, script, shifts):
     file could not make) a row of Art of Conquest's is compared with the result's first row of its name from there:
     'place' where that row stands at another place, 'row' where there is none, 'extra row' for a row of the result
     that stands for none"""
+    script.make_civilizations()   # (the tables as the game has them once its categories loaded)
     out = {}
     for name in games.tables:
         t, a = script.tables[name], games.aoc[name]
@@ -2248,12 +2401,42 @@ class Maker:
                     continue
                 if g.empty[('aoc', name)](a.rows[k]) and t.hole is not None:
                     self.make_empty(name, t, place)
+                elif name == PREMADE:
+                    self.declare_civilization(a, k)
                 else:
                     self.make_row(name, t, a, k, place)
                 made += 1
             self.blocks[word].update({'changed': changed, 'removed': removed, 'new': made})
         self.code_numbers()
         return '\n'.join(self.lines) + '\n'
+
+    def declare_civilization(self, a, k):
+        """A premade civilization of Art of Conquest's that Empire Earth has not: declared as any mod declares one
+        (ee.add_civilization), its upgrades by name from its civilization file, which the mod then does not ship
+        (make_files): a mod's category's number depends on the mods that run"""
+        name = a.get(k, 'mFileName', 0)[1]
+        what = 'the premade civilization %s' % name.decode('latin-1')
+        data = self.games.files['civilizations'].get(name.decode('latin-1').lower() + '.civ')
+        if data is None:
+            fail("%s: Art of Conquest has no file of it (Data\\Civilizations)" % what)
+        n = struct.unpack_from('<I', data, 0)[0]
+        count = struct.unpack_from('<I', data, 4 + n)[0]
+        categories = [c for c, _ in self.games.aoc_categories()]
+        upgrades = []
+        for u in struct.unpack_from('<%dI' % count, data, 8 + n):
+            c, i = u >> 6, u & 0x3f
+            level = self.script.strings.key_of(CIV_BONUS_BASE + i if i <= 0x25 else CIV_POWER_BASE + i)
+            if c >= len(categories) or level is None:
+                fail('%s: its upgrade %d names no category or no level' % (what, u))
+            upgrades.append('        { %s, %s },' % (lua_string(categories[c]), lua_string(level)))
+        keys = []
+        for field in ('mNameID', 'mEraNameID'):
+            key = self.games.string_key('aoc', int(a.get(k, field, 0)[1]))
+            if key is None:
+                fail('%s: its %s is no string with a key' % (what, field))
+            keys.append(lua_string(key))
+        self.emit('ee.add_civilization(%s, {\n    name = %s,\n    era = %s,\n    upgrades = {\n%s\n    },\n})'
+                  % (lua_string(name), keys[0], keys[1], '\n'.join(upgrades)))
 
     def code_numbers(self):
         """The numbers of the mod's game's code that no table of it holds, on its units as the reader's own numbers
@@ -2686,6 +2869,27 @@ NOT_MODELED = {
     'EEModScriptOpenConnection': 'a data file opens no connection',
     'EEModScript_NetReceive': 'a data file opens no connection',
     'EEModScript_Text': 'a data file gives no text with ee.text (its strings are in the Strings file)',
+    'EEModScriptCheckWhole': 'a data file asks for no player',
+    'EEModScript_Player': 'a data file asks for no player',
+    'EEModScriptCheckPlayerChange': 'a data file asks for no player',
+    'EEModScriptTechnologyState': 'a data file asks for no player',
+    'EEModScriptShowTech': 'a data file asks for no player',
+    'EEModScript_PlayerConvertUnits': 'a data file asks for no player',
+    'EEModScript_PlayerGet': 'a data file asks for no player',
+    'EEModScriptCivilizationRefused': 'a data file asks for no player',
+    'EEModScript_PlayerAddTag': 'a data file asks for no player',
+    'EEModScript_PlayerGiveTrait': 'a data file asks for no player',
+    'EEModScript_PlayerReplaceUnit': 'a data file asks for no player',
+    'EEModScriptCheckCivilizationDeclaration': "a data file is a simulation mod's, and runs while the scripts first "
+                                               "run",
+    'EEModScriptUnitClass': 'a data file declares no civilization tag or trait',
+    'EEModScriptTag': 'a data file declares no civilization tag or trait',
+    'EEModScript_Civilization': 'a data file declares no civilization tag or trait',
+    'EEModScript_CivilizationTagReplaceUnit': 'a data file declares no civilization tag or trait',
+    'EEModScript_Trait': 'a data file declares no civilization tag or trait',
+    'EEModScriptReplacement': 'a data file declares no civilization tag or trait',
+    'EEModScript_CivBuilderCategory': 'a data file declares no civilization category',
+    'EEModScript_CivBuilderPower': 'a data file declares no civilization category',
 }
 
 
@@ -2809,6 +3013,19 @@ FILES_LEFT = {
     'db': "the tables: data.lua makes them of Empire Earth's (a table no kind is for is written as it is)",
     'saved games': "a player's own files, not the game's: there is one saved games folder",
 }
+
+
+DECLARED_FILES = ("the premade civilizations Empire Earth has not: data.lua declares them by their upgrades' names "
+                  "(ee.add_civilization; Maker.declare_civilization)")
+
+
+def declared_civilization_files(files):
+    """The civilization files of Art of Conquest's premade civilizations that Empire Earth has not (lower case)"""
+    names = {}
+    for g in ('ee', 'aoc'):
+        t = ModTable(PREMADE, load_spec(g), files[g][PREMADE])
+        names[g] = {t.get(i, 'mFileName', 0)[1].lower() for i in range(len(t.rows))}
+    return {n.decode('latin-1') + '.civ' for n in names['aoc'] - names['ee']}
 
 
 def file_places(a):
@@ -2937,6 +3154,7 @@ def make_files(out, files, a):
     for d in ('Data', 'Strings', 'Config'):
         remove_tree(out / d)
     theirs, mine, source = file_places(a)
+    declared = declared_civilization_files(files)
     import open_data
     dirs = open_data.canonical_dirs(theirs)
     made = []
@@ -2990,6 +3208,9 @@ def make_files(out, files, a):
         if top in FILES_LEFT:
             left[top] += 1
             continue
+        if top == 'civilizations' and name.split('\\')[-1] in declared:
+            left['declared civilizations'] += 1
+            continue
         target = out / 'Data' / open_data.spell(p.names[name], dirs).replace('\\', os.sep)
         kind = put_script(p, name, target, script_keys) if name.lower().endswith('.rmv') else None
         kind = kind or put_file(p, name, target)
@@ -3020,7 +3241,8 @@ def make_files(out, files, a):
             'strings': {'files': {path.relative_to(out).as_posix(): count for path, count in written},
                         'from': strings_from},
             'data': {'how': dict(how), 'by_folder': {k: dict(v) for k, v in sorted(by_folder.items())},
-                     'left_out': {k: {'files': left[k], 'why': FILES_LEFT[k]} for k in sorted(left)}},
+                     'left_out': {k: {'files': left[k], 'why': FILES_LEFT.get(k, DECLARED_FILES)}
+                                  for k in sorted(left)}},
             'made': made}
 
 

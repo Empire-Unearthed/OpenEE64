@@ -84,6 +84,8 @@
 #include "ee/EEPhysics.h"
 #include "ee/EECivilizationBuilder.h"
 #include "ee/EEStringIDs.h"
+#include "ee/EEModCivilizations.h"
+#include "ee/EEModEvents.h"
 extern char gEmptyString[];                 // 0x4e5b98 (pooled "")
 
 // chain at 0x67fdfe (wrapper)
@@ -314,6 +316,10 @@ void CivBuilderWriteCivilization(UIForm* inClose)
                     theResult = gU565518.Write((const char*)theName, theLength, theWritten);
                     if (theResult == 0) {
                         theUpgrades = gEditableCivilization->CopyUpgradeIDs();
+                        // DEVIATION: the upgrades of the mods' categories go in the block after the list, by their
+                        // names, as their numbers depend on the mods that run (ee/EEModCivilizations.h)
+                        std::vector<unsigned short> theNamed;
+                        EEModSplitNamedUpgrades(theUpgrades, theNamed);
                         unsigned long theValue = theUpgrades.size();
                         theResult = gU565518.Write(theValue);
                         if (theResult == 0) {
@@ -324,6 +330,10 @@ void CivBuilderWriteCivilization(UIForm* inClose)
                                 theValue = *j;
                                 theResult = gU565518.Write(theValue);
                             }
+                            // DEVIATION: the civilization's tags and its named upgrades after its upgrades, where
+                            // the original stops reading (ee/EEModCivilizations.h); nothing when it has neither
+                            if (theResult == 0)
+                                theResult = EEModWriteCivilizationFileBlock(gU565518, EEModGetBuilderTags(), theNamed);
                         }
                     }
                 }
@@ -365,14 +375,27 @@ void CivBuilderWriteCivilization(UIForm* inClose)
 // FUNCTION: EXE 0x68060c
 // Loads a civilization file (the game's, else the user's) into the builder: resets the edit, then buys its
 // upgrades again; fails when neither file loads
+// DEVIATION: the file's tags go with the civilization made from it, a premade's own when it is one
+// (ee/EEModCivilizations.h)
 long CivBuilderLoadCivilization(const UString& inName)
 {
     std::vector<unsigned short> theUpgrades;
+    std::vector<std::string> theTags;
     UWideString theName;
-    long theResult = EELoadCivilization(inName, EEGetCivilizationDirectory(false), theName, theUpgrades);
+    long theResult = EELoadCivilization(inName, EEGetCivilizationDirectory(false), theName, theUpgrades, theTags);
     if (theResult != 0
-        && (theResult = EELoadCivilization(inName, EEGetCivilizationDirectory(true), theName, theUpgrades)) != 0)
+        && (theResult = EELoadCivilization(inName, EEGetCivilizationDirectory(true), theName, theUpgrades,
+                                           theTags)) != 0)
         return theResult;
+    if (EEModUsesCivilizationTags()) {
+        long theNameID = 0;
+        std::vector<std::string> thePremade;
+        if (gCivilizationManager.MatchesPremadeCivilization(UWideString((const char*)inName), theName, theUpgrades,
+                                                            &theNameID))
+            EEModGetPremadeTags((const char*)inName, thePremade);
+        theTags.insert(theTags.end(), thePremade.begin(), thePremade.end());
+        EEModSetBuilderTags(theTags);
+    }
     gEditableCivilization->ResetToStart();
     gEditableCivilization->SetName(theName);
     gB565567 = true;
@@ -388,15 +411,17 @@ long CivBuilderLoadCivilization(const UString& inName)
 // FUNCTION: EXE 0x6806e7
 // Gives a player the civilization from a file (the game's, else the user's), buying its upgrades at no cost;
 // a game file's premade civilization keeps its localized name
+// DEVIATION: and the file's tags (ee/EEModCivilizations.h)
 long EEApplyCivilizationFile(UString& ioName, EEPlayer* inPlayer)
 {
     long theNameID;
     unsigned long theCost;
     std::vector<unsigned short> theUpgrades;
+    std::vector<std::string> theTags;
     UWideString theName;
-    long theResult = EELoadCivilization(ioName, EEGetCivilizationDirectory(false), theName, theUpgrades);
+    long theResult = EELoadCivilization(ioName, EEGetCivilizationDirectory(false), theName, theUpgrades, theTags);
     if (theResult != 0) {
-        theResult = EELoadCivilization(ioName, EEGetCivilizationDirectory(true), theName, theUpgrades);
+        theResult = EELoadCivilization(ioName, EEGetCivilizationDirectory(true), theName, theUpgrades, theTags);
     } else {
         gCivilizationManager.MatchesPremadeCivilization(UWideString((const char*)ioName), theName, theUpgrades, &theNameID);
         if (theNameID != 0)
@@ -414,21 +439,29 @@ long EEApplyCivilizationFile(UString& ioName, EEPlayer* inPlayer)
             theCivilization.Buy(*i, inPlayer->mPlayerID, true);
         }
         theCivilization.SetPoints(0);
+        if (EEModUsesCivilizationTags())
+            EEModSetPlayerFileTags(inPlayer->mPlayerID, theTags);
+        // DEVIATION: the hook civilization_applied, the mods' traits of the civilization first (ee/EEModEvents.h):
+        // the computer player's civilization, a campaign's
+        if (EEModHearsCivilizationApplied())
+            EEModAnnounceCivilizationApplied(inPlayer);
     }
     return theResult;
 }
 
 // FUNCTION: EXE 0x680840
 // Reads a civilization file's name and upgrade ids from the data path or the given directory
+// DEVIATION: the file read as the mods read one, on through the tags after its upgrades (EEModReadCivilizationFile:
+// the name bounded by the buffer, an upgrade of a category that is not there left out); a premade civilization a mod
+// declared is read from the declaration, which has no file (ee/EEModCivilizations.h)
 long EELoadCivilization(const UString& inName, const UString& inDirectory, UWideString& outName,
-                        std::vector<unsigned short>& outUpgrades)
+                        std::vector<unsigned short>& outUpgrades, std::vector<std::string>& outTags)
 {
+    if (EEModLoadDeclaredCivilization(inName, outName, outUpgrades)) {
+        outTags.clear();
+        return 0;
+    }
     FSFileSpec* theFile = NULL;
-    unsigned long theLength = 0;
-    unsigned long theRead = 0;
-    unsigned long theCount = 0;
-    unsigned long theUpgrade;
-    char theBuffer[0x200];
     long theResult;
     gU565518.Close();
     bool theMissing = gDataPath->FindFile(inDirectory + inName + kCivKey, theFile) != 0;
@@ -440,28 +473,8 @@ long EELoadCivilization(const UString& inName, const UString& inDirectory, UWide
         *theFile = gU565518;
     }
     theResult = theFile->Open(kFileAccessRead);
-    if (theResult == 0) {
-        theResult = theFile->Read(theLength);
-        if (theResult == 0) {
-            if (theLength == 0) {
-                outName = gEmptyString;
-            } else {
-                memset(theBuffer, 0, sizeof(theBuffer));
-                if (theFile->Read(theBuffer, theLength, theRead) == kErrorOK)
-                    outName = theBuffer;
-            }
-            theResult = theFile->Read(theCount);
-            if (theResult == 0) {
-                for (unsigned long i = 0; i < theCount && theResult == 0; i++) {
-                    theResult = theFile->Read(theUpgrade);
-                    if (theResult == 0) {
-                        unsigned short theId = (unsigned short)theUpgrade;
-                        outUpgrades.push_back(theId);
-                    }
-                }
-            }
-        }
-    }
+    if (theResult == 0)
+        theResult = EEModReadCivilizationFile(*theFile, outName, outUpgrades, outTags);
     if (theFile != NULL) {
         theFile->Close();
         delete theFile;
@@ -659,8 +672,14 @@ long CivBuilderEditCivilization()
 
 // FUNCTION: EXE 0x680ffd
 // Pauses the game and opens the builder on a new civilization to create from the given one
+// DEVIATION: with the local player's civilization's tags (ee/EEModCivilizations.h)
 long CivBuilderCreateCivilization(EECivilization* inCivilization, bool inReload)
 {
+    if (EEModUsesCivilizationTags()) {
+        std::vector<std::string> theTags;
+        EEModGetPlayerTags(::gWorld.mCurrentPlayer, theTags);
+        EEModSetBuilderTags(theTags);
+    }
     long theResult = ::gWorld.PauseGame();
     gB565564 = theResult == 0;
     if (theResult == 9 || theResult == 2 || theResult == 0) {

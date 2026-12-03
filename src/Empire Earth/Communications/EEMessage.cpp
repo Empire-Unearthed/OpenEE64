@@ -1972,8 +1972,9 @@ void EEMCivUpgradesPurchased::Execute()
         thePlayer->mCivilization.SetName(theName);
         thePlayer->mCivilization.AddUpgrades(this->mUpgrades, thePlayerIndex, true);
         thePlayer->mCivUpgradesPurchased = true;
-        // DEVIATION (AoC as a mod): the hook civilization_applied (ee/EEModEvents.h)
-        if (gModHandlers[kModEventCivilizationApplied] != NULL)
+        // DEVIATION (AoC as a mod): the hook civilization_applied, the mods' traits of the civilization first
+        // (ee/EEModEvents.h)
+        if (EEModHearsCivilizationApplied())
             EEModAnnounceCivilizationApplied(thePlayer);
         if (thePlayer != gWorld.GetCurrentPlayer()) {
             thePlayer->mCivilizationChosen = true;

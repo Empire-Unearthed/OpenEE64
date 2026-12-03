@@ -8,6 +8,7 @@
 
 #include <charconv>
 #include "lle/UFromChars.h"
+#include "platform/PlatString.h"
 #include <cstdint>
 #include <cstring>
 #include <map>
@@ -150,25 +151,6 @@ std::vector<Line> SplitLines(const std::string& inText)
     return out;
 }
 
-void AppendUtf8(std::string& out, unsigned long cp)
-{
-    if (cp < 0x80) {
-        out += (char)cp;
-    } else if (cp < 0x800) {
-        out += (char)(0xc0 | (cp >> 6));
-        out += (char)(0x80 | (cp & 0x3f));
-    } else if (cp < 0x10000) {
-        out += (char)(0xe0 | (cp >> 12));
-        out += (char)(0x80 | ((cp >> 6) & 0x3f));
-        out += (char)(0x80 | (cp & 0x3f));
-    } else {
-        out += (char)(0xf0 | (cp >> 18));
-        out += (char)(0x80 | ((cp >> 12) & 0x3f));
-        out += (char)(0x80 | ((cp >> 6) & 0x3f));
-        out += (char)(0x80 | (cp & 0x3f));
-    }
-}
-
 int HexDigit(char c)
 {
     if (c >= '0' && c <= '9')
@@ -228,7 +210,7 @@ std::string ParseQuoted(const std::string& s, size_t& i, long no)
                 }
                 if (cp > 0x10ffff)
                     Fail("line " + Num(no) + ": escape out of range");
-                AppendUtf8(out, cp);
+                PlatAppendUTF8(out, cp);
                 i += 2 + n;
             } else {
                 Fail("line " + Num(no) + ": unknown escape \\" + std::string(1, e));

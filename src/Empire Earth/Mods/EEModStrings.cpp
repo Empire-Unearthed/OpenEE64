@@ -122,6 +122,12 @@ static std::string EEModGameText(const std::string& inText)
     return theText;
 }
 
+// The game's code page -> UTF-8, EEModGameText's way back (a UTF-16 surrogate pair one character, a lone surrogate '?')
+std::string EEModScriptText(const char* inText)
+{
+    return PlatTextToUTF8(inText);
+}
+
 long EEModFindString(const std::string& inKey)
 {
     const std::string theKey = EEModStringKey(inKey);

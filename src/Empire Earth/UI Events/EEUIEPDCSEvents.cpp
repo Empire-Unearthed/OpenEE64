@@ -68,6 +68,7 @@
 
 #include "ee/EECivilizationManager.h"
 #include "ee/EEUIEPDCSEvents.h"
+#include "ee/EEModCivilizations.h"   // DEVIATION: a made civilization's tags
 #include "ee/EEStringIDs.h"
 // FUNCTION: EXE 0x5e5e2e
 // Sets up the civilization choice form: hooks up Cancel, Ok (also Enter and double click), selection and clearing,
@@ -206,13 +207,18 @@ long EEUIEPDCSSelectCiv::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 long EEUIEPDCSOk::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 {
     std::vector<unsigned short> theUpgrades;
+    std::vector<std::string> theTags;
     UWideString theFile;
     UWideString theMessage;
     UWideString theName;
     long theResult;
     if (GetSelectedCivilizationFile(theFile) == kErrorOK) {
-        theResult = EELoadCivilization(UString(theFile), EEGetCivilizationDirectory(false), theName, theUpgrades);
+        theResult = EELoadCivilization(UString(theFile), EEGetCivilizationDirectory(false), theName, theUpgrades,
+                                       theTags);
         if (theResult == kErrorOK) {
+            // DEVIATION: the file's tags sent first (ee/EEModCivilizations.h)
+            if (EEModUsesCivilizationTags())
+                EEModSendCivilizationTags((unsigned char)gWorld.mCurrentPlayer, theTags);
             NEMessage* theRequest = new EEMCivUpgradesRequested(gWorld.mCurrentPlayer, theUpgrades, theName, 0);
             if (gCommunications->GetIsMultiplayerSession())
                 gCommunications->ProcessLocalUserInput(theRequest, kSlotServer);

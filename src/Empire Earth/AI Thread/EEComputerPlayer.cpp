@@ -69,6 +69,7 @@
 #include "ee/EEGameOptions.h"
 #include "ee/EECPBehavior.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEModCivilizations.h"   // DEVIATION: the mods' declared civilizations
 // The existing civilization-loader helper declared in EEAResetAllPlayerInfo.h (0x2806e7).
 long EEApplyCivilizationFile(UString& ioName, EEPlayer* inPlayer);
 
@@ -4246,6 +4247,8 @@ void EEComputerPlayer::ChooseCivilization()
             theNames.push_back(UString("China"));
         if (theEpoch >= EEEpochFrom(kTechEpochDigital) && theEpoch <= EEEpochFrom(kTechEpochNano))
             theNames.push_back(UString("Novaya Russia"));
+        // DEVIATION: the mods' declared civilizations for the epoch (ee/EEModCivilizations.h)
+        EEModAddComputerCivilizations(theEpoch, theNames);
         if (theNames.size() > 0) {
             long theIndex = gPhysics->GetRandom(0L, (long)theNames.size() - 1);
             EEApplyCivilizationFile(theNames[theIndex], this);

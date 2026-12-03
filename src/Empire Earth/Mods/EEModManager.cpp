@@ -13,6 +13,7 @@
 #include "platform/PlatString.h"
 
 #include "ee/EEClassRegistry.h"
+#include "ee/EEModCivilizations.h"
 #include "ee/EEModEvents.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModOverride.h"
@@ -513,6 +514,7 @@ void EEModDropRegistrations(const std::string& inModID)
     EEModDropHandlers(inModID);          // its handlers of the events, its scripts' and its native module's
     EEClassRegistry::DropMod(inModID);   // its native module's classes: the game's own again (or an earlier mod's)
     EEModDropProperties(inModID);        // its fields of the saved property store, its script's and its module's
+    EEModDropCivilizations(inModID);     // its script's civilization tags and traits
     EEModDropSaveLayout(inModID);        // its native module's save layout: the game writes its own again
     EEModDropOverrides(inModID);         // its native module's overrides: the game's own texts again (ee/EEModOverride.h)
 }

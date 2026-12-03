@@ -5,8 +5,8 @@
                                                   and what its bytes depend on
 
 A message (the engine's, src/Low-Level Engine/Network Engine/NEMessage.cpp; the game's,
-src/Empire Earth/Communications/EEMessage.cpp; the mod layer's, src/Empire Earth/Mods/EEModJoin.cpp, which a game
-sends only to our own players; with --aoc also Art of Conquest's own,
+src/Empire Earth/Communications/EEMessage.cpp; the mod layer's, src/Empire Earth/Mods/EEModJoin.cpp and
+EEModCivilizationTags.cpp, which a game sends only to our own players; with --aoc also Art of Conquest's own,
 src/Art of Conquest/Empire Earth/Communications/EEMessage.cpp) is written by its ExportMessage and read by its
 ImportMessage, member by member with memcpy(..., sizeof(member)), strings by their Export / Import (UWideString: a
 4-byte length, the bytes, a 2-byte end: no wchar_t on the wire). `check` reads each member's declared type in the
@@ -37,11 +37,12 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 AOC = '--aoc' in sys.argv
-# (the mod layer's own message is declared in its unit)
+# (the mod layer's own messages are declared in their units: the host's settings, a civilization's tags)
 JOIN = ROOT / 'src/Empire Earth/Mods/EEModJoin.cpp'
-HEADERS = [ROOT / 'include/lle/NEMessage.h', ROOT / 'include/ee/EEMessage.h', JOIN]
+TAGS = ROOT / 'src/Empire Earth/Mods/EEModCivilizationTags.cpp'
+HEADERS = [ROOT / 'include/lle/NEMessage.h', ROOT / 'include/ee/EEMessage.h', JOIN, TAGS]
 UNITS = [ROOT / 'src/Low-Level Engine/Network Engine/NEMessage.cpp', ROOT / 'src/Empire Earth/Communications/EEMessage.cpp',
-         JOIN]
+         JOIN, TAGS]
 if AOC:
     HEADERS.append(ROOT / 'src/Art of Conquest/include/ee/EEMessageAoC.h')
     UNITS.append(ROOT / 'src/Art of Conquest/Empire Earth/Communications/EEMessage.cpp')

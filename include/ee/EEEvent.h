@@ -13,6 +13,15 @@ class EEComplexUnit;
 // One effect of an event (from the tech tree's readers; provisional names): a 0x58-byte record of
 // the table at 0x531ff8 (2000 of them: 0x531ff8 + 2000 * 0x58 is EEEvent's guard byte 0x55cf78). An EEEvent holds
 // indices into it. No arrays: an array member costs every includer a VC6 `$E` number.
+// The kinds of an event's effect, and the attributes of the player's own an attribute effect sets, that the mods' code
+// names (EEEvent::RunEffect, ApplyEventAttribute; provisional names)
+enum EEEventEffectKind { kEffectKindAttribute = 2, kEffectKindConvertUnits = 19 };
+enum EEEventPlayerAttribute {
+    kEffectAttributePopulationLimit = 23,   // the player's population limit bonus
+    kEffectAttributeTributeFee = 38,        // the player's tribute fee
+    kEffectAttributePlayerFlag = 39         // a flag of the player's (EEPlayer::mBB44)
+};
+
 struct EEEventEffect {
     int32_t mUnused1;
     int32_t mUnusedID;

@@ -114,6 +114,48 @@
 //                                                while the mod's scripts first run
 //     ee.properties.unit[unit].charge = 3        a unit's value, by the id its handler is given; a player's by its
 //     local w = ee.properties.game.wave          number; the game's. Read and written from a handler only
+//     local p = ee.player(n)                     a player of the game, by its number as a handler is given it (nil
+//                                                when there is none; ee/EEModPlayers.h). From a handler only:
+//     p.civilization   p.premade                 its civilization's name as the game shows it; the premade
+//                                                civilization it is, by its file name ("Great Britain" in every
+//                                                language), nil for one the player made
+//     p:researched(id)   p:tech_shown(id)        a technology of the player's: researched; shown (not hidden)
+//     p:hide_tech(id)   p:show_tech(id)          the scenario editor's switch of a technology for the player: a hidden
+//                                                one is never available, nor researched by the AI; with the editor's
+//                                                cascade (hidden: what needs it too; shown: what it needs too)
+//     p:convert_units(from, to)                  the player's units of one unit class made another, as an upgrade's
+//                                                event does. hide_tech, show_tech and convert_units: a simulation
+//                                                mod's simulation handlers alone
+//     p.tags   p:has_tag("great_britain")        the tags of its civilization (ee/EEModCivilizations.h), as written;
+//                                                a tag in any letter case, a space an underscore
+//     p:add_tag(t)   p:give_trait(name)          a tag, a trait (ee.trait) the player has from now on, saved with
+//     p:replace_unit(from, to)                   the game; a unit class made as another, as a trait replaces it.
+//                                                A simulation mod's simulation handlers alone. give_trait: the mod's
+//                                                own trait of that name, else the one another mod declared
+// A civilization's tags and traits, a simulation mod's, declared while its scripts first run:
+//     ee.civilization("Great Britain"):tag("england")    a tag a premade civilization has (by its file's name, whose
+//                                                tag it has too: great_britain)
+//     ee.trait("British Infantry", { replace_unit = { "Grenadier", "British Infantry" }, tags = { "great_britain" } })
+//                                                a trait: the units it replaces (the replaced one, the one in its
+//                                                place; or a list of such pairs), the tags that give it, free and
+//                                                unseen. A unit, here and in a player's methods: its name, unit
+//                                                "Name", or its unit class's number
+//     ee.civilization_tag("great_britain"):replace_unit("Grenadier", "British Infantry")   the tag's own trait
+//     local c = ee.civ_builder.category("Elite Infantry")   a category of the Civilization Builder's, of powers a
+//                                                civilization buys (the same category for the same name; a name
+//                                                another mod's category has is refused: a file names it alone)
+//     c:power("British Infantry", { cost = 4, replace_unit = { "Grenadier", "British Infantry" } })   a power of it:
+//                                                a trait of the same name (replace_unit as ee.trait's), which a
+//                                                civilization that bought it has; its cost in points
+//     ee.add_civilization("Japan", { name = "japan", era = "civ_era_...", upgrades = { { "Infantry - Sword",
+//         "civ_bonus_attack" }, ... }, computers = { from = ee.epochs.middle, to = ee.epochs.imperial } })
+//                                                a premade civilization: its file's name (its pick's name, its tag),
+//                                                its name's and its era's string keys, its upgrades by category name
+//                                                and level string key (or file = "japan.civ": the mod's
+//                                                Data\Civilizations\japan.civ), the epochs a computer picks it in
+//                                                (none without); the game's or an earlier mod's of that file name is
+//                                                the one, and the call adds nothing -> the civilization (ee.civilization)
+//     ee.has_civilization("Japan")               whether a premade civilization of that file name is there now
 //     ee.store.get("Lobby", "CDKey")             what the mod keeps for this player in its Mods\<folder>.ini, by
 //     ee.store.set("Lobby", "CDKey", text)       section and name (nil when there is none)             [this machine]
 //     local s = ee.machine.serials()             this machine's hardware serial numbers as the system reports them:
@@ -164,8 +206,10 @@
 #include "platform/PlatString.h"
 #include "platform/PlatThread.h"
 
+#include "ee/EEModCivilizations.h"
 #include "ee/EEModEvents.h"
 #include "ee/EEModManager.h"
+#include "ee/EEModPlayers.h"
 #include "ee/EEModProperties.h"
 #include "ee/EEUnitRoles.h"
 
@@ -187,6 +231,10 @@ static const char* const kRowType = "ee.row";
 static const char* const kListType = "ee.list";
 static const char* const kPropertiesType = "ee.properties";
 static const char* const kPropertyOwnerType = "ee.property_owner";
+static const char* const kPlayerType = "ee.player";
+static const char* const kCivilizationType = "ee.civilization";
+static const char* const kCivilizationTagType = "ee.civilization_tag";
+static const char* const kCivBuilderCategoryType = "ee.civ_builder.category";
 
 // The kinds of thing a script names, one for each of the game's tables but the civ powers' (the header): the kind's
 // word (a global of the script) and its table's file stem. A kind's table is read when a script first names a thing
@@ -2017,6 +2065,627 @@ static int EEModScript_PropertyOwnerSet(lua_State* inState)
     return 0;
 }
 
+// ---- a player: ee.player (ee/EEModPlayers.h)
+
+// A player of the game, by its number (ee.player(n))
+struct EEModScriptPlayer {
+    long mPlayer;
+};
+
+// The argument inArgument, a whole number from -2147483648 to 2147483647 (a player's number, a technology's id, a unit
+// class) -> it; a Lua error naming inWhat for anything else
+static long EEModScriptCheckWhole(lua_State* inState, int inArgument, const char* inWhat)
+{
+    int theIsWhole = 0;
+    lua_Integer theWhole = 0;
+    if (lua_type(inState, inArgument) == LUA_TNUMBER)
+        theWhole = lua_tointegerx(inState, inArgument, &theIsWhole);
+    if (!theIsWhole || theWhole < INT32_MIN || theWhole > INT32_MAX)
+        luaL_error(inState, "%s is a whole number, not a %s", inWhat, luaL_typename(inState, inArgument));
+    return (long)theWhole;
+}
+
+// ee.player(n): the player of that number, as its handler is given it -> nil when the game has none. A player is a
+// game's: asked from a handler, never while the mod's scripts first run
+static int EEModScript_Player(lua_State* inState)
+{
+    long thePlayer = EEModScriptCheckWhole(inState, 1, "ee.player(n): a player's number");
+    if (EEModScriptIsFirstRun())
+        return luaL_error(inState, "ee.player(%ld) while the mod's scripts first run: a player is a game's, asked from "
+                          "a handler", thePlayer);
+    if (!EEModHasPlayer(thePlayer)) {
+        lua_pushnil(inState);
+        return 1;
+    }
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)lua_newuserdatauv(inState, sizeof(EEModScriptPlayer), 0);
+    theHandle->mPlayer = thePlayer;
+    luaL_setmetatable(inState, kPlayerType);
+    return 1;
+}
+
+// A change of the player's (inWhat): a Lua error from a cosmetic mod, which may run on one machine of a game and not on
+// another (EEModPlayers refuses the rest itself: a handler that is not the simulation's, the scenario editor)
+static void EEModScriptCheckPlayerChange(lua_State* inState, const char* inWhat)
+{
+    if (!sRunningMod->mIsSimulation)
+        luaL_error(inState, "%s: a cosmetic mod changes nothing of a game (Kind = simulation in its mod.ini for a mod "
+                   "that does)", inWhat);
+}
+
+// The player's technology the argument 2 names (its id): its state -> a Lua error when the player has none of that id
+static void EEModScriptTechnologyState(lua_State* inState, const char* inWhat, bool& outIsResearched, bool& outIsShown)
+{
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
+    long theID = EEModScriptCheckWhole(inState, 2, "a technology's id");
+    if (!EEModGetTechnologyState(theHandle->mPlayer, theID, outIsResearched, outIsShown))
+        luaL_error(inState, "player:%s(%ld): the player has no technology of that id", inWhat, theID);
+}
+
+// p:researched(id)
+static int EEModScript_PlayerResearched(lua_State* inState)
+{
+    bool theIsResearched, theIsShown;
+    EEModScriptTechnologyState(inState, "researched", theIsResearched, theIsShown);
+    lua_pushboolean(inState, theIsResearched);
+    return 1;
+}
+
+// p:tech_shown(id)
+static int EEModScript_PlayerTechShown(lua_State* inState)
+{
+    bool theIsResearched, theIsShown;
+    EEModScriptTechnologyState(inState, "tech_shown", theIsResearched, theIsShown);
+    lua_pushboolean(inState, theIsShown);
+    return 1;
+}
+
+// p:hide_tech(id), p:show_tech(id): the scenario editor's switch, with its cascade (ee/EEModPlayers.h)
+static int EEModScriptShowTech(lua_State* inState, bool inIsShown)
+{
+    const char* theWhat = inIsShown ? "player:show_tech()" : "player:hide_tech()";
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
+    long theID = EEModScriptCheckWhole(inState, 2, "a technology's id");
+    EEModScriptCheckPlayerChange(inState, theWhat);
+    std::string theWhy;
+    if (!EEModShowTechnology(theHandle->mPlayer, theID, inIsShown, theWhy))
+        return luaL_error(inState, "%s of %ld: %s (the handler of %s)", theWhat, theID, theWhy.c_str(),
+                          sRunningEvent != NULL ? sRunningEvent : "?");
+    return 0;
+}
+
+static int EEModScript_PlayerHideTech(lua_State* inState)
+{
+    return EEModScriptShowTech(inState, false);
+}
+
+static int EEModScript_PlayerShowTech(lua_State* inState)
+{
+    return EEModScriptShowTech(inState, true);
+}
+
+// p:has_tag(t): whether the player's civilization has the tag (ee/EEModCivilizations.h)
+static int EEModScript_PlayerHasTag(lua_State* inState)
+{
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
+    lua_pushboolean(inState, EEModPlayerHasTag(theHandle->mPlayer, luaL_checkstring(inState, 2)));
+    return 1;
+}
+
+// The kind of kKinds that holds the table inTable
+static unsigned long EEModKindOfTable(const char* inTable)
+{
+    unsigned long i = 0;
+    while (strcmp(kKinds[i].mTable, inTable) != 0)
+        i++;
+    return i;
+}
+
+// The argument inArgument, a unit (its name, unit "Name", or its unit class's number) -> its unit class (the row's
+// unit type, the class's place in the game's class table); a Lua error naming inWhat when there is no such unit (a
+// number is the callee's to check)
+static long EEModScriptUnitClass(lua_State* inState, int inArgument, const char* inWhat)
+{
+    if (lua_isinteger(inState, inArgument))
+        return (long)lua_tointeger(inState, inArgument);
+    EEModTable* theTable = EEModKindTable(inState, EEModKindOfTable("dbobjects"));
+    long theRow = EEModArgumentRow(inState, inArgument, theTable);
+    if (theRow < 0)
+        luaL_error(inState, "%s: no unit \"%s\"", inWhat, lua_tostring(inState, inArgument));
+    long theType, theCategory;
+    EEModUnitKind(inState, theTable, theRow, theType, theCategory);
+    return theType;
+}
+
+// A change of the player's civilization (p:add_tag, p:give_trait, p:replace_unit), refused -> a Lua error
+static int EEModScriptCivilizationRefused(lua_State* inState, const char* inWhat, const std::string& inWhy)
+{
+    return luaL_error(inState, "%s: %s (the handler of %s)", inWhat, inWhy.c_str(),
+                      sRunningEvent != NULL ? sRunningEvent : "?");
+}
+
+// p:add_tag(t): a tag the player's civilization has from now on, saved with the game; its traits applied
+static int EEModScript_PlayerAddTag(lua_State* inState)
+{
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
+    const char* theTag = luaL_checkstring(inState, 2);
+    EEModScriptCheckPlayerChange(inState, "player:add_tag()");
+    std::string theWhy;
+    if (!EEModAddPlayerTag(theHandle->mPlayer, theTag, theWhy))
+        return EEModScriptCivilizationRefused(inState, "player:add_tag()", theWhy);
+    return 0;
+}
+
+// p:give_trait(name): a trait a mod declared (ee.trait), the player's from now on, saved with the game
+static int EEModScript_PlayerGiveTrait(lua_State* inState)
+{
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
+    const char* theName = luaL_checkstring(inState, 2);
+    EEModScriptCheckPlayerChange(inState, "player:give_trait()");
+    std::string theWhy;
+    if (!EEModGivePlayerTrait(theHandle->mPlayer, sRunningMod->mID, theName, theWhy))
+        return EEModScriptCivilizationRefused(inState, "player:give_trait()", theWhy);
+    return 0;
+}
+
+// p:replace_unit(from, to): the player's unit class from made as the class to, as a trait replaces it
+static int EEModScript_PlayerReplaceUnit(lua_State* inState)
+{
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
+    long theFrom = EEModScriptUnitClass(inState, 2, "player:replace_unit(from, to)");
+    long theTo = EEModScriptUnitClass(inState, 3, "player:replace_unit(from, to)");
+    EEModScriptCheckPlayerChange(inState, "player:replace_unit()");
+    std::string theWhy;
+    if (!EEModReplacePlayerUnit(theHandle->mPlayer, theFrom, theTo, theWhy))
+        return EEModScriptCivilizationRefused(inState, "player:replace_unit()", theWhy);
+    return 0;
+}
+
+// p:convert_units(from, to): the player's units of one unit class made another, as an upgrade's event does
+static int EEModScript_PlayerConvertUnits(lua_State* inState)
+{
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
+    long theFrom = EEModScriptUnitClass(inState, 2, "player:convert_units(from, to)");
+    long theTo = EEModScriptUnitClass(inState, 3, "player:convert_units(from, to)");
+    EEModScriptCheckPlayerChange(inState, "player:convert_units()");
+    std::string theWhy;
+    if (!EEModConvertUnits(theHandle->mPlayer, theFrom, theTo, theWhy))
+        return luaL_error(inState, "player:convert_units(%ld, %ld): %s (the handler of %s)", theFrom, theTo,
+                          theWhy.c_str(), sRunningEvent != NULL ? sRunningEvent : "?");
+    return 0;
+}
+
+static const luaL_Reg kPlayerMethods[] = {
+    {"researched", EEModScript_PlayerResearched},
+    {"tech_shown", EEModScript_PlayerTechShown},
+    {"hide_tech", EEModScript_PlayerHideTech},
+    {"show_tech", EEModScript_PlayerShowTech},
+    {"convert_units", EEModScript_PlayerConvertUnits},
+    {"has_tag", EEModScript_PlayerHasTag},
+    {"add_tag", EEModScript_PlayerAddTag},
+    {"give_trait", EEModScript_PlayerGiveTrait},
+    {"replace_unit", EEModScript_PlayerReplaceUnit},
+    {NULL, NULL}};
+
+// p.civilization, p.premade, p.tags and the methods (the upvalue: a table of kPlayerMethods)
+static int EEModScript_PlayerGet(lua_State* inState)
+{
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
+    if (lua_type(inState, 2) != LUA_TSTRING)
+        return luaL_error(inState, "a player's field is named, not given by a %s", luaL_typename(inState, 2));
+    const char* theKey = lua_tostring(inState, 2);
+    std::string theText;
+    if (strcmp(theKey, "civilization") == 0 || strcmp(theKey, "premade") == 0) {
+        bool theIsThere = theKey[0] == 'c' ? EEModGetCivilization(theHandle->mPlayer, theText)
+                                           : EEModGetPremadeCivilization(theHandle->mPlayer, theText);
+        if (theIsThere)
+            lua_pushstring(inState, theText.c_str());
+        else
+            lua_pushnil(inState);
+        return 1;
+    }
+    if (strcmp(theKey, "tags") == 0) {
+        std::vector<std::string> theTags;
+        EEModGetPlayerTags(theHandle->mPlayer, theTags);
+        lua_createtable(inState, (int)theTags.size(), 0);
+        for (size_t i = 0; i < theTags.size(); i++) {
+            lua_pushstring(inState, theTags[i].c_str());
+            lua_rawseti(inState, -2, (lua_Integer)(i + 1));
+        }
+        return 1;
+    }
+    if (lua_getfield(inState, lua_upvalueindex(1), theKey) == LUA_TNIL)
+        return luaL_error(inState, "a player has no \"%s\" (civilization, premade, tags, researched, tech_shown, "
+                          "hide_tech, show_tech, convert_units, has_tag, add_tag, give_trait, replace_unit)", theKey);
+    return 1;
+}
+
+// ---- the civilizations' tags and traits (ee/EEModCivilizations.h)
+
+// A premade civilization, by its file's name (ee.civilization)
+struct EEModScriptCivilization {
+    char mPremade[100];                     // (EECivilizationEntry::mFileName's size)
+};
+
+// A tag's own trait (ee.civilization_tag): the trait's name is the handle's user value
+struct EEModScriptCivilizationTag {
+    int mUnused;
+};
+
+// A category of the Civilization Builder's (ee.civ_builder.category)
+struct EEModScriptCivBuilderCategory {
+    long mCategory;                         // its handle (EEModAddScriptCategory)
+};
+
+// A declaration of the civilizations' (inWhat), from where it may not be: a Lua error from a handler, and from a
+// cosmetic mod, which may run on one machine of a game and not on another
+static void EEModScriptCheckCivilizationDeclaration(lua_State* inState, const char* inWhat)
+{
+    EEModCheckFirstRun(inState, inWhat);
+    if (!sRunningMod->mIsSimulation)
+        luaL_error(inState, "%s: a cosmetic mod changes nothing of a game (Kind = simulation in its mod.ini for a mod "
+                   "that does)", inWhat);
+}
+
+// A tag, the argument inArgument -> it; a Lua error naming inWhat for an empty one
+static std::string EEModScriptTag(lua_State* inState, int inArgument, const char* inWhat)
+{
+    std::string theTag = luaL_checkstring(inState, inArgument);
+    if (EEModTagKey(theTag).find_first_not_of('_') == std::string::npos)
+        luaL_error(inState, "%s: a tag has a letter or a digit", inWhat);
+    return theTag;
+}
+
+// The row of the premade civilization of that file's name (dbpremadecivs: a row is found by its mFileName) -> -1
+// when there is none
+static long EEModPremadeRow(lua_State* inState, EEModTable* inTable, const char* inFile)
+{
+    for (long i = 0; i < inTable->GetRowCount(); i++) {
+        EEModValue theValue;
+        std::string theError;
+        if (!inTable->Get(i, "mFileName", 0, theValue, theError))
+            return luaL_error(inState, "%s", theError.c_str());
+        if (PlatStrICmp(theValue.mText.c_str(), inFile) == 0)
+            return i;
+    }
+    return -1;
+}
+
+// The civilization of the premade's file name on the stack (its name checked short enough) -> 1
+static int EEModPushCivilization(lua_State* inState, const char* inFile)
+{
+    EEModScriptCivilization* theHandle =
+        (EEModScriptCivilization*)lua_newuserdatauv(inState, sizeof(EEModScriptCivilization), 0);
+    strcpy(theHandle->mPremade, inFile);
+    luaL_setmetatable(inState, kCivilizationType);
+    return 1;
+}
+
+// ee.civilization("Great Britain"): a premade civilization, by its file's name (dbpremadecivs)
+static int EEModScript_Civilization(lua_State* inState)
+{
+    const char* thePremade = luaL_checkstring(inState, 1);
+    EEModScriptCheckCivilizationDeclaration(inState, "ee.civilization()");
+    EEModTable* theTable = EEModKindTable(inState, EEModKindOfTable("dbpremadecivs"));
+    if (strlen(thePremade) >= sizeof(EEModScriptCivilization::mPremade) ||
+        EEModPremadeRow(inState, theTable, thePremade) < 0)
+        return luaL_error(inState, "ee.civilization(\"%s\"): no premade civilization of that file", thePremade);
+    return EEModPushCivilization(inState, thePremade);
+}
+
+// A number field of the table's row
+static long EEModRowNumber(lua_State* inState, EEModTable* inTable, long inRow, const char* inField)
+{
+    EEModValue theValue;
+    std::string theError;
+    if (!inTable->Get(inRow, inField, 0, theValue, theError))
+        return luaL_error(inState, "%s", theError.c_str());
+    return (long)theValue.mNumber;
+}
+
+// The string id of the string key at inArgument, the field inField of inWhat -> a Lua error when no string has it
+static long EEModScriptStringKey(lua_State* inState, int inArgument, const char* inWhat, const char* inField)
+{
+    const char* theKey = lua_tostring(inState, inArgument);
+    long theID = theKey != NULL ? EEModFindString(theKey) : -1;
+    if (theID < 0)
+        luaL_error(inState, "%s: %s is a string's key (the mod's Strings file's, ee.text's or the game's), not \"%s\"",
+                   inWhat, inField, theKey != NULL ? theKey : "?");
+    return theID;
+}
+
+// The upgrades field at the top of the stack: pairs of a category's name and a level's string key
+static void EEModScriptCivilizationUpgrades(lua_State* inState, const char* inWhat,
+                                            std::vector<std::pair<std::string, std::string> >& outUpgrades)
+{
+    luaL_checktype(inState, -1, LUA_TTABLE);
+    for (lua_Integer i = 1; i <= (lua_Integer)lua_rawlen(inState, -1); i++) {
+        lua_rawgeti(inState, -1, i);
+        const char* theCategory = NULL;
+        const char* theLevel = NULL;
+        if (lua_type(inState, -1) == LUA_TTABLE && lua_rawlen(inState, -1) == 2) {
+            lua_rawgeti(inState, -1, 1);
+            lua_rawgeti(inState, -2, 2);
+            theCategory = lua_type(inState, -2) == LUA_TSTRING ? lua_tostring(inState, -2) : NULL;
+            theLevel = lua_type(inState, -1) == LUA_TSTRING ? lua_tostring(inState, -1) : NULL;
+            if (theCategory != NULL && theLevel != NULL)
+                outUpgrades.push_back(std::make_pair(std::string(theCategory), std::string(theLevel)));
+            lua_pop(inState, 2);
+        }
+        if (theCategory == NULL || theLevel == NULL)
+            luaL_error(inState, "%s: upgrades: an upgrade is { a category's name, a level's string key }", inWhat);
+        lua_pop(inState, 1);
+    }
+}
+
+// ee.add_civilization("Japan", { name = "japan", era = "...", upgrades = { { "Infantry - Sword", "civ_bonus_attack" },
+// ... } }): a premade civilization, the first declared of its file's name (the game's own come first) -> the
+// civilization
+static int EEModScript_AddCivilization(lua_State* inState)
+{
+    const char* theFile = luaL_checkstring(inState, 1);
+    luaL_checktype(inState, 2, LUA_TTABLE);
+    EEModScriptCheckCivilizationDeclaration(inState, "ee.add_civilization()");
+    std::string theWhat = std::string("ee.add_civilization(\"") + theFile + "\")";
+    if (theFile[0] == 0 || strlen(theFile) >= sizeof(EEModScriptCivilization::mPremade) ||
+        strpbrk(theFile, "\\/:*?\"<>|") != NULL)
+        return luaL_error(inState, "%s: a file's name, of fewer than %u letters", theWhat.c_str(),
+                          (unsigned)sizeof(EEModScriptCivilization::mPremade));
+    EEModCivilizationDeclaration theDeclaration;
+    theDeclaration.mFile = theFile;
+    theDeclaration.mComputersFrom = -1;
+    theDeclaration.mComputersTo = -1;
+    long theNameID = -1;
+    long theEraID = -1;
+    bool theHasUpgrades = false;
+    lua_pushnil(inState);
+    while (lua_next(inState, 2) != 0) {
+        const char* theField = lua_type(inState, -2) == LUA_TSTRING ? lua_tostring(inState, -2) : "";
+        if (strcmp(theField, "name") == 0)
+            theNameID = EEModScriptStringKey(inState, -1, theWhat.c_str(), "name");
+        else if (strcmp(theField, "era") == 0)
+            theEraID = EEModScriptStringKey(inState, -1, theWhat.c_str(), "era");
+        else if (strcmp(theField, "upgrades") == 0) {
+            theHasUpgrades = true;
+            EEModScriptCivilizationUpgrades(inState, theWhat.c_str(), theDeclaration.mUpgrades);
+        } else if (strcmp(theField, "file") == 0) {
+            const char* theCivilizationFile = lua_type(inState, -1) == LUA_TSTRING ? lua_tostring(inState, -1) : NULL;
+            if (theCivilizationFile == NULL || theCivilizationFile[0] == 0 ||
+                strpbrk(theCivilizationFile, "\\/:") != NULL)
+                return luaL_error(inState, "%s: file is a file's name in the mod's Data\\Civilizations",
+                                  theWhat.c_str());
+            theDeclaration.mCivilizationFile = theCivilizationFile;
+        } else if (strcmp(theField, "computers") == 0) {
+            luaL_checktype(inState, -1, LUA_TTABLE);
+            lua_getfield(inState, -1, "from");
+            lua_getfield(inState, -2, "to");
+            EEModTable* theTree = EEModTechTree(inState);
+            long theFrom = EEModCheckFieldEpoch(inState, lua_gettop(inState) - 1, theWhat.c_str(), "computers.from");
+            long theTo = EEModCheckFieldEpoch(inState, lua_gettop(inState), theWhat.c_str(), "computers.to");
+            theDeclaration.mComputersFrom = EEModEpochField(inState, theTree, theFrom, "mID");
+            theDeclaration.mComputersTo = EEModEpochField(inState, theTree, theTo, "mID");
+            lua_pop(inState, 2);
+        } else
+            return luaL_error(inState, "%s: a civilization has no \"%s\" (name, era, upgrades, file, computers)",
+                              theWhat.c_str(), theField);
+        lua_pop(inState, 1);
+    }
+    if (theNameID < 0 || theEraID < 0)
+        return luaL_error(inState, "%s: a civilization has a name and an era", theWhat.c_str());
+    if (theHasUpgrades == !theDeclaration.mCivilizationFile.empty())
+        return luaL_error(inState, "%s: a civilization has upgrades or a file, one of them", theWhat.c_str());
+    EEModTable* theTable = EEModKindTable(inState, EEModKindOfTable("dbpremadecivs"));
+    if (EEModPremadeRow(inState, theTable, theFile) >= 0) {
+        std::string theDeclarer = EEModGetCivilizationDeclarer(theFile);
+        const EEMod* theMod = theDeclarer.empty() ? NULL : gModManager.FindActive(theDeclarer);
+        gModManager.Log("%s: its civilization %s is left out: %s has it", sRunningMod->mFolder.c_str(), theFile,
+                        theMod != NULL ? theMod->mFolder.c_str() : "the game's data");
+        return EEModPushCivilization(inState, theFile);
+    }
+    // its row: a copy of the last of its era (else of the last row), after every other, its index the next one (its
+    // checksum made once the categories loaded, EEModMakeDeclaredCivilizations)
+    long theFrom = theTable->GetRowCount() - 1;
+    long theIndex = 0;
+    for (long i = 0; i < theTable->GetRowCount(); i++) {
+        if (EEModRowNumber(inState, theTable, i, "mEraNameID") == theEraID)
+            theFrom = i;
+        theIndex = std::max(theIndex, EEModRowNumber(inState, theTable, i, "mIndex") + 1);
+    }
+    long theRow = theTable->AddRow(theFrom, -1);
+    std::string theError;
+    if (!theTable->Set(theRow, "mFileName", 0, EEModValue(std::string(theFile)), theError) ||
+        !theTable->Set(theRow, "mIndex", 0, EEModValue((double)theIndex), theError) ||
+        !theTable->Set(theRow, "mNameID", 0, EEModValue((double)theNameID), theError) ||
+        !theTable->Set(theRow, "mEraNameID", 0, EEModValue((double)theEraID), theError) ||
+        !theTable->Set(theRow, "mChecksum", 0, EEModValue(0.0), theError)) {
+        theTable->TakeBackRow(theRow);
+        return luaL_error(inState, "%s: %s", theWhat.c_str(), theError.c_str());
+    }
+    EEModDeclareCivilization(sRunningMod->mID, theDeclaration);
+    return EEModPushCivilization(inState, theFile);
+}
+
+// ee.has_civilization("Japan"): whether a premade civilization of that file's name is there now (the game's, or a
+// mod's declared before)
+static int EEModScript_HasCivilization(lua_State* inState)
+{
+    const char* theFile = luaL_checkstring(inState, 1);
+    EEModTable* theTable = EEModKindTable(inState, EEModKindOfTable("dbpremadecivs"));
+    lua_pushboolean(inState, EEModPremadeRow(inState, theTable, theFile) >= 0);
+    return 1;
+}
+
+// c:tag("england"): a tag the premade civilization has, in every game -> the civilization
+static int EEModScript_CivilizationAddTag(lua_State* inState)
+{
+    EEModScriptCivilization* theHandle = (EEModScriptCivilization*)luaL_checkudata(inState, 1, kCivilizationType);
+    std::string theTag = EEModScriptTag(inState, 2, "civilization:tag()");
+    EEModScriptCheckCivilizationDeclaration(inState, "civilization:tag()");
+    EEModAddPremadeTag(sRunningMod->mID, theHandle->mPremade, theTag);
+    lua_settop(inState, 1);
+    return 1;
+}
+
+// ee.civilization_tag("great_britain"): the trait every civilization with the tag has
+static int EEModScript_CivilizationTag(lua_State* inState)
+{
+    std::string theTag = EEModScriptTag(inState, 1, "ee.civilization_tag()");
+    EEModScriptCheckCivilizationDeclaration(inState, "ee.civilization_tag()");
+    std::string theTrait = EEModTagTrait(sRunningMod->mID, theTag);
+    lua_newuserdatauv(inState, sizeof(EEModScriptCivilizationTag), 1);
+    lua_pushstring(inState, theTrait.c_str());
+    lua_setiuservalue(inState, -2, 1);
+    luaL_setmetatable(inState, kCivilizationTagType);
+    return 1;
+}
+
+// t:replace_unit("Grenadier", "British Infantry"): a unit the tag's trait replaces -> the tag
+static int EEModScript_CivilizationTagReplaceUnit(lua_State* inState)
+{
+    luaL_checkudata(inState, 1, kCivilizationTagType);
+    long theFrom = EEModScriptUnitClass(inState, 2, "civilization_tag:replace_unit(from, to)");
+    long theTo = EEModScriptUnitClass(inState, 3, "civilization_tag:replace_unit(from, to)");
+    EEModScriptCheckCivilizationDeclaration(inState, "civilization_tag:replace_unit()");
+    lua_getiuservalue(inState, 1, 1);
+    std::string theTrait = lua_tostring(inState, -1);
+    lua_pop(inState, 1);
+    std::string theWhy;
+    if (!EEModAddTraitReplacement(sRunningMod->mID, theTrait, theFrom, theTo, theWhy))
+        return luaL_error(inState, "civilization_tag:replace_unit(): %s", theWhy.c_str());
+    lua_settop(inState, 1);
+    return 1;
+}
+
+// A pair of units at the top of the stack, the replaced one and the one in its place -> its pair of unit classes; a
+// Lua error when it is not that
+static std::pair<long, long> EEModScriptReplacement(lua_State* inState, const char* inWhat, const char* inName)
+{
+    if (lua_type(inState, -1) != LUA_TTABLE || lua_rawlen(inState, -1) != 2)
+        luaL_error(inState, "%s(\"%s\"): replace_unit is a pair of units, the replaced one and the one in its place, "
+                   "or a list of such pairs", inWhat, inName);
+    std::string theWhat = std::string(inWhat) + "(): replace_unit";
+    lua_rawgeti(inState, -1, 1);
+    lua_rawgeti(inState, -2, 2);
+    long theFrom = EEModScriptUnitClass(inState, lua_gettop(inState) - 1, theWhat.c_str());
+    long theTo = EEModScriptUnitClass(inState, lua_gettop(inState), theWhat.c_str());
+    lua_pop(inState, 2);
+    return std::make_pair(theFrom, theTo);
+}
+
+// A replace_unit field at the top of the stack, of the declaration inWhat of inName: a pair of units ({ "Grenadier",
+// "British Infantry" }) or a list of pairs ({ { "Grenadier", "British Infantry" }, { ... } }) -> its pairs of unit
+// classes appended to ioReplacements; a Lua error when it is neither
+static void EEModScriptReplacements(lua_State* inState, const char* inWhat, const char* inName,
+                                    std::vector<std::pair<long, long> >& ioReplacements)
+{
+    lua_rawgeti(inState, -1, 1);
+    const bool theIsList = lua_type(inState, -1) == LUA_TTABLE;
+    lua_pop(inState, 1);
+    if (!theIsList) {
+        ioReplacements.push_back(EEModScriptReplacement(inState, inWhat, inName));
+        return;
+    }
+    for (lua_Integer i = 1; i <= (lua_Integer)lua_rawlen(inState, -1); i++) {
+        lua_rawgeti(inState, -1, i);
+        ioReplacements.push_back(EEModScriptReplacement(inState, inWhat, inName));
+        lua_pop(inState, 1);
+    }
+}
+
+// ee.trait("British Infantry", { replace_unit = { "Grenadier", "British Infantry" }, tags = { "great_britain" } }):
+// a trait, which the civilizations with one of its tags have, and a handler gives (p:give_trait)
+static int EEModScript_Trait(lua_State* inState)
+{
+    const char* theName = luaL_checkstring(inState, 1);
+    luaL_checktype(inState, 2, LUA_TTABLE);
+    EEModScriptCheckCivilizationDeclaration(inState, "ee.trait()");
+    std::vector<std::pair<long, long> > theReplacements;
+    std::vector<std::string> theTags;
+    lua_pushnil(inState);
+    while (lua_next(inState, 2) != 0) {
+        const char* theField = lua_type(inState, -2) == LUA_TSTRING ? lua_tostring(inState, -2) : "";
+        if (strcmp(theField, "replace_unit") == 0)
+            EEModScriptReplacements(inState, "ee.trait", theName, theReplacements);
+        else if (strcmp(theField, "tags") == 0) {
+            if (lua_type(inState, -1) != LUA_TTABLE)
+                return luaL_error(inState, "ee.trait(\"%s\"): tags is a list of tags", theName);
+            for (lua_Integer i = 1; i <= (lua_Integer)lua_rawlen(inState, -1); i++) {
+                lua_rawgeti(inState, -1, i);
+                theTags.push_back(EEModScriptTag(inState, lua_gettop(inState), "ee.trait(): tags"));
+                lua_pop(inState, 1);
+            }
+        } else
+            return luaL_error(inState, "ee.trait(\"%s\"): a trait has no \"%s\" (replace_unit, tags)", theName,
+                              theField);
+        lua_pop(inState, 1);
+    }
+    std::string theWhy;
+    if (!EEModDeclareTrait(sRunningMod->mID, theName, theReplacements, theTags, theWhy))
+        return luaL_error(inState, "ee.trait(\"%s\"): %s", theName, theWhy.c_str());
+    return 0;
+}
+
+// ee.civ_builder.category("Elite Infantry"): a category of the Civilization Builder's, of the mod's powers
+static int EEModScript_CivBuilderCategory(lua_State* inState)
+{
+    const char* theName = luaL_checkstring(inState, 1);
+    EEModScriptCheckCivilizationDeclaration(inState, "ee.civ_builder.category()");
+    std::string theWhy;
+    long theCategory = EEModAddScriptCategory(sRunningMod->mID, theName, theWhy);
+    if (theCategory < 0)
+        return luaL_error(inState, "ee.civ_builder.category(\"%s\"): %s", theName, theWhy.c_str());
+    EEModScriptCivBuilderCategory* theHandle =
+        (EEModScriptCivBuilderCategory*)lua_newuserdatauv(inState, sizeof(EEModScriptCivBuilderCategory), 0);
+    theHandle->mCategory = theCategory;
+    luaL_setmetatable(inState, kCivBuilderCategoryType);
+    return 1;
+}
+
+// c:power("British Infantry", { cost = 4, replace_unit = { "Grenadier", "British Infantry" } }): a power of the
+// category, a trait of the same name a civilization buys -> the category
+static int EEModScript_CivBuilderPower(lua_State* inState)
+{
+    EEModScriptCivBuilderCategory* theHandle =
+        (EEModScriptCivBuilderCategory*)luaL_checkudata(inState, 1, kCivBuilderCategoryType);
+    const char* theName = luaL_checkstring(inState, 2);
+    luaL_checktype(inState, 3, LUA_TTABLE);
+    EEModScriptCheckCivilizationDeclaration(inState, "category:power()");
+    std::vector<std::pair<long, long> > theReplacements;
+    lua_Integer theCost = 0;
+    lua_pushnil(inState);
+    while (lua_next(inState, 3) != 0) {
+        const char* theField = lua_type(inState, -2) == LUA_TSTRING ? lua_tostring(inState, -2) : "";
+        if (strcmp(theField, "replace_unit") == 0)
+            EEModScriptReplacements(inState, "category:power", theName, theReplacements);
+        else if (strcmp(theField, "cost") == 0) {
+            if (!lua_isinteger(inState, -1))
+                return luaL_error(inState, "category:power(\"%s\"): cost is a whole number of points", theName);
+            theCost = lua_tointeger(inState, -1);
+        } else
+            return luaL_error(inState, "category:power(\"%s\"): a power has no \"%s\" (cost, replace_unit)", theName,
+                              theField);
+        lua_pop(inState, 1);
+    }
+    if (theCost < 1 || theCost > 100000)
+        return luaL_error(inState, "category:power(\"%s\"): a power costs 1 to 100000 points", theName);
+    std::string theWhy;
+    if (!EEModAddScriptPower(theHandle->mCategory, theName, (long)theCost, theReplacements, theWhy))
+        return luaL_error(inState, "category:power(\"%s\"): %s", theName, theWhy.c_str());
+    lua_settop(inState, 1);
+    return 1;
+}
+
+static const luaL_Reg kCivilizationMethods[] = {
+    {"tag", EEModScript_CivilizationAddTag},
+    {NULL, NULL}};
+
+static const luaL_Reg kCivilizationTagMethods[] = {
+    {"replace_unit", EEModScript_CivilizationTagReplaceUnit},
+    {NULL, NULL}};
+
+static const luaL_Reg kCivBuilderCategoryMethods[] = {
+    {"power", EEModScript_CivBuilderPower},
+    {NULL, NULL}};
+
 // ---- the globals once the scripts have run
 
 // A global written once the mod's scripts have run (the globals' __newindex from then on): an error. What a handler
@@ -2509,6 +3178,26 @@ static lua_State* EEModNewState(const EEMod& inMod)
     lua_pushcfunction(theState, EEModScript_PropertyOwnerSet);
     lua_setfield(theState, -2, "__newindex");
     lua_pop(theState, 1);
+    luaL_newmetatable(theState, kPlayerType);
+    luaL_newlib(theState, kPlayerMethods);
+    lua_pushcclosure(theState, EEModScript_PlayerGet, 1);
+    lua_setfield(theState, -2, "__index");
+    lua_pop(theState, 1);
+
+    luaL_newmetatable(theState, kCivilizationType);
+    luaL_newlib(theState, kCivilizationMethods);
+    lua_setfield(theState, -2, "__index");
+    lua_pop(theState, 1);
+
+    luaL_newmetatable(theState, kCivilizationTagType);
+    luaL_newlib(theState, kCivilizationTagMethods);
+    lua_setfield(theState, -2, "__index");
+    lua_pop(theState, 1);
+
+    luaL_newmetatable(theState, kCivBuilderCategoryType);
+    luaL_newlib(theState, kCivBuilderCategoryMethods);
+    lua_setfield(theState, -2, "__index");
+    lua_pop(theState, 1);
 
     lua_newtable(theState);
     lua_pushcfunction(theState, EEModScript_Log);
@@ -2570,6 +3259,22 @@ static lua_State* EEModNewState(const EEMod& inMod)
         lua_setfield(theState, -2, kPropertyOnWords[i]);
     }
     lua_setfield(theState, -2, "properties");
+    lua_pushcfunction(theState, EEModScript_Player);
+    lua_setfield(theState, -2, "player");
+    lua_pushcfunction(theState, EEModScript_Civilization);
+    lua_setfield(theState, -2, "civilization");
+    lua_pushcfunction(theState, EEModScript_AddCivilization);
+    lua_setfield(theState, -2, "add_civilization");
+    lua_pushcfunction(theState, EEModScript_HasCivilization);
+    lua_setfield(theState, -2, "has_civilization");
+    lua_pushcfunction(theState, EEModScript_CivilizationTag);
+    lua_setfield(theState, -2, "civilization_tag");
+    lua_pushcfunction(theState, EEModScript_Trait);
+    lua_setfield(theState, -2, "trait");
+    lua_newtable(theState);
+    lua_pushcfunction(theState, EEModScript_CivBuilderCategory);
+    lua_setfield(theState, -2, "category");
+    lua_setfield(theState, -2, "civ_builder");
     lua_setglobal(theState, "ee");
     lua_pushglobaltable(theState);
     lua_newtable(theState);
@@ -2636,6 +3341,7 @@ void EEModCloseScripts()
     sStates.clear();
     sRoleRows.clear();   // (the roles go with the scripts: EEModClearUnitRoles)
     EEModDropScriptProperties();   // (the saved properties the scripts declared, with their values)
+    EEModDropScriptCivilizations();   // (the civilization tags and traits the scripts declared)
 }
 
 bool EEModRunScripts(const EEMod& inMod, std::string& outError, long& outFileCount)

@@ -73,13 +73,15 @@ public:
         UWideString theMessage;
         UWideString theName;
         std::vector<unsigned short> theUpgrades;
+        std::vector<std::string> theTags;   // (the file's tags, not shown here: EELoadCivilization's DEVIATION)
         UIForm* theForm = gUIManager->GetFormByID(0x23);
         EECBUIListBox* theCivs = (EECBUIListBox*)theForm->GetControl(3);
         EECBUIListBox* theStats = (EECBUIListBox*)theForm->GetControl(4);
         UITextLabel* theLabel = (UITextLabel*)theForm->GetControl(5);
         bool theLoaded;
         if (theCivs && theStats && theLabel) {
-            theLoaded = EELoadCivilization(this->mFile, EEGetCivilizationDirectory(false), theName, theUpgrades) == kErrorOK;
+            theLoaded = EELoadCivilization(this->mFile, EEGetCivilizationDirectory(false), theName, theUpgrades,
+                                           theTags) == kErrorOK;
             if (theLoaded == true) {
                 theStats->SetCivilizationUpgrades(theUpgrades);
                 theLabel->SetDisplayMode(kDisplayModeHidden);
