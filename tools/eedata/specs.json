@@ -1772,7 +1772,7 @@
    "source": "include/ee/EECivilizationManager.h",
    "size_check": [
     416,
-    "static_assert"
+    "kCivilizationRecordSize"
    ],
    "fields": [
     {
@@ -1836,7 +1836,7 @@
      "type": "pair_f32",
      "count": 37,
      "cls": "named",
-     "comment": "+78, actual1..<61 float-pair enumeration (Empire Earth: 37 levels, a 0x1a0-byte record)"
+     "comment": "+78, actual1..<61 float-pair enumeration"
     }
    ],
    "defaults": {}

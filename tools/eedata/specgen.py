@@ -197,6 +197,21 @@ def struct_spec(sname, game):
                 cnt, code = cnt * SIZES[code], 'raw'
             fields.append(_field('label' if cls == 'label' else n, off, code, cnt, cls, cmt, n))
     want, how = static_assert_size(sname, game)
+    if sname in overlay.FILE_ARRAYS.get(game, {}):   # the file's record: the struct's first bytes, fewer of its last array
+        member, count_name, size_name = overlay.FILE_ARRAYS[game][sname]
+        text = source_text(sname, game)
+        count, file_size = (int(_eval_size(re.search(r'\b' + n + r'\s*=\s*([^;]+);', text).group(1)))
+                            for n in (count_name, size_name))
+        last = fields[-1]
+        if last['member'] != member or count > last['count']:
+            raise SystemExit(f'overlay.FILE_ARRAYS: {sname}.{member} is not its last array, or holds fewer than '
+                             f'{count}')
+        last['count'] = count
+        size = last['off'] + SIZES[last['type']] * count
+        if size != file_size:
+            raise SystemExit(f'overlay.FILE_ARRAYS: {sname}: {count} of {member} make {size} bytes, {size_name} is '
+                             f'{file_size}')
+        want, how = file_size, size_name
     defaults = {}
     for member, v in overlay.DEFAULTS.get(sname, {}).items():
         f = next((f for f in fields if f['member'] == member), None)

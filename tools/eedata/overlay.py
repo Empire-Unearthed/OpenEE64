@@ -57,6 +57,14 @@ VIRTUAL_STRUCTS = {
     'EEEventRow': [('mLabel', 'str', 100, 'label'), ('mUnusedID', 'raw', 4, 'unused')],
 }
 
+# A record whose file holds fewer of its last array than the struct the game keeps (game -> struct -> (the array, the
+# source's constant of the file's count, of the file's record size)): the file's record is the struct's first bytes.
+# Empire Earth's dbcivilization.dat holds 37 levels a category (EECivilizationManager::Load reads
+# kCivilizationRecordSize bytes a record), the entry 60 in both games (Art of Conquest's record).
+FILE_ARRAYS = {
+    'ee': {'EECivilizationCategoryEntry': ('mLevels', 'kCivilizationRecordLevels', 'kCivilizationRecordSize')},
+}
+
 # Tables: file stem (inside db\ of data.ssa) -> container and text form.
 #   container: 'count'    u32 count + records
 #              'lead'     u32 count + per record the 'lead' strings (u32 length + bytes, no NUL), then the record

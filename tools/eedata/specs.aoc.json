@@ -2170,7 +2170,7 @@
      "type": "pair_f32",
      "count": 60,
      "cls": "named",
-     "comment": "+78, actual1..<61 float-pair enumeration (Empire Earth: 37 levels, a 0x1a0-byte record)"
+     "comment": "+78, actual1..<61 float-pair enumeration"
     }
    ],
    "defaults": {}
