@@ -4499,10 +4499,8 @@ no line here.
   not-enough-resources string; no form carries it: the text's choice is code, and an unmodded player would see other
   messages.
 - `EEUIFMainGame::GetCommandOnUnit` (`src/Empire Earth/User Interface Thread/EEUIFMainGame.cpp`, Empire Earth.exe
-  0x64ec5f; marked presentation): with citizens selected the repair cursor shows over the player's damaged units whose
-  kind flags have the building bit (base: equal to the building kind), so buildings with military bits too show it, and
-  over Art of Conquest's missile base and teleporter; the targetable test takes its wider form; presentation: the text
-  returns a cursor kind and writes nothing. Not carried: a test on the kind bits, which no role names.
+  0x64ec5f; marked presentation): the targetable test takes its wider form (the repair cursor's test is one for both,
+  "The repair cursor over every land building"); presentation: the text returns a cursor kind and writes nothing.
 - `EEUserInterface::TestScenario` (`src/Empire Earth/User Interface Thread/EEUserInterface.cpp`, Empire Earth.exe
   0x65f4c6; marked simulation): after the units restart Art of Conquest gives air units and space buildings their planet
   (`EEUpdateLandContinents`, Art of Conquest's alone, which writes `mPlanetID`); simulation, as the callee writes the
@@ -8997,3 +8995,18 @@ nothing else and are gone.
   rows, checksums and upgrades in retail's order (the proof of `tools/data_mod.py`), so a game with retail players is
   unchanged. A row's unused database id (`mUnusedDatabaseID`, which nothing reads) is the copied row's, not the next.
 - **Off switch:** no running mod declares a premade civilization.
+
+## The repair cursor over every land building (2026-12-03)
+
+- **Code:** `EEUIFMainGame::GetCommandOnUnit`, both texts (`src/Empire Earth/User Interface Thread/EEUIFMainGame.cpp`,
+  Empire Earth's 0x64ec5f; `src/Art of Conquest/Empire Earth/User Interface Thread/EEUIFMainGame.cpp`, Art of
+  Conquest's 0x66588c).
+- **The original's behaviour:** with citizens selected, the hammer showed over a player's own unit whose kind flags
+  were the building's (Art of Conquest: that had the building bit), or that was a missile base, the airport or a tower
+  (Art of Conquest: its missile bases and teleporter too), when it was damaged or unbuilt. The kind flags are the
+  selection's roles: an armed building is a military one, a fortress a fortress, so the pillbox never showed it, and a
+  fortress only when built, damaged and enterable by the selection (unbuilt: the plain pointer).
+- **What we do:** the hammer shows over a land building (`IsLandBuilding`) that is damaged or unbuilt, the test the
+  click itself repairs by (`EEAMouseClick::Execute`); a fortress at full health shows the enter cursor as before.
+- **Consequences:** the cursor only: the pointer picture is read by nothing that orders or simulates.
+- **Off switch:** none.

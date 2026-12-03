@@ -330,16 +330,14 @@ long EEUIFMainGame::GetCommandOnUnit(EEUnit* inUnit, unsigned long inCommand, un
         if (theRepairer->CanGather(inUnit, inUnit->GetTileX(), inUnit->GetTileY(), false, false)) {
             theResult = 4;
         } else if (theOwner == thePlayer) {
-            if (((inCommand & kUnitKindBuilding) != 0 || inUnit->mUnitClass->mUnitType == kUnitTypeMissileBase ||
-                 inUnit->mUnitClass->mUnitType == kUnitTypeCpMissileBase || inUnit->mUnitClass->mUnitType == kUnitTypeAirport ||
-                 inUnit->mUnitClass->mUnitType == kUnitTypeTeleporter || inUnit->mUnitClass->mIsTower) &&
+            // DEVIATION: the repair cursor for a land building, as the click repairs one (EEAMouseClick::Execute): the
+            // original asked the selection's kind flags, which an armed building (a pillbox) and a fortress do not
+            // carry, and named the missile bases, the airport, the teleporter and the towers back in
+            if (inUnit->mUnitClass->IsLandBuilding() &&
                 (inAllowDead || inUnit->mHitPoints > 0 && inUnit->mHitPoints < inUnit->mStats->mMaxHitPoints)) {
                 theResult = 5;
             } else if (EECanEnterUnit(inFlags, inCommand) && inUnit->mTileNode != NULL && inUnit->mComplexUnit->mIsBuilt) {
-                if (inUnit->mUnitClass->mCategory == kUnitCategoryFortress && inUnit->mHitPoints != inUnit->mStats->mMaxHitPoints)
-                    theResult = 5;
-                else
-                    theResult = 0xb;
+                theResult = 0xb;
             }
         } else if (thePlayer->mEnemies[theOwner->mPlayerID] != 0 && inUnit->mHitPoints > 0) {
             for (unsigned long i = 0; i < theCount; i++) {

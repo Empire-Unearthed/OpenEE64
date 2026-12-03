@@ -1146,7 +1146,7 @@ bool EECanEnterUnit(unsigned long inArg1, unsigned long inArg2);
 // FUNCTION: EE 0x64ec5f
 // Returns the cursor for a citizen selection over a unit: gather, repair, enter (garrison) or attack
 // DEVIATION (AoC as a mod): opened for override: an expansion shows the repair cursor by its own test (Art of Conquest:
-// buildings by the building bit, its missile base and teleporter)
+// its targetable test)
 EE_OVERRIDABLE(presentation)
 long EEUIFMainGame::GetCommandOnUnit(EEUnit* inUnit, unsigned long inCommand, unsigned long inFlags, bool inAllowDead)
 {
@@ -1160,15 +1160,14 @@ long EEUIFMainGame::GetCommandOnUnit(EEUnit* inUnit, unsigned long inCommand, un
         if (theRepairer->CanGather(inUnit, inUnit->GetTileX(), inUnit->GetTileY(), false, false)) {
             theResult = 4;
         } else if (theOwner == thePlayer) {
-            if ((inCommand == kUnitKindBuilding || inUnit->mUnitClass->mUnitType == kUnitTypeMissileBase ||
-                 inUnit->mUnitClass->mUnitType == kUnitTypeAirport || inUnit->mUnitClass->mIsTower) &&
+            // DEVIATION: the repair cursor for a land building, as the click repairs one (EEAMouseClick::Execute): the
+            // original asked the selection's kind flags, which an armed building (a pillbox) and a fortress do not
+            // carry, and named the missile base, the airport and the towers back in
+            if (inUnit->mUnitClass->IsLandBuilding() &&
                 (inAllowDead || inUnit->mHitPoints > 0 && inUnit->mHitPoints < inUnit->mStats->mMaxHitPoints)) {
                 theResult = 5;
             } else if (EECanEnterUnit(inFlags, inCommand) && inUnit->mTileNode != NULL && inUnit->mComplexUnit->mIsBuilt) {
-                if (inUnit->mUnitClass->mCategory == kUnitCategoryFortress && inUnit->mHitPoints != inUnit->mStats->mMaxHitPoints)
-                    theResult = 5;
-                else
-                    theResult = 0xb;
+                theResult = 0xb;
             }
         } else if (thePlayer->mEnemies[theOwner->mPlayerID] != 0 && inUnit->mHitPoints > 0) {
             for (unsigned long i = 0; i < theCount; i++) {
