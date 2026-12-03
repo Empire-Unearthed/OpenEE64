@@ -30,7 +30,8 @@ protected:
     unsigned long mColumns;                 // +0x7c
     unsigned long mRows;                    // +0x80
     // DEVIATION: not in the original. The background is one whole picture, <file>.png, in place of its grid of
-    // tiles (found as the background is made): one tile, that picture (UIBFull.cpp)
+    // tiles, and that picture covers the texture rectangle (found as the background is made): one tile, that
+    // picture. A smaller png beside the tiles leaves the grid (UIBFull.cpp)
     bool mIsOnePicture;
 };
 

@@ -29,10 +29,47 @@
 #include "lle/UIBFull.h"
 #include "lle/UIAnchor.h"   // DEVIATION: the widescreen layout
 
-// DEVIATION: not in the original, whose full-screen backgrounds are always a grid of tiles. Whether the background's
-// picture is there as one whole file, <file>.png, in place of its tiles <file>_<row>_<column>: such a background is
-// a grid of one tile, that picture (asked once, by the constructor: mIsOnePicture)
-static bool EEIsOnePicture(UIForm* inForm, const UString& inTextureFileName)
+// DEVIATION: not in the original, whose full-screen backgrounds are always a grid of tiles. A picture in place of
+// that grid is one whole file, <file>.png, at least as wide and as tall as the background's texture rectangle (the
+// main menu's mainmenuback.png). A smaller <file>.png beside the tiles is another picture under the same name:
+// textures\Splash is the loading screen's tiles and also the ripple splash.png (128 by 128), which stretched out
+// black. With no tiles, the png is the picture whatever its size. Asked once, by the constructor (mIsOnePicture).
+static unsigned long EEBigEndian32(const unsigned char* inBytes)
+{
+    return ((unsigned long)inBytes[0] << 24) | ((unsigned long)inBytes[1] << 16) |
+           ((unsigned long)inBytes[2] << 8) | inBytes[3];
+}
+
+// The png's own width and height, from its IHDR, cover the rectangle the grid was drawn into
+static bool EEPngCovers(FSFileSpec* inFile, const GERectangle& inTextureRectangle)
+{
+    unsigned char theHeader[24];
+    unsigned long theRead = 0;
+    if (inFile->Open(kFileAccessRead) != kErrorOK)
+        return false;
+    long theResult = inFile->Read(theHeader, sizeof(theHeader), theRead);
+    inFile->Close();
+    if (theResult != kErrorOK || theRead < sizeof(theHeader))
+        return false;
+    if (theHeader[0] != 0x89 || theHeader[1] != 'P' || theHeader[2] != 'N' || theHeader[3] != 'G' ||
+        theHeader[4] != '\r' || theHeader[5] != '\n' || theHeader[6] != 0x1a || theHeader[7] != '\n' ||
+        theHeader[12] != 'I' || theHeader[13] != 'H' || theHeader[14] != 'D' || theHeader[15] != 'R')
+        return false;
+    float theWidth = (float)EEBigEndian32(theHeader + 16);
+    float theHeight = (float)EEBigEndian32(theHeader + 20);
+    return theWidth >= inTextureRectangle.GetWidth() && theHeight >= inTextureRectangle.GetHeight();
+}
+
+static bool EEFindAndDrop(FSPath* inPath, const UString& inName)
+{
+    FSFileSpec* theFile = NULL;
+    if (inPath->FindFile(inName, theFile) != kErrorOK)
+        return false;
+    delete theFile;
+    return true;
+}
+
+static bool EEIsOnePicture(UIForm* inForm, const UString& inTextureFileName, const GERectangle& inTextureRectangle)
 {
     if (!(inTextureFileName.GetLength() > 0) || strrchr(inTextureFileName, '.'))
         return false;
@@ -41,8 +78,13 @@ static bool EEIsOnePicture(UIForm* inForm, const UString& inTextureFileName)
     FSFileSpec* theFile = NULL;
     if (thePath->FindFile(inTextureFileName + ".png", theFile) != kErrorOK)
         return false;
+    // LoadBackground's first tile is <file>_1_1; a png is tried before a tga, and an sst is the other cache name
+    bool theTiles = EEFindAndDrop(thePath, inTextureFileName + "_1_1.png") ||
+                    EEFindAndDrop(thePath, inTextureFileName + "_1_1.tga") ||
+                    EEFindAndDrop(thePath, inTextureFileName + "_1_1.sst");
+    bool theOne = !theTiles || EEPngCovers(theFile, inTextureRectangle);
     delete theFile;
-    return true;
+    return theOne;
 }
 
 // FUNCTION: LLE 0x1005cbc2
@@ -56,7 +98,7 @@ UIBFull::UIBFull(unsigned long inBackgroundID, const UString& inTextureFileName,
                           inDrawPriority, inVisible)
 {
     this->mBitmaps = NULL;
-    this->mIsOnePicture = EEIsOnePicture(inForm, inTextureFileName);
+    this->mIsOnePicture = EEIsOnePicture(inForm, inTextureFileName, inTextureRectangle);
     if (this->mIsOnePicture)
         this->SetNumberColumnsAndRows(1, 1);
     else

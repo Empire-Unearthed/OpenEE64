@@ -8758,11 +8758,15 @@ nothing else and are gone.
   `LoadBackground`.
 - **Original:** a full-screen background is always a grid of tiles, `<file>_<row>_<column>`, of the row's columns and
   rows.
-- **Ours:** when `<file>.png` is on the texture path, the background is a grid of one tile, that picture, stretched
-  over the form as the grid is; its texture rectangle becomes the picture's own size. Whether the file is there is
-  asked once, as the background is made (`mIsOnePicture`, `include/lle/UIBFull.h`). The main menu's picture comes
-  this way: `src/Empire Earth/Data/Textures/mainmenuback.png`, the original's picture without its painted title.
-  Without such a file a background is the original's grid. No off switch.
+- **Ours:** when `<file>.png` is on the texture path and it covers the background's texture rectangle, or the tiles
+  are not there, the background is a grid of one tile, that picture, stretched over the form as the grid is; its
+  texture rectangle becomes the picture's own size. Whether the file is there is asked once, as the background is
+  made (`mIsOnePicture`, `include/lle/UIBFull.h`). The main menu's picture comes this way:
+  `src/Empire Earth/Data/Textures/mainmenuback.png`, the original's picture without its painted title, which is the
+  rectangle's size and so replaces its tiles. A smaller `<file>.png` that sits beside the tiles is not that
+  picture: `textures\Splash` is the loading screen's grid (`splash_1_1` .. `splash_3_4`, the sword and scroll) and
+  also the ripple `splash.png` (128 by 128). Taking the ripple as the one picture stretched it over the form, and
+  the screen came out black. Without a covering picture a background is the original's grid. No off switch.
 
 ## The main menu's title is an element of its own
 
