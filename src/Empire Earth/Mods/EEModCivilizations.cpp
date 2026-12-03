@@ -530,6 +530,17 @@ void EEModApplyCivilizationTraits(EEPlayer* inPlayer)
     EEModApplyTraits(inPlayer, true);
 }
 
+void EEModApplyStandingTraits()
+{
+    if (sTraits.empty() && sPlayers.empty())
+        return;
+    for (unsigned long i = 1; i < gWorld.GetNumPlayers(); i++) {
+        EEPlayer* thePlayer = gWorld.GetPlayer(i);
+        if (thePlayer != NULL)
+            EEModApplyTraits(thePlayer, false);
+    }
+}
+
 // Why the player's civilization is not a handler's to change now -> empty when it is
 static std::string EEModWhyNoCivilizationChange(long inPlayer)
 {
@@ -822,6 +833,10 @@ void EEModKeepSavedCivilizations(bool inLoaded)
             theReplaced[i].mUpgrades = EEModRenameUpgrades(thePlayer, theReplaced[i].mFrom, theReplaced[i].mTo);
         }
     }
+    // (and the units the running mods replace that the save did not: a save or a scenario made before they ran. Not
+    // in the scenario editor, whose players are the scenario's: its test applies them, EEModApplyStandingTraits)
+    if (!EEModIsInScenarioEditor())
+        EEModApplyStandingTraits();
 }
 
 bool EEModKeepsCivilizations()

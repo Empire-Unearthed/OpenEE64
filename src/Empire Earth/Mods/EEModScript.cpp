@@ -150,7 +150,10 @@
 //                                                a trait: the units it replaces (the replaced one, the one in its
 //                                                place; or a list of such pairs), the tags that give it, free and
 //                                                unseen. A unit, here and in a player's methods: its name, unit
-//                                                "Name", or its unit class's number
+//                                                "Name", or its unit class's number. A civilization applied converts
+//                                                the player's replaced units; a game begun from a file (a save, a
+//                                                scenario, the editor's test) trains the replacing unit from then on
+//                                                and leaves its units as they are
 //     ee.civilization_tag("great_britain"):replace_unit("Grenadier", "British Infantry")   the tag's own trait
 //     local c = ee.civ_builder.category("Elite Infantry")   a category of the Civilization Builder's, of powers a
 //                                                civilization buys (the same category for the same name; a name

@@ -90,6 +90,9 @@ void EEModSetPlayerFileTags(long inPlayer, const std::vector<std::string>& inTag
 void EEModGrantPlayerTrait(EEPlayer* inPlayer, const std::string& inModID, const std::string& inName);
 // The player's traits applied (civilization_applied, before its handlers)
 void EEModApplyCivilizationTraits(EEPlayer* inPlayer);
+// Every player's traits applied without converting its units: a game begun from a file (a save, a scenario, the
+// scenario editor's test) trains the replacing units from then on, and the units it holds stay as they are
+void EEModApplyStandingTraits();
 // Whether the technology inID is the own technology of a unit the player has in place of another: hidden from the
 // player (the scenario editor's switch), the replaced unit's technology making the unit, and kept hidden (p:show_tech)
 bool EEModIsReplacingUnitTechnology(long inPlayer, long inID);

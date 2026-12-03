@@ -9021,3 +9021,21 @@ nothing else and are gone.
   click itself repairs by (`EEAMouseClick::Execute`); a fortress at full health shows the enter cursor as before.
 - **Consequences:** the cursor only: the pointer picture is read by nothing that orders or simulates.
 - **Off switch:** none.
+
+## The mods' unit replacements in a game begun from a file, its units left as they are (2026-12-03)
+
+- **Code:** `EEModApplyStandingTraits` and `EEModKeepSavedCivilizations` (`src/Empire Earth/Mods/EEModCivilizations.cpp`);
+  `EEUserInterface::TestScenario` and `EEUserInterface::SaveAndTestScenario` (both texts, Empire Earth's and Art of
+  Conquest's), each with its `DEVIATION` line.
+- **The original's behaviour:** none of its own (the mods' traits are ours). Before this, a trait's replacement
+  (`replace_unit`) was applied only when a civilization was applied, converting the player's units of the replaced
+  class; a save or a scenario made before the mod ran, and the scenario editor's test (it plays the editor's world,
+  whose civilizations were set while it was edited, when traits are not applied), kept the replaced unit's
+  technology: an English barracks trained Grenadiers.
+- **What we do:** once a save or a scenario loaded (not into the editor), and as the editor's test begins, every
+  player's traits are applied without converting its units: the replacing unit is trained from then on and the
+  upgrades are named for it, and the units the file holds or the designer placed stay as they are. A replacement the
+  save recorded is made again as before; applying a civilization still converts.
+- **Consequences:** a loaded save trains as the running mods replace; every machine of a multiplayer game loads with
+  the same mods, so they agree.
+- **Off switch:** none.

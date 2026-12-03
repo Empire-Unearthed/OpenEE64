@@ -124,6 +124,7 @@
 #include "lle/FSMemoryFile.h"
 #include "ee/EEAQuickSaveLoad.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEModCivilizations.h"   // DEVIATION (AoC as a mod): the mods' traits at a test
 // free functions of other units (declared where they are used, as their own units do) (provisional names)
 void DeleteEffectBatchBuffers();            // 0x102e1b (before the rasterizer is deactivated)
 void EEChangeGameScreen(unsigned long inWidth, unsigned long inHeight, bool inFlag);  // 0x140306 (Empire Earth.cpp)
@@ -538,6 +539,9 @@ void EEUserInterface::TestScenario()
     if (gWorld.mEnvironmentManager != NULL)
         gWorld.mEnvironmentManager->FnE123D();
     gSightUpdatesEnabled = true;
+    // DEVIATION (AoC as a mod): the mods' traits of the players' civilizations, their units left as placed (a test
+    // plays the editor's world, whose civilizations were set while it was edited: EEModApplyStandingTraits)
+    EEModApplyStandingTraits();
     gWorld.RestartUnits();
     gWorld.mLock->WriteUnlock();
     this->ResizeGameScreen(gGameWindowWidth, gGameWindowHeight, true, true);
@@ -627,6 +631,9 @@ void EEUserInterface::SaveAndTestScenario()
     if (gWorld.mEnvironmentManager != NULL)
         gWorld.mEnvironmentManager->FnE123D();
     gSightUpdatesEnabled = true;
+    // DEVIATION (AoC as a mod): the mods' traits of the players' civilizations, their units left as placed (a test
+    // plays the editor's world, whose civilizations were set while it was edited: EEModApplyStandingTraits)
+    EEModApplyStandingTraits();
     gWorld.RestartUnits();
     gWorld.mLock->WriteUnlock();
     this->ResizeGameScreen(gGameWindowWidth, gGameWindowHeight, false, true);

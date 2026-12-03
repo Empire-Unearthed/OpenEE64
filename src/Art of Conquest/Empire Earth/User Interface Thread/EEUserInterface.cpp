@@ -125,6 +125,7 @@ extern EE_DATA bool gSightUpdatesEnabled;           // 0x4c76ec (set before the 
 extern EE_DATA UString gUserInterfaceThreadName;   // 0x52a220 (Empire Earth.cpp)
 #include "ee/EEStringIDs.h"
 #include "ee/EEModData.h"   // DEVIATION (AoC as a mod): EE_DATA, for the variables a native mod reads
+#include "ee/EEModCivilizations.h"   // DEVIATION (AoC as a mod): the mods' traits at a test
 
 void EEUpdateLandContinents();              // 0x23d76c
 static const float kGameViewLeft = 0.0f, kGameViewRight = 1600.0f;  // the game view below the top bar (.rdata
@@ -168,6 +169,9 @@ void EEUserInterface::TestScenario()
     if (gWorld.mEnvironmentManager != NULL)
         gWorld.mEnvironmentManager->FnE123D();
     gSightUpdatesEnabled = true;
+    // DEVIATION (AoC as a mod): the mods' traits of the players' civilizations, their units left as placed (a test
+    // plays the editor's world, whose civilizations were set while it was edited: EEModApplyStandingTraits)
+    EEModApplyStandingTraits();
     gWorld.RestartUnits();
     EEUpdateLandContinents();
     gWorld.mLock->WriteUnlock();
@@ -238,6 +242,9 @@ void EEUserInterface::SaveAndTestScenario()
     if (gWorld.mEnvironmentManager != NULL)
         gWorld.mEnvironmentManager->FnE123D();
     gSightUpdatesEnabled = true;
+    // DEVIATION (AoC as a mod): the mods' traits of the players' civilizations, their units left as placed (a test
+    // plays the editor's world, whose civilizations were set while it was edited: EEModApplyStandingTraits)
+    EEModApplyStandingTraits();
     gWorld.RestartUnits();
     EEUpdateLandContinents();
     gWorld.mLock->WriteUnlock();
