@@ -1071,11 +1071,12 @@ def cmd_game(a):
         # the game's own mod with a native module, Art of Conquest: its module (tools/native_mod.py, the step
         # tools/build.py takes on Windows too), then its data, made from the installs (tools/data_mod.py: the
         # installs, or the binary trees of $EE_OPEN_DATA or build/open_data), both in <out>/mods/Art of Conquest.
-        # Not with a sanitizer (the module would have to be built with it too). macOS only so far: the Linux link
-        # (posix_module: -shared -Bsymbolic) is written but not yet tried on a Linux machine
+        # Not with a sanitizer (the module would have to be built with it too). Linux and macOS both take
+        # posix_module: Linux links -shared -Bsymbolic and the game loads aoc.so; macOS links -bundle and
+        # loads aoc.dylib. The program and the module use the system's one C++ library.
         import data_mod
         import native_mod
-        if not a.sanitize and t.os == "macos":
+        if not a.sanitize and t.posix:
             native_mod.build(posix_module(t, out, ee.AOC_MOD_SRC, inc, opt), out, ee.AOC_MOD_SRC,
                              data_mod.MOD["folder"], a.j)
         data_mod.build_step(out)
