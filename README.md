@@ -49,8 +49,16 @@ Through their version number within each mod's **mod.ini**, the modding system c
 
 Per-mod **config.ini**'s also exist, enabling mod makers to define their own settings within. A user's **<mod-name>.ini** is created at runtime, and any settings that aren't specifically marked as **Cosmetic=1** will be temporarily synced to the host's settings.
 
-#### What it lacks
-Tutorials on creating a mod, example Lua mods, API hook expansion, API documentation, and are actively in the works. **MODDING_PLAN.md** contains the most of the helpful information about what is currently available and a roadmap for what's next.
+#### Example mods
+
+Each is a folder to copy into `Mods`; its README says what it changes and how it's built.
+
+- [**Civilization Units**](https://github.com/Empire-Unearthed/OpenEE64-Civilization-Units): civilizations train their own unique units in place of the regular ones (England's British Infantry for the Grenadier, Japan's Samurai for the Long Sword, and more), and it adds the Persian Empire, the Moors, the Inca and Japan. A worked example of traits, `replace_unit`, `stats_of` and new civilizations.
+- [**Extended Ages**](https://github.com/Empire-Unearthed/OpenEE64-Extended-Ages): adds the Mesolithic and Neolithic Ages and renames five others (Iron, Machine, Information…). A worked example of the chain of ages and `ee.text`.
+- **Additional Animals** (not yet released): 25 new wild animals, each built on the closest stock animal for its stats and herding, with its own size, speed and animations.
+
+#### Still to come
+Tutorials on making a mod, more API hooks, and full API documentation are in the works. [docs/MODDING_PLAN.md](docs/MODDING_PLAN.md) has most of what's available now and the roadmap.
 
 ### Multiplayer
 
