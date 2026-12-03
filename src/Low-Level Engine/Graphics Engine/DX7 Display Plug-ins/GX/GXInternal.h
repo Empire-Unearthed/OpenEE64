@@ -152,6 +152,10 @@ struct GXCore {
     // slot 0's vertex buffer, all of it: a draw names its first vertex (each set of bindings is a command the pass
     // replays as it ends, so the draws that share a buffer bind it once)
     void SetVertexBuffer(WGPUBuffer inBuffer);
+    // release a group or buffer the open pass may have bound, forgetting it there first: a new one can be given the
+    // freed one's address, and the pass would take it for what is bound and draw with the old one
+    void ReleaseGroup(WGPUBindGroup inGroup);
+    void ReleaseBuffer(WGPUBuffer inBuffer);
     // opens (or keeps) a render pass on inTarget with inDepth (may be NULL)
     void BeginPass(GXSurfaceData* inTarget, GXSurfaceData* inDepth);
     void Submit();

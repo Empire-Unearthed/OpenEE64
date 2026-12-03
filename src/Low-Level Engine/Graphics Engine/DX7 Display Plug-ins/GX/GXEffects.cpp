@@ -658,7 +658,7 @@ static void Release(WGPUTexture& ioTexture)
 static void Release(WGPUBindGroup& ioGroup)
 {
     if (ioGroup)
-        wgpuBindGroupRelease(ioGroup);
+        GXGetCore().ReleaseGroup(ioGroup);
     ioGroup = NULL;
 }
 

@@ -164,10 +164,21 @@ unsigned long GXFormat::FromBGRA(const unsigned char* inBGRA) const
 
 // ---- core
 
+// a wgpu error, also in abort.log (a run's first few): a frame that fails as it is submitted ends the game, and the
+// error before it says why
 static void OnError(WGPUDevice const* inDevice, WGPUErrorType inType, WGPUStringView inMessage, void*, void*)
 {
-    GXLog("GX: wgpu error %d: %.*s", (int)inType, (int)(inMessage.length == WGPU_STRLEN ? strlen(inMessage.data) :
-                                                         inMessage.length), inMessage.data ? inMessage.data : "");
+    int theLength = (int)(inMessage.length == WGPU_STRLEN ? strlen(inMessage.data) : inMessage.length);
+    const char* theText = inMessage.data ? inMessage.data : "";
+    GXLog("GX: wgpu error %d: %.*s", (int)inType, theLength, theText);
+    static int sRecorded = 0;
+    if (sRecorded < 16) {
+        sRecorded++;
+        if (FILE* theFile = fopen("abort.log", "a")) {
+            fprintf(theFile, "GX: wgpu error %d: %.*s\n", (int)inType, theLength, theText);
+            fclose(theFile);
+        }
+    }
 }
 
 static void OnLog(WGPULogLevel inLevel, WGPUStringView inMessage, void*)
@@ -426,6 +437,15 @@ bool GXCore::Start()
         freopen(theFile, "w", stderr);
 #endif
     }
+#ifdef _WIN32
+    else if (GetStdHandle(STD_ERROR_HANDLE) == NULL || GetStdHandle(STD_ERROR_HANDLE) == INVALID_HANDLE_VALUE) {
+        // no console: wgpu's panic message (why a fatal error ends the game) goes to abort.log, before the call stack
+        HANDLE theHandle = CreateFileA("abort.log", FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                                       OPEN_ALWAYS, 0, NULL);
+        if (theHandle != INVALID_HANDLE_VALUE)
+            SetStdHandle(STD_ERROR_HANDLE, theHandle);
+    }
+#endif
     if (getenv("EE_GX_LOG")) {   // wgpu's own log (backend details of validation errors)
         wgpuSetLogCallback(OnLog, NULL);
         const char* theLevel = getenv("EE_GX_LOG");
@@ -676,6 +696,23 @@ void GXCore::SetVertexBuffer(WGPUBuffer inBuffer)
         return;
     wgpuRenderPassEncoderSetVertexBuffer(this->mPass, 0, inBuffer, 0, WGPU_WHOLE_SIZE);
     this->mPassVertexBuffer = inBuffer;
+}
+
+void GXCore::ReleaseGroup(WGPUBindGroup inGroup)
+{
+    for (int i = 0; i < 2; i++)
+        if (this->mPassGroup[i] == inGroup)
+            this->mPassGroup[i] = NULL;
+    wgpuBindGroupRelease(inGroup);
+}
+
+void GXCore::ReleaseBuffer(WGPUBuffer inBuffer)
+{
+    if (this->mPassVertexBuffer == inBuffer)
+        this->mPassVertexBuffer = NULL;
+    if (this->mPassIndexBuffer == inBuffer)
+        this->mPassIndexBuffer = NULL;
+    wgpuBufferRelease(inBuffer);
 }
 
 void GXCore::SetIndexBuffer(WGPUBuffer inBuffer, uint64_t inOffset, uint64_t inBytes)
@@ -1510,7 +1547,7 @@ GXSurface::~GXSurface()
     if (theData->mWindowImage)
         theData->mWindowImage->Release();
     for (std::map<unsigned long, WGPUBindGroup>::iterator i = theData->mGroups.begin(); i != theData->mGroups.end(); ++i)
-        wgpuBindGroupRelease(i->second);
+        theCore.ReleaseGroup(i->second);
     free(theData->mMemory);
     if (IsKeepable(theData))
         KeepTexture(theData);   // (for a new surface of its size: CreateTexture)
@@ -1946,7 +1983,7 @@ static void ReleaseText(GXSurfaceData* inText)
     if (inText == NULL)
         return;
     for (std::map<unsigned long, WGPUBindGroup>::iterator i = inText->mGroups.begin(); i != inText->mGroups.end(); ++i)
-        wgpuBindGroupRelease(i->second);
+        GXGetCore().ReleaseGroup(i->second);
     wgpuTextureViewRelease(inText->mTargetView);
     wgpuTextureViewRelease(inText->mView);
     wgpuTextureRelease(inText->mTexture);
@@ -2061,7 +2098,7 @@ GXVertexBuffer::GXVertexBuffer() : mVertices(NULL), mStride(0), mCount(0), mGPUB
 GXVertexBuffer::~GXVertexBuffer()
 {
     if (this->mGPUBuffer)
-        wgpuBufferRelease(this->mGPUBuffer);
+        GXGetCore().ReleaseBuffer(this->mGPUBuffer);
     free(this->mVertices);
 }
 
