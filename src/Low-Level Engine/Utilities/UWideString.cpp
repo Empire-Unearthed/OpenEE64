@@ -184,6 +184,10 @@ UWideString::~UWideString()
 // Copies another string, growing to its capacity or shrinking to whole 256-byte blocks when much smaller
 UWideString& UWideString::operator=(const UWideString& inString)
 {
+    // Self-assignment returns at once. AddStatusBar assigns a status bar's text to itself, and strcpy would
+    // overlap the buffer.
+    if (this == &inString)
+        return *this;
     if (inString.mLength == 0) {
         this->mString[0] = 0;
         this->mLength = 0;

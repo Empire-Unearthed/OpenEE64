@@ -776,6 +776,19 @@ def parse_ir(text):
     return {"functions": functions, "variables": variables, "declared": declared}
 
 
+def itanium_alias_target(info, name):
+    """The function this unit's IR defines under an alias of name, or None. Clang emits Itanium's complete
+    constructor and destructor (C1, D1, D0) as aliases of the base ones (C2, D2): a call names the alias and the
+    text is the base, one definition."""
+    var = info["variables"].get(name)
+    if var is None or not var["defined"] or not re.search(r"\balias\b", var["line"]):
+        return None
+    for ref in var["refs"]:
+        if ref in info["functions"]:
+            return ref
+    return None
+
+
 def reach(info, name, seen=None, exported=()):
     """The names a function of the IR reaches that the IR does not define (through the unit's own local functions and
     the local variables they name: virtual tables, tables of functions). exported: the exe's names: a virtual table
@@ -1401,9 +1414,15 @@ def carry(tree_root, marked, exported, module_defined, compile_ir, work, jobs=8,
                     changed = True
         if changed:
             continue
-        # a marked function whose text has another signature: the module defines another name
+        # a marked function whose text has another signature: the module defines another name.
+        # Itanium's complete constructor and destructor are aliases of the base ones in the same unit, so the
+        # call's name is not itself a definition
         for decorated, key in roots.items():
-            if decorated not in left_out and decorated not in infos[key[0]]["functions"]:
+            # (a function already left out: its unit may not have been written)
+            if decorated in left_out:
+                continue
+            info = infos[key[0]]
+            if decorated not in info["functions"] and itanium_alias_target(info, decorated) is None:
                 left_out[decorated] = f"other: the tree's text of {key[1]} has another signature (another decorated name)"
                 changed = True
         # the functions the build description names together: all of each list, or none of it

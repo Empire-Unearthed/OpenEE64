@@ -27,6 +27,27 @@ def platform_name():
     return {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
 
 
+def aoc_native_library(mod_ini, name):
+    """mod.ini's Native as the library file this platform loads (aoc.dll, aoc.dylib, aoc.so) -> None when it
+    names none."""
+    section = None
+    native = None
+    for line in pathlib.Path(mod_ini).read_text(encoding="latin-1").splitlines():
+        line = line.strip()
+        if not line or line[0] in ";#":
+            continue
+        if line[0] == "[" and line[-1] == "]":
+            section = line[1:-1].strip().lower()
+            continue
+        key, eq, value = line.partition("=")
+        if eq and section == "mod" and key.strip().lower() == "native":
+            native = value.strip()
+            break
+    if not native:
+        return None
+    return native + {"windows": ".dll", "macos": ".dylib"}.get(name, ".so")
+
+
 def xbuild_target():
     # (tools/xbuild.py host_target_name)
     machine = platform.machine().lower()
@@ -64,8 +85,10 @@ def main():
             sys.exit(f"{f} is missing: build the game first (README.md, Building from source)")
     has_aoc = (aoc_built / "mod.ini").is_file()
     if not has_aoc:
-        # (Linux: the build does not make the module yet, tools/xbuild.py cmd_game)
         print(f"warning: {aoc_built} has no mod.ini: this kit has no Art of Conquest mod")
+    elif (lib := aoc_native_library(aoc_built / "mod.ini", name)) and not (aoc_built / lib).is_file():
+        # (mod.ini names the module; without the library the game leaves the mod out)
+        print(f"warning: {aoc_built / lib} is missing: the game leaves Art of Conquest out")
     kit = a.out.resolve()
     if kit.exists():
         shutil.rmtree(kit)

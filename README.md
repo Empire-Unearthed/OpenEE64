@@ -78,7 +78,20 @@ shortcuts.
 
 ## Building from source
 
-Most players never need this: the installers are built automatically for every release. To build it yourself:
+Most players never need this: the installers are built automatically for every release. A manual build is a
+folder you launch yourself.
+
+The tools only read your installs. Name the folder that contains `Empire Earth.exe` and the folder that contains
+`EE-AOC.exe`:
+
+```
+EE_BASE_GAME_DIR   Empire Earth
+EE_GAME_DIR        Art of Conquest
+```
+
+On Windows the usual place is `C:\Program Files (x86)\Empire Earth\`, and that place is the default. On macOS and
+Linux you set the two variables, or the Art of Conquest mod is left out. Python is 3.12, run with `-I` so a
+user's extra packages are not imported. `-j` is how many files compile at once; the default is 3.
 
 **Windows** (Windows 10/11, x86-64): [Python 3.12](https://www.python.org/), [LLVM](https://llvm.org/)
 (`clang-cl`, `lld-link`) and [CMake](https://cmake.org/).
@@ -90,17 +103,38 @@ python -I tools/xbuild.py sdl3
 python -I build.py --game ee
 ```
 
-**macOS** (Xcode command line tools, Python 3.12, CMake) and **Linux** (clang, lld, CMake and the SDL3 build
-packages):
+### Linux and macOS
+
+**macOS** needs the Xcode command line tools (`xcode-select --install`), Python 3.12, CMake, and FFmpeg when you
+want the intro movies. With Homebrew: `brew install python@3.12 cmake ninja ffmpeg`. The `python3` already on
+macOS is often older than 3.12, so the commands use `python3.12`. **Linux** (x86-64) needs clang, lld, CMake,
+Python 3.12 and the SDL3 build packages (X11 and Wayland headers). Ninja is used when `ninja` is on `PATH`.
+
+`--game ee` builds classic Empire Earth (`empire-earth`) and, when both installs are named, the Art of Conquest
+mod next to it. The binary is `build/xbuild/<target>/game/empire-earth`. `<target>` is `macos-arm64` on Apple
+Silicon, `macos-x86_64` on an Intel Mac, and `linux-x86_64` on Linux. macOS also writes `Empire Earth.app` in
+that folder.
 
 ```
-python3 -I tools/fetch_posix.py wgpu sdl3 fonts
-python3 -I tools/xbuild.py sdl3
-python3 -I tools/xbuild.py game --game ee
+export EE_BASE_GAME_DIR="/path/to/Empire Earth"
+export EE_GAME_DIR="/path/to/Empire Earth - The Art of Conquest"
+
+python3.12 -I tools/fetch_posix.py wgpu sdl3 fonts
+python3.12 -I tools/xbuild.py sdl3
+python3.12 -I tools/xbuild.py game --game ee -j 8
+python3.12 -I tools/make_play_dir.py OUT \
+    --posix-exe build/xbuild/macos-arm64/game/empire-earth \
+    --movies "$EE_BASE_GAME_DIR/Data/Movies" \
+    --movies "$EE_GAME_DIR/Data/Movies"
 ```
 
-The builds also make the Art of Conquest mod when your installs are in the default place, or when you name them
-with `EE_BASE_GAME_DIR` (Empire Earth) and `EE_GAME_DIR` (Art of Conquest).
+On Linux use `python3` and `--posix-exe build/xbuild/linux-x86_64/game/empire-earth`. On an Intel Mac the
+`--posix-exe` path uses `macos-x86_64`. `OUT` is a new folder outside the repository (a second run needs
+`--force`). It receives the program, `run.sh`, the converted game data, the mods, and any movies FFmpeg could
+convert. Leave out `--movies` and the game skips its movies.
+
+Launch the folder with `OUT/run.sh`. In the game, open **Mods** and turn on **Art of Conquest** for the
+expansion, and **NeoEE** for the community servers.
 
 **The installer:** after a build, `python -I installer/make_kit.py` gathers the game into a kit and
 `python -I installer/package.py` (needs `pip install pyinstaller`) makes the one-file installer in `build/dist`.

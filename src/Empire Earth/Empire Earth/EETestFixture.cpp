@@ -661,11 +661,22 @@ void EETestNativeProbeDeleteString(std::string* inText)
     delete inText;
 }
 
+// -fms-compatibility leaves sized deallocation off, so there is no operator delete(void*, size_t) to name.
+// A Windows build has it and hands the probe that address; this wrapper calls the unsized delete.
+static void EETestNativeProbeSizedDelete(void* inBlock, size_t)
+{
+    ::operator delete(inBlock);
+}
+
 // The game's own malloc, free, operator new, sized operator delete, fwrite and __stdio_common_vfprintf
 void EETestNativeProbeRuntime(void** outAddresses, unsigned long inCount)
 {
     void* (*theNew)(size_t) = &::operator new;
+#ifdef __cpp_sized_deallocation
     void (*theDelete)(void*, size_t) = &::operator delete;
+#else
+    void (*theDelete)(void*, size_t) = &EETestNativeProbeSizedDelete;
+#endif
 #ifdef _WIN32
     void* thePrint = (void*)&__stdio_common_vfprintf;   // (what the UCRT's inline fprintf calls)
 #else

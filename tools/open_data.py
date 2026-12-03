@@ -261,6 +261,10 @@ def cmd_build(a, out=None):
             (data / 'db' / f'{t}{ext}').write_bytes(tables.export(t, winner[name].read(name), spec))
             converted.add(name)
         print(f'db: {len(spec["tables"])} tables as text', flush=True)
+        # The text tables are written to Data/db. The archive spells that folder Db. On a case-sensitive
+        # system those are two directories, and the game's lookup of db\<file> opens the exact db and never
+        # sees Db\dbrandommap.dat (the tables with no text form). They belong next to the text.
+        spelled['db'] = 'db'
         # models -> glTF, textures -> PNG (tools/eemodel export: the same data path, resolved as the game does)
         import eemodel
         ns = argparse.Namespace(game=a.game, base=a.base, names=None)
@@ -311,6 +315,10 @@ def cmd_build(a, out=None):
             ee_progress.files('files', done, len(todo), done_bytes, total_bytes, p.names[low])
     ee_progress.stage('Checking the game data')
     for d in EMPTY_DIRS:
+        # A folder of another spelling may already hold the files (Unit Ai Scripts vs Unit AI Scripts).
+        # Creating the empty exact name hides them: the lookup is case-insensitive and an exact directory wins.
+        if any(child.is_dir() and child.name.lower() == d.lower() for child in data.iterdir()):
+            continue
         (data / d).mkdir(exist_ok=True)
     report['copied'] = dict(sorted(copied.items()))
     install = dirs[0]
@@ -367,6 +375,17 @@ def check_tree(root):
             if p.suffix.lower() == '.dat' and (sib('.csv').exists() or sib('.yaml').exists()):
                 problems.append(f'{rel}: a db table next to its text')
             del stem
+    # Two names that differ only by case are one folder on Windows and two here. The exact one hides the other
+    # from the game's case-insensitive lookup (Data/db vs Data/Db, Unit AI Scripts vs Unit Ai Scripts).
+    for dirpath, dirnames, filenames in os.walk(root):
+        parent = pathlib.Path(dirpath).relative_to(root)
+        for kind, names in (('directory', dirnames), ('file', filenames)):
+            seen = {}
+            for n in names:
+                seen.setdefault(n.lower(), []).append(n)
+            for group in seen.values():
+                if len(group) > 1:
+                    problems.append(f'{parent}: {kind}s differ only by case: {", ".join(group)}')
     return problems
 
 

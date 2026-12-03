@@ -228,9 +228,16 @@ bool EECPASGAir::TakeRequestedUnits()
     float theValue = this->mScanRange;
     while (!this->mRequest->IsEmpty()) {
         EEComplexUnit* theUnit = this->mRequest->mUnits.back().mUnit;
+        // Held across PopSlot, which releases what may be a dead unit's last reference. A dead unit is not taken.
+        if (theUnit != NULL)
+            theUnit->Reference();
         this->mRequest->PopSlot();
         if (theUnit == NULL)
             continue;
+        if (!theUnit->mIsValid || theUnit->mHitPoints <= 0) {
+            theUnit->Dereference();
+            continue;
+        }
         // DEVIATION (AoC as a mod): the unit's line of sight with its sight bonus (Art of Conquest's member, 0 in
         // the base game); the original read its upgraded stat
         double theUnitValue = theFile->GetScanRange(theUnit->GetLineOfSight());
@@ -239,6 +246,7 @@ bool EECPASGAir::TakeRequestedUnits()
         EECPAttackSubGroupUnit* theSubUnit = EECPCreateSubGroupUnit(theUnit, this, 0);
         theSubUnit->Virtual48();
         this->mUnits.push_back(theSubUnit);
+        theUnit->Dereference();
     }
     this->mScanRange = theValue;
     this->RankUnits();

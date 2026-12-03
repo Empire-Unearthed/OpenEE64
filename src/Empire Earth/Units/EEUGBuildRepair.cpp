@@ -749,6 +749,8 @@ bool EEUGBuildRepair::IsFootprintClear()
         EEGetFootprintTiles(this->mTarget, theTiles);
         for (unsigned long i = 0; i < theTiles.size(); ++i) {
             EEMapTile* theTile = ::gWorld.GetMap()->GetTile(theTiles[i].GetX(), theTiles[i].GetY());
+            if (theTile == NULL)   // a footprint tile off the map: nothing stands there
+                continue;
             EEGetBlockingUnits(this->mPlayer, this->mTargetType, theTile, 0, theUnits);
             if (theUnits.empty() || (theUnits.size() == 1 && theUnits[0] == this->mTarget)
                 || (theUnits.size() == 1 && theUnits[0]->GetUnitClass()->GetUnitType() == kUnitTypeAirportRunway && this->mTargetType == 0x42))
@@ -1034,7 +1036,8 @@ void EEUGBuildRepair::BeginRepair(EEComplexUnit* inUnit)
     inUnit->SetVelocity(0.0f);
     inUnit->mAngularVelocity = GEOrientation();
     inUnit->SetAnimation(7, -1, 0);
-    if (!this->mTarget->mUnitClass->HasRole(kUnitRoleFarm))   // DEVIATION (AoC as a mod): the role farm (the original named the unit types)
+    // A site not placed yet (a pending foundation: its tile is NULL) has no footprint to clear.
+    if (!this->mTarget->mUnitClass->HasRole(kUnitRoleFarm) && this->mTarget->mTile != NULL && this->mTarget->mIsValid)   // DEVIATION (AoC as a mod): the role farm (the original named the unit types)
         this->ClearBuildSite(this->mTarget->mComplexUnit);
 }
 
