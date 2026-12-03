@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -664,6 +665,27 @@ long EEModTable::CountGroups() const
             theCount++;
     }
     return theCount;
+}
+
+long EEModTable::FindFreeTechnologyID(long inHead) const
+{
+    EEModValue theValue;
+    std::string theError;
+    long theID = this->Get(inHead, "mFirstNodeID", 0, theValue, theError) ? (long)theValue.mNumber : 0;
+    std::set<long> theTaken;
+    long theHead = 0;
+    for (long i = 0; i < this->GetRowCount(); i++) {
+        if (this->mRows[i].mIsGroupHead)
+            theHead = i;
+        if (theHead == i || !this->Get(i, "mID", 0, theValue, theError))
+            continue;
+        theTaken.insert((long)theValue.mNumber);
+        if (theHead == inHead && (long)theValue.mNumber >= theID)
+            theID = (long)theValue.mNumber + 1;
+    }
+    while (theTaken.count(theID) != 0)
+        theID++;
+    return theID;
 }
 
 long EEModTable::FindGroupHead(long inRow) const

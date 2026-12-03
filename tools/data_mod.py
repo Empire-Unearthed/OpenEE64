@@ -595,6 +595,23 @@ class ModTable:
     def count_groups(self):
         return sum(1 for r in self.rows if r.head)
 
+    def free_technology_id(self, head):
+        """The id a new technology of the group head takes, which no row has: the next after the group's last (its
+        epoch's first node id for an empty group); EEModTable::FindFreeTechnologyID"""
+        number = int(self.get(head, 'mFirstNodeID', 0)[1])
+        taken, at = set(), 0
+        for i, r in enumerate(self.rows):
+            if r.head:
+                at = i
+                continue
+            n = int(self.get(i, 'mID', 0)[1])
+            taken.add(n)
+            if at == head and n >= number:
+                number = n + 1
+        while number in taken:
+            number += 1
+        return number
+
     def find_group_head(self, i):
         while i > 0 and not self.rows[i].head:
             i -= 1
@@ -1082,6 +1099,11 @@ class ModScript:
                 raise ScriptError("%s: a prerequisite is a technology's id or its name" % title)
         # (an epoch's own row: its record's fields, which the game reads, never a list)
         epoch = self.is_epoch_row(t, i)
+        # (a tech's list holds techs: the game takes an epoch there for the tech's own epoch, never met)
+        for x in values if not epoch else []:
+            if self.epoch_row_of(t, x) >= 0:
+                raise ScriptError('%s: %d is an epoch, which is no prerequisite: a tech is available from its own '
+                                  'epoch on (epoch = ee.epochs.bronze)' % (title, x))
         if epoch and len(values) > len(PREREQUISITE_FIELDS):
             raise ScriptError('%s: an epoch has %d prerequisites at most' % (title, len(PREREQUISITE_FIELDS)))
         for k, f in enumerate(PREREQUISITE_FIELDS):
@@ -1160,6 +1182,12 @@ class ModScript:
             else:
                 if field == 'epoch':
                     return self.set_epoch(t, i, v, title)
+                # (a tech is found by its id: two of one id would be one tech to the game)
+                if field == 'mID' and isinstance(v, int) and not isinstance(v, bool) and v != 0:
+                    for k in range(len(t.rows)):
+                        if k != i and not self.is_epoch_row(t, k) and self.field_number(t, k, 'mID') == v:
+                            raise ScriptError("%s: id %d is %s's: a technology's id is its own" % (title, v,
+                                                                                                  self.title(t, k)))
                 if field.lower() in [f.lower() for f in EPOCH_FIELDS]:
                     raise ScriptError("%s: a tech's epoch is one value: write epoch = an epoch, or nil for none"
                                       % title)
@@ -1316,6 +1344,8 @@ class ModScript:
             if e:
                 t.take_back_row(at)
                 raise ScriptError('%s: %s' % (title, e))
+        is_tech = self.is_tech_tree(t)
+        source_id = self.field_number(t, src if src < at else src + 1, 'mID') if is_tech else 0
         serial = t.rows[at].serial
         try:
             self.apply_block(t, serial, block, names, title)
@@ -1324,6 +1354,10 @@ class ModScript:
             if made >= 0:
                 t.take_back_row(made)
             raise
+        # (a new tech the block gave no id of its own takes the next free one of its epoch)
+        made = t.find_row_by_serial(serial)
+        if is_tech and not self.is_epoch_row(t, made) and self.field_number(t, made, 'mID') == source_id:
+            self.set_field_number(t, made, 'mID', t.free_technology_id(t.find_group_head(made)))
 
     def kind_call(self, word, name):
         t = self.table(word)
@@ -2890,6 +2924,8 @@ NOT_MODELED = {
     'EEModScriptReplacement': 'a data file declares no civilization tag or trait',
     'EEModScript_CivBuilderCategory': 'a data file declares no civilization category',
     'EEModScript_CivBuilderPower': 'a data file declares no civilization category',
+    'EEModScriptUnitRow': 'a data file makes no upgrade line (its rows are written out)',
+    'EEModScript_UpgradeLine': 'a data file makes no upgrade line (its rows are written out)',
 }
 
 

@@ -1,5 +1,7 @@
 -- TEST ONLY: the saved property store's probe (ee/EEModProperties.h, Mods/EEModScript.cpp). This folder copied into
 -- Mods\ and turned on: each check is a line "TEST ONLY probe PASS ..." or "... FAIL ..." in Mods\mods.log.
+-- Its first run also checks the tech tree's id and prerequisite rules and ee.upgrade_line (Mods/EEModUpgradeLines.cpp)
+-- in the tables it leaves.
 --
 -- Two parts:
 -- - the checks, at players_created (a new game's, and the one EE_TEST_MOD_EVENT=players_created announces once the
@@ -45,6 +47,79 @@ ee.properties.player { kept_rate = 2.5, kept_flag = true }
 say(refused(function() ee.properties.game { wave = 2 } end), "a field declared twice is refused")
 say(refused(function() ee.properties.game { name = "x" } end), "a default that is no type is refused")
 say(refused(function() return ee.properties.game.wave end), "a value is not read while the scripts first run")
+
+-- ---- the tech tree's own rules, and a line of upgrades (ee.upgrade_line), checked in the tables as the first run
+-- leaves them (this probe's game has them; nothing in it reads them)
+
+local function isOn(v)
+    return v == true or v == 1
+end
+
+-- a new tech takes an id of its own; another's is refused; an epoch is no prerequisite
+local copy = technology "Probe Copy" { based_on = "AA10 - Stinger Soldier" }
+say(copy.id ~= technology "AA10 - Stinger Soldier".id, "a tech made with based_on takes an id of its own ("
+    .. tostring(copy.id) .. ")")
+say(refused(function() copy.id = technology "AA10 - Stinger Soldier".id end), "an id another tech has is refused")
+say(refused(function() copy.prerequisites = { 5 } end), "an epoch in a tech's prerequisites is refused")
+
+-- the refusals, before anything is made
+say(refused(function()
+    ee.upgrade_line("Inf08 - Musketeer", "Inf08 - Musketeer", { epoch = ee.epochs.renaissance })
+end), "upgrade_line: a unit into itself is refused")
+say(refused(function()
+    ee.upgrade_line("Inf08 - Musketeer", "Inf09 - Grenadier", { epoch = ee.epochs.stone })
+end), "upgrade_line: an epoch before the old unit's is refused")
+say(refused(function()
+    ee.upgrade_line("AA10 - Stinger Soldier", "x13 Missile Trooper", { epoch = ee.epochs.digital })
+end), "upgrade_line: no cost and no upgrade into the old unit to take it from is refused")
+say(refused(function()
+    ee.upgrade_line("AA10 - Stinger Soldier", "x13 Missile Trooper", { epoch = ee.epochs.digital, cost = { gems = 1 } })
+end), "upgrade_line: a cost of no resource is refused")
+
+-- Stinger Soldier to Missile Trooper, whose own tech the game hides
+local stinger = technology "AA10 - Stinger Soldier"
+local up = ee.upgrade_line("AA10 - Stinger Soldier", "x13 Missile Trooper",
+    { epoch = ee.epochs.digital, cost = { food = 115, gold = 115 } })
+say(up.kind == 7 and up.cost2 == 115 and up.cost5 == 115 and up.cost6 == 0 and up.epoch:name() == "digital"
+    and not isOn(up.obsoleted_by_default),
+    "upgrade_line: the upgrade is a research of the line's epoch at its cost")
+local trooper = technology "x Inf13 - Trooper Missile13"
+local needs = trooper.prerequisites
+say(not isOn(trooper.obsoleted_by_default) and #needs == 1 and needs[1] == up.id and trooper.hot_key == stinger.hot_key,
+    "upgrade_line: the new unit's own tech is shown, needs the upgrade, has the old one's hot key")
+say(button("#" .. trooper.button).position == button("#" .. stinger.button).position,
+    "upgrade_line: the new unit's tech is in the old one's slot")
+say(button("#" .. up.button).position == button("#" .. stinger.button).position + 16,
+    "upgrade_line: the upgrade is in the slot above")
+local fx = event("#" .. up.researched_event).effects
+local kinds = {}
+for k = 1, 3 do
+    kinds[k] = effect("#" .. fx[k])
+end
+say(kinds[1].kind == 8 and kinds[1].technology == trooper.id and kinds[2].kind == 9
+    and kinds[2].technology == stinger.id and kinds[3].kind == 19
+    and kinds[3].unit_class == unit "AA10 - Stinger Soldier".unit_type
+    and kinds[3].new_unit_class == unit "x13 Missile Trooper".unit_type,
+    "upgrade_line: its event makes the new tech available, the old one obsolete, every old unit a new one")
+local barracks = unit "b  Barracks"
+local onPanel = 0
+for k = 1, barracks.num_attributes do
+    if barracks.attributes[k] == up.id or barracks.attributes[k] == trooper.id then
+        onPanel = onPanel + 1
+    end
+end
+say(onPanel == 2, "upgrade_line: both on the barracks' panel")
+say(string.sub(up.name_id, -8) == "_upgrade", "upgrade_line: the upgrade's name is the string " .. up.name_id)
+
+-- Musketeer's line, the game's (to Grenadier), replaced by a mod's: the later line wins
+local gameUpgrade = technology "Grenadier Upgrade"
+local into = technology "Musketeer Upgrade"
+local line = ee.upgrade_line("Inf08 - Musketeer", "x13 Missile Trooper", { epoch = ee.epochs.imperial })
+local lineNeeds = line.prerequisites
+say(isOn(gameUpgrade.obsoleted_by_default), "upgrade_line: the game's upgrade out of the old unit is hidden")
+say(line.cost2 == into.cost2 and line.cost6 == into.cost6 and line.build_time == into.build_time
+    and #lineNeeds == 1 and lineNeeds[1] == into.id,
+    "upgrade_line: without a cost, the upgrade into the old unit's cost and time, and it needs it")
 
 -- ---- the kept values
 

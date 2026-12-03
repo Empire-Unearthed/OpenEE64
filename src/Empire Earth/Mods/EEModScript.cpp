@@ -28,7 +28,9 @@
 // A thing's name is its row's own text (its label or name), the layout's name for the row, or "#<n>", the row at the
 // place n (world_value "#26"); letter case does not count and the first row of a name wins. A new thing is put at
 // its table's end (a technology at the end of its epoch's). In a table whose rows have no name of their own a new
-// thing is named by the place it takes: world_value "#84" { based_on = "#83" } where the table has 84 rows.
+// thing is named by the place it takes: world_value "#84" { based_on = "#83" } where the table has 84 rows. A new
+// technology takes the next id free in its epoch unless its block gives it one; an id another technology has is an
+// error (the game finds a technology by its id).
 //
 // A field's name is made from the layout's name (the names the text tables show: tools/eedata export) by one rule
 // (EEModTable::MakeFieldName): mIronCost -> iron_cost, mNameID -> name_id, mCost2 -> cost2; the layout's own name
@@ -54,7 +56,8 @@
 //     technology "Bronze Sword" { epoch = iron, obsolete = ee.epochs.atomic, prerequisites = { 3080, "Bronze" } }
 //                                                a technology's epoch and the epoch it is obsolete from (t.epoch = nil:
 //                                                it has none; t.obsolete = nil: never), its prerequisites (one list,
-//                                                ids or technologies' names); unit "Tank" { epoch = iron } likewise
+//                                                ids or technologies' names, no epoch: a technology is available from
+//                                                its own epoch on); unit "Tank" { epoch = iron } likewise
 //                                                (u.epoch = nil: none; the record counts from 1, 0 for none). An
 //                                                epoch's own prerequisites are its record's four, as the game reads
 //                                                them (EETechTreeEpoch::Load)
@@ -156,6 +159,17 @@
 //                                                (none without); the game's or an earlier mod's of that file name is
 //                                                the one, and the call adds nothing -> the civilization (ee.civilization)
 //     ee.has_civilization("Japan")               whether a premade civilization of that file name is there now
+//     ee.upgrade_line("AA10 - Stinger Soldier", "x13 Missile Trooper", { epoch = ee.epochs.digital,
+//         cost = { food = 115, gold = 115 } })   a unit's line of upgrades, made as the game's own are (Musketeer to
+//                                                Grenadier): an upgrade researched where the old unit is trained, in
+//                                                that epoch, makes every old unit a new one, the old unit's technology
+//                                                obsolete and the new one's available, in the old one's slot with its
+//                                                hot key (its own technology shown, else one made from the old one's).
+//                                                Its name: the string <the new unit's name key>_upgrade when a mod
+//                                                gives it, else "Upgrade to <unit>". cost: food, wood, stone, gold,
+//                                                iron; without, the cost of the upgrade into the old unit. An upgrade
+//                                                out of the old unit there already, the game's or an earlier mod's, is
+//                                                hidden, logged: the later line wins -> the upgrade's technology
 //     ee.store.get("Lobby", "CDKey")             what the mod keeps for this player in its Mods\<folder>.ini, by
 //     ee.store.set("Lobby", "CDKey", text)       section and name (nil when there is none)             [this machine]
 //     local s = ee.machine.serials()             this machine's hardware serial numbers as the system reports them:
@@ -176,8 +190,8 @@
 //
 // What changes the game's tables or its strings is taken only while the mod's scripts first run, and from a handler
 // is an error: a block, a field or a list entry written, thing:remove(), ee.epochs.add, an epoch's after, before and
-// remove, ee.text, ee.include, ee.mod.use (and ee.on, ee.properties' declaration, as above). What a handler may call
-// is in ee/EEModEvents.h.
+// remove, ee.text, ee.upgrade_line, ee.include, ee.mod.use (and ee.on, ee.properties' declaration, as above). What a
+// handler may call is in ee/EEModEvents.h.
 //
 // A script gets Lua's base, string, table, math and utf8 libraries, without what reaches the machine or is not the
 // same on every machine: no io, os, package or debug, no dofile / loadfile / load, no math.random. A global that
@@ -460,6 +474,7 @@ static EEModValue EEModToValue(lua_State* inState, int inArgument, const char* i
 
 static bool EEModIsTechTree(const EEModTable* inTable);
 static bool EEModIsEpochRow(EEModTable* inTable, long inRow);
+static long EEModEpochRowOf(lua_State* inState, EEModTable* inTable, long inID);
 
 // The kind of a table's things -> its word (the table's file stem for a table no kind is of)
 static const char* EEModKindWord(const EEModTable* inTable)
@@ -709,6 +724,13 @@ static int EEModSetPrerequisites(lua_State* inState, EEModTable* inTable, long i
     const unsigned long theFieldCount = sizeof(kPrerequisiteFields) / sizeof(kPrerequisiteFields[0]);
     // an epoch's own row: its record's fields, which the game reads (EETechTreeEpoch::Load), never a list
     const bool theIsEpoch = EEModIsEpochRow(inTable, inRow);
+    // a tech's list holds techs: the game takes an epoch there for the tech's own epoch
+    // (EETechTreeNode::SetPrerequisite), so the entry would never be met and the tech never available
+    for (unsigned long i = 0; i < theList.size() && !theIsEpoch; i++) {
+        if (EEModEpochRowOf(inState, inTable, theList[i]) >= 0)
+            return luaL_error(inState, "%s: %d is an epoch, which is no prerequisite: a tech is available from its "
+                              "own epoch on (epoch = ee.epochs.bronze)", inTitle, (int)theList[i]);
+    }
     if (theIsEpoch && theList.size() > theFieldCount)
         return luaL_error(inState, "%s: an epoch has %d prerequisites at most", inTitle, (int)theFieldCount);
     std::string theError;
@@ -1231,6 +1253,16 @@ static void EEModSetNamed(lua_State* inState, EEModTable* inTable, long inRow, c
                 EEModSetEpoch(inState, inTable, inRow, inValue, inTitle);
                 return;
             }
+            // a tech is found by its id (EETechTree::Get): two of one id would be one tech to the game
+            const long theID = lua_isinteger(inState, inValue) ? (long)lua_tointeger(inState, inValue) : 0;
+            if (strcmp(theField, "mID") == 0 && theID != 0) {
+                for (long i = 0; i < inTable->GetRowCount(); i++) {
+                    if (i != inRow && !EEModIsEpochRow(inTable, i)
+                        && EEModEpochField(inState, inTable, i, "mID") == theID)
+                        luaL_error(inState, "%s: id %d is %s's: a technology's id is its own", inTitle, (int)theID,
+                                   EEModThingTitle(inTable, i).c_str());
+                }
+            }
             if (EEModIsEpochField(theField))
                 luaL_error(inState, "%s: a tech's epoch is one value: write %s = an epoch, or nil for none", inTitle,
                            kEpoch);
@@ -1478,6 +1510,8 @@ static int EEModScript_UnmadeCall(lua_State* inState)
     if (theFrom < 0)
         return luaL_error(inState, "%s: %s = \"%s\": there is no %s of that name", theTitle.c_str(), kBasedOn,
                           lua_tostring(inState, -1), theWord);
+    const bool theIsTech = EEModIsTechTree(theTable);
+    const long theFromID = theIsTech ? EEModEpochField(inState, theTable, theFrom, "mID") : 0;
     const long theMadeAt = EEModAddNamedRow(inState, theTable, theTitle, theName, theFrom);
     const unsigned long theNew = theTable->GetRowSerial(theMadeAt);
     lua_settop(inState, 2);
@@ -1489,7 +1523,14 @@ static int EEModScript_UnmadeCall(lua_State* inState)
             theTable->TakeBackRow(theMade);
         throw;
     }
-    EEModPushRow(inState, theTable, theTable->FindRowBySerial(theNew));
+    // a new tech the block gave no id of its own takes the next free one of its epoch: with its source's, the game
+    // would find the source for both (EETechTree::Get), its button and its prerequisites with it
+    const long theMade = theTable->FindRowBySerial(theNew);
+    if (theIsTech && !EEModIsEpochRow(theTable, theMade)
+        && EEModEpochField(inState, theTable, theMade, "mID") == theFromID)
+        EEModSetEpochField(inState, theTable, theMade, "mID",
+                           theTable->FindFreeTechnologyID(theTable->FindGroupHead(theMade)));
+    EEModPushRow(inState, theTable, theMade);
     return 1;
 }
 
@@ -2091,8 +2132,8 @@ static int EEModScript_Player(lua_State* inState)
 {
     long thePlayer = EEModScriptCheckWhole(inState, 1, "ee.player(n): a player's number");
     if (EEModScriptIsFirstRun())
-        return luaL_error(inState, "ee.player(%ld) while the mod's scripts first run: a player is a game's, asked from "
-                          "a handler", thePlayer);
+        return luaL_error(inState, "ee.player(%d) while the mod's scripts first run: a player is a game's, asked from "
+                          "a handler", (int)thePlayer);
     if (!EEModHasPlayer(thePlayer)) {
         lua_pushnil(inState);
         return 1;
@@ -2118,7 +2159,7 @@ static void EEModScriptTechnologyState(lua_State* inState, const char* inWhat, b
     EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
     long theID = EEModScriptCheckWhole(inState, 2, "a technology's id");
     if (!EEModGetTechnologyState(theHandle->mPlayer, theID, outIsResearched, outIsShown))
-        luaL_error(inState, "player:%s(%ld): the player has no technology of that id", inWhat, theID);
+        luaL_error(inState, "player:%s(%d): the player has no technology of that id", inWhat, (int)theID);
 }
 
 // p:researched(id)
@@ -2148,7 +2189,7 @@ static int EEModScriptShowTech(lua_State* inState, bool inIsShown)
     EEModScriptCheckPlayerChange(inState, theWhat);
     std::string theWhy;
     if (!EEModShowTechnology(theHandle->mPlayer, theID, inIsShown, theWhy))
-        return luaL_error(inState, "%s of %ld: %s (the handler of %s)", theWhat, theID, theWhy.c_str(),
+        return luaL_error(inState, "%s of %d: %s (the handler of %s)", theWhat, (int)theID, theWhy.c_str(),
                           sRunningEvent != NULL ? sRunningEvent : "?");
     return 0;
 }
@@ -2249,7 +2290,7 @@ static int EEModScript_PlayerConvertUnits(lua_State* inState)
     EEModScriptCheckPlayerChange(inState, "player:convert_units()");
     std::string theWhy;
     if (!EEModConvertUnits(theHandle->mPlayer, theFrom, theTo, theWhy))
-        return luaL_error(inState, "player:convert_units(%ld, %ld): %s (the handler of %s)", theFrom, theTo,
+        return luaL_error(inState, "player:convert_units(%d, %d): %s (the handler of %s)", (int)theFrom, (int)theTo,
                           theWhy.c_str(), sRunningEvent != NULL ? sRunningEvent : "?");
     return 0;
 }
@@ -2589,6 +2630,82 @@ static void EEModScriptReplacements(lua_State* inState, const char* inWhat, cons
         ioReplacements.push_back(EEModScriptReplacement(inState, inWhat, inName));
         lua_pop(inState, 1);
     }
+}
+
+// The argument inArgument, a unit (its name, unit "Name", or its unit class's number) -> its row of dbobjects; a Lua
+// error naming inWhat when there is no such unit
+static long EEModScriptUnitRow(lua_State* inState, int inArgument, const char* inWhat)
+{
+    EEModTable* theTable = EEModKindTable(inState, EEModKindOfTable("dbobjects"));
+    if (!lua_isinteger(inState, inArgument)) {
+        long theRow = EEModArgumentRow(inState, inArgument, theTable);
+        if (theRow < 0)
+            luaL_error(inState, "%s: no unit \"%s\"", inWhat, lua_tostring(inState, inArgument));
+        return theRow;
+    }
+    const long theClass = (long)lua_tointeger(inState, inArgument);
+    for (long i = 0; i < theTable->GetRowCount(); i++) {
+        long theType, theCategory;
+        EEModUnitKind(inState, theTable, i, theType, theCategory);
+        if (theType == theClass)
+            return i;
+    }
+    return luaL_error(inState, "%s: no unit of class %d", inWhat, (int)theClass);
+}
+
+// ee.upgrade_line("AA10 - Stinger Soldier", "x13 Missile Trooper", { epoch = ee.epochs.digital, cost = { food = 115,
+// gold = 115 } }): a line of upgrades from the old unit to the new, made as the game's own (EEModAddUpgradeLine) ->
+// the upgrade's technology. While the mod's scripts first run
+static int EEModScript_UpgradeLine(lua_State* inState)
+{
+    static const char kWhat[] = "ee.upgrade_line(old, new, { epoch = ..., cost = { ... } })";
+    static const char* const kCostNames[] = {"food", "wood", "stone", "gold", "iron"};
+    EEModCheckFirstRun(inState, "ee.upgrade_line");
+    luaL_checktype(inState, 3, LUA_TTABLE);
+    EEModUpgradeLine theLine;
+    theLine.mEpoch = -1;
+    theLine.mOld = EEModScriptUnitRow(inState, 1, kWhat);
+    theLine.mNew = EEModScriptUnitRow(inState, 2, kWhat);
+    theLine.mHasCosts = false;
+    for (unsigned long i = 0; i < sizeof(theLine.mCosts) / sizeof(theLine.mCosts[0]); i++)
+        theLine.mCosts[i] = 0;
+    lua_pushnil(inState);
+    while (lua_next(inState, 3) != 0) {
+        const char* theKey = lua_type(inState, -2) == LUA_TSTRING ? lua_tostring(inState, -2) : "";
+        if (strcmp(theKey, "epoch") == 0) {
+            theLine.mEpoch = EEModCheckFieldEpoch(inState, lua_gettop(inState), kWhat, "epoch");
+        } else if (strcmp(theKey, "cost") == 0) {
+            if (!lua_istable(inState, -1))
+                luaL_error(inState, "%s: cost is a table, { food = 115, gold = 115 }", kWhat);
+            theLine.mHasCosts = true;
+            lua_pushnil(inState);
+            while (lua_next(inState, -2) != 0) {
+                const char* theResource = lua_type(inState, -2) == LUA_TSTRING ? lua_tostring(inState, -2) : "";
+                const unsigned long theCount = sizeof(kCostNames) / sizeof(kCostNames[0]);
+                unsigned long theAt = 0;
+                while (theAt < theCount && strcmp(kCostNames[theAt], theResource) != 0)
+                    theAt++;
+                if (theAt == theCount || !lua_isinteger(inState, -1) || lua_tointeger(inState, -1) < 0)
+                    luaL_error(inState, "%s: a cost is food, wood, stone, gold or iron = a whole number", kWhat);
+                theLine.mCosts[theAt] = (long)lua_tointeger(inState, -1);
+                lua_pop(inState, 1);
+            }
+        } else {
+            luaL_error(inState, "%s: no option %s (epoch, cost)", kWhat, theKey);
+        }
+        lua_pop(inState, 1);
+    }
+    if (theLine.mEpoch < 0)
+        return luaL_error(inState, "%s: the upgrade's epoch is given", kWhat);
+    long theUpgrade = -1;
+    std::string theError;
+    if (!EEModAddUpgradeLine(*sRunningMod, theLine, theUpgrade, theError))
+        return luaL_error(inState, "ee.upgrade_line(\"%s\", \"%s\"): %s",
+                          EEModKindTable(inState, EEModKindOfTable("dbobjects"))->GetRowName(theLine.mOld).c_str(),
+                          EEModKindTable(inState, EEModKindOfTable("dbobjects"))->GetRowName(theLine.mNew).c_str(),
+                          theError.c_str());
+    EEModPushRow(inState, EEModTechTree(inState), theUpgrade);
+    return 1;
 }
 
 // ee.trait("British Infantry", { replace_unit = { "Grenadier", "British Infantry" }, tags = { "great_britain" } }):
@@ -3271,6 +3388,8 @@ static lua_State* EEModNewState(const EEMod& inMod)
     lua_setfield(theState, -2, "civilization_tag");
     lua_pushcfunction(theState, EEModScript_Trait);
     lua_setfield(theState, -2, "trait");
+    lua_pushcfunction(theState, EEModScript_UpgradeLine);
+    lua_setfield(theState, -2, "upgrade_line");
     lua_newtable(theState);
     lua_pushcfunction(theState, EEModScript_CivBuilderCategory);
     lua_setfield(theState, -2, "category");
@@ -3342,6 +3461,7 @@ void EEModCloseScripts()
     sRoleRows.clear();   // (the roles go with the scripts: EEModClearUnitRoles)
     EEModDropScriptProperties();   // (the saved properties the scripts declared, with their values)
     EEModDropScriptCivilizations();   // (the civilization tags and traits the scripts declared)
+    EEModDropUpgradeLines();   // (whose lines the mods made)
 }
 
 bool EEModRunScripts(const EEMod& inMod, std::string& outError, long& outFileCount)

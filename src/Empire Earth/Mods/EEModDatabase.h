@@ -142,6 +142,24 @@ bool EEModRunScripts(const EEMod& inMod, std::string& outError, long& outFileCou
 // Ends every mod's script state (the scripts are about to run again); their handlers of the events are dropped
 void EEModCloseScripts();
 
+// EEModUpgradeLines.cpp: a unit's line of upgrades a script declares (ee.upgrade_line), made in the tables as the
+// game's own upgrades are: an upgrade researched at the buildings that train the old unit, in the epoch mEpoch, whose
+// event makes the new unit's technology available, the old one's obsolete and every old unit a new one; the new
+// unit's technology (its own, shown; else one made from the old unit's) in the old unit's slot with its hot key, the
+// upgrade in the slot above. An upgrade out of the old unit there already, the game's or an earlier mod's, is hidden:
+// the later line wins (logged).
+struct EEModUpgradeLine {
+    long mOld;              // dbobjects rows
+    long mNew;
+    long mEpoch;            // the epoch's own row of dbtechtree
+    bool mHasCosts;         // false: the costs of the upgrade into the old unit
+    long mCosts[5];         // food, wood, stone, gold, iron
+};
+// -> false with outError (nothing made) when the line cannot be made; else outUpgrade, the upgrade's dbtechtree row
+bool EEModAddUpgradeLine(const EEMod& inMod, const EEModUpgradeLine& inLine, long& outUpgrade, std::string& outError);
+// The mods' lines forgotten (the scripts are about to run again)
+void EEModDropUpgradeLines();
+
 // What a script's handler of an event is given (EEModEvents.cpp): whole numbers (ids, numbers of players, amounts),
 // numbers (a scale) and yes / no, as mKinds says, each one nil when mIsNil says; for a question, then, the answer so
 // far, which the handler's return replaces

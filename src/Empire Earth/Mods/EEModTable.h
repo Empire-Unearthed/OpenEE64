@@ -119,6 +119,9 @@ public:
     // the new head's place; how many groups the table has
     long AddGroup(long inFromHead);
     long CountGroups() const;
+    // The tech tree: the id a new technology of the group inHead takes, which no row has: the next after the group's
+    // last (its epoch's first node id for an empty group)
+    long FindFreeTechnologyID(long inHead) const;
     // Takes a row out. In a table whose rows are found by their place (it has an empty-row record), the row becomes
     // an empty row and the rows after it keep their places.
     void RemoveRow(long inRow);

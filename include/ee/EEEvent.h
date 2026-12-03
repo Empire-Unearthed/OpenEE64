@@ -15,7 +15,12 @@ class EEComplexUnit;
 // indices into it. No arrays: an array member costs every includer a VC6 `$E` number.
 // The kinds of an event's effect, and the attributes of the player's own an attribute effect sets, that the mods' code
 // names (EEEvent::RunEffect, ApplyEventAttribute; provisional names)
-enum EEEventEffectKind { kEffectKindAttribute = 2, kEffectKindConvertUnits = 19 };
+enum EEEventEffectKind {
+    kEffectKindAttribute = 2,
+    kEffectKindSetPrerequisite = 8,   // a prerequisite of a technology met (SetEventPrerequisite)
+    kEffectKindMakeObsolete = 9,      // a technology made obsolete (MakeEventTechnologyObsolete)
+    kEffectKindConvertUnits = 19
+};
 enum EEEventPlayerAttribute {
     kEffectAttributePopulationLimit = 23,   // the player's population limit bonus
     kEffectAttributeTributeFee = 38,        // the player's tribute fee
