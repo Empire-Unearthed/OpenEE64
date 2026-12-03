@@ -437,15 +437,6 @@ bool GXCore::Start()
         freopen(theFile, "w", stderr);
 #endif
     }
-#ifdef _WIN32
-    else if (GetStdHandle(STD_ERROR_HANDLE) == NULL || GetStdHandle(STD_ERROR_HANDLE) == INVALID_HANDLE_VALUE) {
-        // no console: wgpu's panic message (why a fatal error ends the game) goes to abort.log, before the call stack
-        HANDLE theHandle = CreateFileA("abort.log", FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-                                       OPEN_ALWAYS, 0, NULL);
-        if (theHandle != INVALID_HANDLE_VALUE)
-            SetStdHandle(STD_ERROR_HANDLE, theHandle);
-    }
-#endif
     if (getenv("EE_GX_LOG")) {   // wgpu's own log (backend details of validation errors)
         wgpuSetLogCallback(OnLog, NULL);
         const char* theLevel = getenv("EE_GX_LOG");
