@@ -161,9 +161,8 @@ unsigned long ESGetNativeError()
     return gNativeError;
 }
 
-// port: an abort's call stack (each frame's module and offset in it) goes to abort.log in the working directory and
-// the error output before the process ends: an uncaught exception, a pure virtual call or a failed verification ends
-// in abort with no trace
+// port: an abort's call stack (each frame's module and offset in it) goes to the error log and the error output before
+// the process ends: an uncaught exception, a pure virtual call or a failed verification ends in abort with no trace
 // The module a code address lies in (its file name, without the folder) and the address's offset in it
 static const char* ESFrameModule(void* inAddress, char* outName, size_t inSize, unsigned long long& outOffset)
 {
@@ -196,22 +195,16 @@ static void ESRecordAbortStack(const char* inWhy)
 #else
     int theCount = backtrace(theFrames, 62);
 #endif
-    FILE* theFile = fopen("abort.log", "a");
-    for (int theOut = 0; theOut < 2; theOut++) {
-        FILE* theTo = theOut == 0 ? stderr : theFile;
-        if (theTo == NULL)
-            continue;
-        fprintf(theTo, "abort (%s), the call stack:\n", inWhy);
-        for (int i = 0; i < (int)theCount; i++) {
-            char theName[1024];
-            unsigned long long theOffset;
-            const char* theModule = ESFrameModule(theFrames[i], theName, sizeof(theName), theOffset);
-            fprintf(theTo, "  %s+0x%llx\n", theModule, theOffset);
-        }
-        fflush(theTo);
+    fprintf(stderr, "abort (%s), the call stack:\n", inWhy);
+    ESReportMessage("abort (%s), the call stack:\n", inWhy);
+    for (int i = 0; i < (int)theCount; i++) {
+        char theName[1024];
+        unsigned long long theOffset;
+        const char* theModule = ESFrameModule(theFrames[i], theName, sizeof(theName), theOffset);
+        fprintf(stderr, "  %s+0x%llx\n", theModule, theOffset);
+        ESReportMessage("  %s+0x%llx\n", theModule, theOffset);
     }
-    if (theFile != NULL)
-        fclose(theFile);
+    fflush(stderr);
 }
 
 static void ESRecordAbort(int)
@@ -268,8 +261,18 @@ unsigned long ESRecordNativeError(unsigned long inError)
 }
 
 // No marker: exported, empty in this build; ICF-folded into the bare ret at 0x10080c07 (UMath.cpp).
+// DEVIATION: writes the message to the error log (ESBeginRecording's), at once: the retail build's was empty, and the
+// log it opens at every start stayed empty
 void ESReportMessage(const char* inFormat, ...)
 {
+    FILE* theLog = gRecordingFile;
+    if (!gRecording || theLog == NULL)
+        return;
+    va_list theArguments;
+    va_start(theArguments, inFormat);
+    vfprintf(theLog, inFormat, theArguments);
+    va_end(theArguments);
+    fflush(theLog);
 }
 
 // FUNCTION: LLE 0x100016fb
@@ -368,8 +371,8 @@ void ESShutdown(bool inForced)
 // FUNCTION: EELLE 0x1001c483
 // Aborts the process (retail build)
 // jmp [__imp__abort] (provisional name)
-// DEVIATION: the failure's text (file, line, expression) goes to abort.log in the working directory, the debugger and
-// the error output first: the retail build ended without a word, and a crash left no trace of where
+// DEVIATION: the failure's text (file, line, expression) goes to the error log, the debugger and the error output
+// first: the retail build ended without a word, and a crash left no trace of where
 void ESShowVerification(const char* inText)
 {
     char theLine[1100];
@@ -377,10 +380,7 @@ void ESShowVerification(const char* inText)
     PlatDebugOutput(theLine);
     fputs(theLine, stderr);
     fflush(stderr);
-    if (FILE* theFile = fopen("abort.log", "a")) {
-        fputs(theLine, theFile);
-        fclose(theFile);
-    }
+    ESReportMessage("%s", theLine);
     abort();
 }
 #endif   // EE_AOC

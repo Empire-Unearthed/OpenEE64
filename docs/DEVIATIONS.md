@@ -308,8 +308,19 @@ is not listed (it goes back to the original's behaviour).
 - **The original's behaviour:** a failed verification (`ESVERIFY`) aborted the process without a word, and an uncaught
   exception or a pure virtual call ended it the same way.
 - **What we do:** the verification's text (file, line, expression), or for an abort its call stack (each frame's module
-  and offset in it, for the link map), goes to `abort.log` in the working directory and the error output first. The
+  and offset in it, for the link map), goes to the error log (`ESReportMessage`) and the error output first. The
   process still ends as before.
+- **Off switch:** none.
+
+## The error log is written
+
+- **Code:** `ESReportMessage` (`src/Low-Level Engine/Error System/Error System.cpp`); called by `ESShowVerification`,
+  `ESRecordAbortStack` and the renderer's wgpu error callback (`OnError`, GX.cpp).
+- **The original's behaviour:** every start opens a numbered error log in the game's folder (`0_Error.log` to
+  `2_Error.log`, in turn: `ESBeginRecording`), but `ESReportMessage`, its writer, was empty in the retail build: the
+  log stayed empty.
+- **What we do:** `ESReportMessage` writes the message to that log at once. A failed verification, an abort's call
+  stack and the renderer's errors go there: the game keeps one error log, its own.
 - **Off switch:** none.
 
 ## A frame limit

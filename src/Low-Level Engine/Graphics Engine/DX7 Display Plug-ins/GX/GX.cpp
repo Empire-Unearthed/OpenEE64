@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "GXInternal.h"
+#include "lle/LowLevelEngineCore.h"
 
 GXRecursiveLock gGXLock;
 
@@ -164,21 +165,14 @@ unsigned long GXFormat::FromBGRA(const unsigned char* inBGRA) const
 
 // ---- core
 
-// a wgpu error, also in abort.log (a run's first few): a frame that fails as it is submitted ends the game, and the
-// error before it says why
+// a wgpu error, also in the error log: a frame that fails as it is submitted ends the game, and the error before it
+// says why
 static void OnError(WGPUDevice const* inDevice, WGPUErrorType inType, WGPUStringView inMessage, void*, void*)
 {
     int theLength = (int)(inMessage.length == WGPU_STRLEN ? strlen(inMessage.data) : inMessage.length);
     const char* theText = inMessage.data ? inMessage.data : "";
     GXLog("GX: wgpu error %d: %.*s", (int)inType, theLength, theText);
-    static int sRecorded = 0;
-    if (sRecorded < 16) {
-        sRecorded++;
-        if (FILE* theFile = fopen("abort.log", "a")) {
-            fprintf(theFile, "GX: wgpu error %d: %.*s\n", (int)inType, theLength, theText);
-            fclose(theFile);
-        }
-    }
+    ESReportMessage("GX: wgpu error %d: %.*s\n", (int)inType, theLength, theText);
 }
 
 static void OnLog(WGPULogLevel inLevel, WGPUStringView inMessage, void*)
