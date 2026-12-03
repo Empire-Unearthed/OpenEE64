@@ -1,7 +1,7 @@
 -- TEST ONLY: the saved property store's probe (ee/EEModProperties.h, Mods/EEModScript.cpp). This folder copied into
 -- Mods\ and turned on: each check is a line "TEST ONLY probe PASS ..." or "... FAIL ..." in Mods\mods.log.
--- Its first run also checks the tech tree's id and prerequisite rules and ee.upgrade_line (Mods/EEModUpgradeLines.cpp)
--- in the tables it leaves.
+-- Its first run also checks the tech tree's id and prerequisite rules, ee.upgrade_line (Mods/EEModUpgradeLines.cpp) and
+-- stats_of / costs_of (EEModTable::CopyStats) in the tables it leaves.
 --
 -- Two parts:
 -- - the checks, at players_created (a new game's, and the one EE_TEST_MOD_EVENT=players_created announces once the
@@ -120,6 +120,29 @@ say(isOn(gameUpgrade.obsoleted_by_default), "upgrade_line: the game's upgrade ou
 say(line.cost2 == into.cost2 and line.cost6 == into.cost6 and line.build_time == into.build_time
     and #lineNeeds == 1 and lineNeeds[1] == into.id,
     "upgrade_line: without a cost, the upgrade into the old unit's cost and time, and it needs it")
+
+-- ---- stats_of / costs_of: a unit takes another's stats, a technology another's costs and time
+
+local me262 = unit "a Strafe Fighter11 ME262"
+local p38 = unit "x11 P38"
+local p38Look = { p38.graphic, p38.button, p38.scale, p38.unit_type, p38.projectile_type }
+unit "x11 P38" { stats_of = "a Strafe Fighter11 ME262" }
+say(p38.max_velocity == me262.max_velocity and p38.ammo_type == me262.ammo_type and p38.gun_armor == me262.gun_armor
+    and p38.hit_points == me262.hit_points and p38.weapon == me262.weapon and p38.ai_script_name == me262.ai_script_name,
+    "stats_of: the unit's stats are the source's")
+say(p38.graphic == p38Look[1] and p38.button == p38Look[2] and p38.scale == p38Look[3] and p38.unit_type == p38Look[4]
+    and p38.projectile_type == p38Look[5], "stats_of: what it is, how it looks and what it fires stay its own")
+local fast = unit "Probe Fast Fighter" { based_on = "x11 P38", stats_of = me262.unit_type, max_velocity = 9.5 }
+say(fast.max_velocity == 9.5 and fast.attack == me262.attack and fast.graphic == p38Look[1],
+    "stats_of: with based_on, one unit's look and another's stats (by its class number); the block's field wins")
+say(refused(function() unit "x11 P38" { stats_of = "No Such Unit" } end), "stats_of: a unit there is not is refused")
+say(refused(function() unit "x11 P38" { costs_of = "Inf10 - Machine Gun" } end), "costs_of on a unit is refused")
+say(refused(function() technology "x Pillbox" { stats_of = "x11 P38" } end), "stats_of on a technology is refused")
+local mg = technology "Inf10 - Machine Gun"
+local pillbox = technology "x Pillbox" { costs_of = mg }
+say(pillbox.cost2 == mg.cost2 and pillbox.cost4 == mg.cost4 and pillbox.cost6 == mg.cost6
+    and pillbox.build_time == mg.build_time and pillbox.unit_class ~= mg.unit_class,
+    "costs_of: the technology's costs and time are the source's, what it makes its own")
 
 -- ---- the kept values
 

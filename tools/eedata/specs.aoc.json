@@ -5686,7 +5686,9 @@
      "type": "str",
      "count": 100,
      "cls": "named",
-     "comment": "+0x000 the unit name (UString::Copy into mName)"
+     "comment": "+0x000 the unit name (UString::Copy into mName)",
+     "copy": "identity",
+     "why": "its name"
     },
     {
      "name": "mUnusedRowID",
@@ -5704,7 +5706,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x068"
+     "comment": "+0x068",
+     "copy": "identity",
+     "why": "its family: which technologies and powers count it in (infantry, aircraft, ...)"
     },
     {
      "name": "mUnusedUnitGroup",
@@ -5722,7 +5726,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x070"
+     "comment": "+0x070",
+     "copy": "identity",
+     "why": "the epoch it belongs to"
     },
     {
      "name": "mUnitType",
@@ -5731,7 +5737,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x074"
+     "comment": "+0x074",
+     "copy": "identity",
+     "why": "its class: what the game and the scripts name it by, and its roles"
     },
     {
      "name": "mHitPoints",
@@ -5740,7 +5748,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x078"
+     "comment": "+0x078",
+     "copy": "stat",
+     "why": "its hit points"
     },
     {
      "name": "mWaterKind",
@@ -5749,7 +5759,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x07c"
+     "comment": "+0x07c",
+     "copy": "stat",
+     "why": "the water it moves on"
     },
     {
      "name": "mMinRange",
@@ -5758,7 +5770,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x080"
+     "comment": "+0x080",
+     "copy": "stat",
+     "why": "its minimum range"
     },
     {
      "name": "mRange",
@@ -5767,7 +5781,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x084"
+     "comment": "+0x084",
+     "copy": "stat",
+     "why": "its range"
     },
     {
      "name": "mLineOfSight",
@@ -5776,7 +5792,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x088"
+     "comment": "+0x088",
+     "copy": "stat",
+     "why": "how far it sees"
     },
     {
      "name": "mReloadTime",
@@ -5785,7 +5803,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x08c"
+     "comment": "+0x08c",
+     "copy": "stat",
+     "why": "the time between shots"
     },
     {
      "name": "mAreaEffect",
@@ -5794,7 +5814,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x090"
+     "comment": "+0x090",
+     "copy": "stat",
+     "why": "the radius its attack hits around the target"
     },
     {
      "name": "mMaxVelocity",
@@ -5803,7 +5825,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x094"
+     "comment": "+0x094",
+     "copy": "stat",
+     "why": "its top speed"
     },
     {
      "name": "mAcceleration",
@@ -5812,7 +5836,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x098 (EEUnitClass +0x13c)"
+     "comment": "+0x098 (EEUnitClass +0x13c)",
+     "copy": "stat",
+     "why": "how fast it speeds up"
     },
     {
      "name": "mAngularAcceleration",
@@ -5821,7 +5847,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x09c"
+     "comment": "+0x09c",
+     "copy": "stat",
+     "why": "how fast it starts to turn"
     },
     {
      "name": "mMaxAngularVelocity",
@@ -5830,7 +5858,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0a0"
+     "comment": "+0x0a0",
+     "copy": "stat",
+     "why": "how fast it turns"
     },
     {
      "name": "mTurretMaxAngularVelocity",
@@ -5839,7 +5869,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0a4"
+     "comment": "+0x0a4",
+     "copy": "stat",
+     "why": "how fast its turret turns"
     },
     {
      "name": "mCanFly",
@@ -5848,7 +5880,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0a8"
+     "comment": "+0x0a8",
+     "copy": "stat",
+     "why": "it flies"
     },
     {
      "name": "pad_0x0a9",
@@ -5866,7 +5900,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0ac"
+     "comment": "+0x0ac",
+     "copy": "stat",
+     "why": "how long it stays in the air"
     },
     {
      "name": "mFacingOffset",
@@ -5875,7 +5911,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0b0"
+     "comment": "+0x0b0",
+     "copy": "identity",
+     "why": "its model's facing"
     },
     {
      "name": "mFiringArc",
@@ -5884,7 +5922,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0b4"
+     "comment": "+0x0b4",
+     "copy": "stat",
+     "why": "the arc it fires in"
     },
     {
      "name": "mFiresBroadside",
@@ -5893,7 +5933,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0b8"
+     "comment": "+0x0b8",
+     "copy": "stat",
+     "why": "it fires sideways (a ship of the line)"
     },
     {
      "name": "pad_0x0b9",
@@ -5911,7 +5953,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0bc"
+     "comment": "+0x0bc",
+     "copy": "stat",
+     "why": "its weapon: which of the target's armors it hits, and the weapon's to-hit factor"
     },
     {
      "name": "mAttack",
@@ -5920,7 +5964,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0c0"
+     "comment": "+0x0c0",
+     "copy": "stat",
+     "why": "its attack"
     },
     {
      "name": "mShockArmor",
@@ -5929,7 +5975,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0c4"
+     "comment": "+0x0c4",
+     "copy": "stat",
+     "why": "its armor against shock weapons"
     },
     {
      "name": "mArrowArmor",
@@ -5938,7 +5986,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0c8"
+     "comment": "+0x0c8",
+     "copy": "stat",
+     "why": "its armor against arrows"
     },
     {
      "name": "mPierceArmor",
@@ -5947,7 +5997,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0cc"
+     "comment": "+0x0cc",
+     "copy": "stat",
+     "why": "its armor against pierce weapons"
     },
     {
      "name": "mGunArmor",
@@ -5956,7 +6008,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0d0"
+     "comment": "+0x0d0",
+     "copy": "stat",
+     "why": "its armor against guns"
     },
     {
      "name": "mLaserArmor",
@@ -5965,7 +6019,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0d4"
+     "comment": "+0x0d4",
+     "copy": "stat",
+     "why": "its armor against lasers"
     },
     {
      "name": "mMissileArmor",
@@ -5974,7 +6030,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0d8"
+     "comment": "+0x0d8",
+     "copy": "stat",
+     "why": "its armor against missiles"
     },
     {
      "name": "mProjectileType",
@@ -5983,7 +6041,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0dc"
+     "comment": "+0x0dc",
+     "copy": "identity",
+     "why": "the unit it fires, set apart from its stats: a shot or a bomb, its flight and gravity, and its look"
     },
     {
      "name": "mAmmoType",
@@ -5992,7 +6052,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0e0"
+     "comment": "+0x0e0",
+     "copy": "stat",
+     "why": "its column of the to-hit table: what it hits hard and what hits it (a fighter or a fighter-bomber); the computer players and the target finding read it too"
     },
     {
      "name": "mIsEnabled",
@@ -6001,7 +6063,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0e4"
+     "comment": "+0x0e4",
+     "copy": "identity",
+     "why": "whether the game has it at all"
     },
     {
      "name": "pad_0x0e5",
@@ -6019,7 +6083,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x0e8"
+     "comment": "+0x0e8",
+     "copy": "identity",
+     "why": "its model's size"
     },
     {
      "name": "mAIScriptName",
@@ -6028,7 +6094,9 @@
      "type": "str",
      "count": 52,
      "cls": "named",
-     "comment": "+0x0ec a name (UString::Copy into mAIScriptName)"
+     "comment": "+0x0ec a name (UString::Copy into mAIScriptName)",
+     "copy": "stat",
+     "why": "its action script: how it behaves"
     },
     {
      "name": "mCategory",
@@ -6037,7 +6105,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x120"
+     "comment": "+0x120",
+     "copy": "identity",
+     "why": "what it is in the code (citizen, plane, building, ...): its class of the game"
     },
     {
      "name": "mUnused1",
@@ -6055,7 +6125,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x128"
+     "comment": "+0x128",
+     "copy": "identity",
+     "why": "its button"
     },
     {
      "name": "mGraphic",
@@ -6064,7 +6136,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x12c"
+     "comment": "+0x12c",
+     "copy": "identity",
+     "why": "its model"
     },
     {
      "name": "mWorkRate",
@@ -6073,7 +6147,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x130"
+     "comment": "+0x130",
+     "copy": "stat",
+     "why": "how fast it builds"
     },
     {
      "name": "mIronGatherTime",
@@ -6082,7 +6158,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x134"
+     "comment": "+0x134",
+     "copy": "stat",
+     "why": "how fast it gathers iron"
     },
     {
      "name": "mFarmGatherTime",
@@ -6091,7 +6169,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x138"
+     "comment": "+0x138",
+     "copy": "stat",
+     "why": "how fast it farms"
     },
     {
      "name": "mGoldGatherTime",
@@ -6100,7 +6180,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x13c"
+     "comment": "+0x13c",
+     "copy": "stat",
+     "why": "how fast it gathers gold"
     },
     {
      "name": "mStoneGatherTime",
@@ -6109,7 +6191,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x140"
+     "comment": "+0x140",
+     "copy": "stat",
+     "why": "how fast it gathers stone"
     },
     {
      "name": "mWoodGatherTime",
@@ -6118,7 +6202,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x144"
+     "comment": "+0x144",
+     "copy": "stat",
+     "why": "how fast it gathers wood"
     },
     {
      "name": "mHuntGatherTime",
@@ -6127,7 +6213,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x148"
+     "comment": "+0x148",
+     "copy": "stat",
+     "why": "how fast it hunts"
     },
     {
      "name": "mForageGatherTime",
@@ -6136,7 +6224,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x14c"
+     "comment": "+0x14c",
+     "copy": "stat",
+     "why": "how fast it forages"
     },
     {
      "name": "mCreationSound",
@@ -6145,7 +6235,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x150"
+     "comment": "+0x150",
+     "copy": "identity",
+     "why": "a sound"
     },
     {
      "name": "mAcknowledgeSound1",
@@ -6154,7 +6246,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x154"
+     "comment": "+0x154",
+     "copy": "identity",
+     "why": "a sound"
     },
     {
      "name": "mAcknowledgeSound2",
@@ -6163,7 +6257,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x158"
+     "comment": "+0x158",
+     "copy": "identity",
+     "why": "a sound"
     },
     {
      "name": "mSelectionSound1",
@@ -6172,7 +6268,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x15c"
+     "comment": "+0x15c",
+     "copy": "identity",
+     "why": "a sound"
     },
     {
      "name": "mSelectionSound2",
@@ -6181,7 +6279,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x160"
+     "comment": "+0x160",
+     "copy": "identity",
+     "why": "a sound"
     },
     {
      "name": "mDeathSound",
@@ -6190,7 +6290,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x164"
+     "comment": "+0x164",
+     "copy": "identity",
+     "why": "a sound"
     },
     {
      "name": "mRepairRate",
@@ -6199,7 +6301,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x168"
+     "comment": "+0x168",
+     "copy": "stat",
+     "why": "how fast it repairs"
     },
     {
      "name": "mCommand0",
@@ -6208,7 +6312,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x16c"
+     "comment": "+0x16c",
+     "copy": "stat",
+     "why": "an order it takes (patrol, a formation, ...)"
     },
     {
      "name": "mCommand1",
@@ -6217,7 +6323,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x170"
+     "comment": "+0x170",
+     "copy": "stat",
+     "why": "an order it takes"
     },
     {
      "name": "mCommand2",
@@ -6226,7 +6334,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x174"
+     "comment": "+0x174",
+     "copy": "stat",
+     "why": "an order it takes"
     },
     {
      "name": "mCommand3",
@@ -6235,7 +6345,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x178"
+     "comment": "+0x178",
+     "copy": "stat",
+     "why": "an order it takes"
     },
     {
      "name": "mCommand4",
@@ -6244,7 +6356,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x17c"
+     "comment": "+0x17c",
+     "copy": "stat",
+     "why": "an order it takes"
     },
     {
      "name": "mCommand5",
@@ -6253,7 +6367,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x180"
+     "comment": "+0x180",
+     "copy": "stat",
+     "why": "an order it takes"
     },
     {
      "name": "mCommand6",
@@ -6262,7 +6378,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x184"
+     "comment": "+0x184",
+     "copy": "stat",
+     "why": "an order it takes"
     },
     {
      "name": "mCommand7",
@@ -6271,7 +6389,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x188"
+     "comment": "+0x188",
+     "copy": "stat",
+     "why": "an order it takes"
     },
     {
      "name": "mCommand8",
@@ -6280,7 +6400,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x18c"
+     "comment": "+0x18c",
+     "copy": "stat",
+     "why": "an order it takes"
     },
     {
      "name": "mUnused2",
@@ -6298,7 +6420,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x194"
+     "comment": "+0x194",
+     "copy": "identity",
+     "why": "its footprint (a building's)"
     },
     {
      "name": "mResourceType",
@@ -6307,7 +6431,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x198"
+     "comment": "+0x198",
+     "copy": "stat",
+     "why": "the resource it holds"
     },
     {
      "name": "mResourceAmount",
@@ -6316,7 +6442,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x19c"
+     "comment": "+0x19c",
+     "copy": "stat",
+     "why": "how much of it it holds"
     },
     {
      "name": "mFacesCamera",
@@ -6325,7 +6453,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1a0"
+     "comment": "+0x1a0",
+     "copy": "identity",
+     "why": "its model faces the camera"
     },
     {
      "name": "pad_0x1a1",
@@ -6352,7 +6482,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1a8"
+     "comment": "+0x1a8",
+     "copy": "identity",
+     "why": "how long its corpse stays"
     },
     {
      "name": "mTransportSize",
@@ -6361,7 +6493,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1ac"
+     "comment": "+0x1ac",
+     "copy": "stat",
+     "why": "the room it takes in a transport"
     },
     {
      "name": "mTransportCapacity",
@@ -6370,7 +6504,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1b0"
+     "comment": "+0x1b0",
+     "copy": "stat",
+     "why": "the room it has for units"
     },
     {
      "name": "mCanUpgradeAreaEffect",
@@ -6379,7 +6515,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1b4"
+     "comment": "+0x1b4",
+     "copy": "stat",
+     "why": "civilization upgrades can raise its area effect"
     },
     {
      "name": "mCanUpgradeRepair",
@@ -6388,7 +6526,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1b5"
+     "comment": "+0x1b5",
+     "copy": "stat",
+     "why": "civilization upgrades can raise its repair rate"
     },
     {
      "name": "mCanUpgradeShockArmor",
@@ -6397,7 +6537,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1b6"
+     "comment": "+0x1b6",
+     "copy": "stat",
+     "why": "civilization upgrades can raise its shock armor"
     },
     {
      "name": "mCanUpgradePierceArmor",
@@ -6406,7 +6548,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1b7"
+     "comment": "+0x1b7",
+     "copy": "stat",
+     "why": "civilization upgrades can raise its pierce armor"
     },
     {
      "name": "mCanUpgradeArrowArmor",
@@ -6415,7 +6559,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1b8"
+     "comment": "+0x1b8",
+     "copy": "stat",
+     "why": "civilization upgrades can raise its arrow armor"
     },
     {
      "name": "mCanUpgradeLaserArmor",
@@ -6424,7 +6570,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1b9"
+     "comment": "+0x1b9",
+     "copy": "stat",
+     "why": "civilization upgrades can raise its laser armor"
     },
     {
      "name": "mCanUpgradeGunArmor",
@@ -6433,7 +6581,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1ba"
+     "comment": "+0x1ba",
+     "copy": "stat",
+     "why": "civilization upgrades can raise its gun armor"
     },
     {
      "name": "mCanUpgradeMissileArmor",
@@ -6442,7 +6592,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1bb"
+     "comment": "+0x1bb",
+     "copy": "stat",
+     "why": "civilization upgrades can raise its missile armor"
     },
     {
      "name": "mCanUpgradeRange",
@@ -6451,7 +6603,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1bc"
+     "comment": "+0x1bc",
+     "copy": "stat",
+     "why": "civilization upgrades can raise its range"
     },
     {
      "name": "pad_0x1bd",
@@ -6469,7 +6623,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1c0"
+     "comment": "+0x1c0",
+     "copy": "stat",
+     "why": "the morale it gives (a hero)"
     },
     {
      "name": "mUnused4",
@@ -6487,7 +6643,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1c8"
+     "comment": "+0x1c8",
+     "copy": "identity",
+     "why": "its model tilts with the ground"
     },
     {
      "name": "mRollsWithTerrain",
@@ -6496,7 +6654,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1c9"
+     "comment": "+0x1c9",
+     "copy": "identity",
+     "why": "its model rolls with the ground"
     },
     {
      "name": "pad_0x1ca",
@@ -6514,7 +6674,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1cc"
+     "comment": "+0x1cc",
+     "copy": "identity",
+     "why": "how far its model banks"
     },
     {
      "name": "mUnused5",
@@ -6532,7 +6694,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1d4"
+     "comment": "+0x1d4",
+     "copy": "stat",
+     "why": "the height it flies at"
     },
     {
      "name": "mNameStringID",
@@ -6541,7 +6705,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1d8"
+     "comment": "+0x1d8",
+     "copy": "identity",
+     "why": "its name shown in the game"
     },
     {
      "name": "mTargetSearchInterval",
@@ -6550,7 +6716,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1dc"
+     "comment": "+0x1dc",
+     "copy": "stat",
+     "why": "how often it looks for a target"
     },
     {
      "name": "mHealingPoints",
@@ -6559,7 +6727,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1e0"
+     "comment": "+0x1e0",
+     "copy": "stat",
+     "why": "how much it heals"
     },
     {
      "name": "mRegeneration",
@@ -6568,7 +6738,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1e4"
+     "comment": "+0x1e4",
+     "copy": "stat",
+     "why": "how fast it heals itself"
     },
     {
      "name": "mCanEnterLandTransports",
@@ -6577,7 +6749,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1e8"
+     "comment": "+0x1e8",
+     "copy": "stat",
+     "why": "it can enter land transports"
     },
     {
      "name": "mCanEnterAirTransports",
@@ -6586,7 +6760,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1e9"
+     "comment": "+0x1e9",
+     "copy": "stat",
+     "why": "it can enter air transports"
     },
     {
      "name": "mCanEnterSeaTransports",
@@ -6595,7 +6771,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1ea"
+     "comment": "+0x1ea",
+     "copy": "stat",
+     "why": "it can enter sea transports"
     },
     {
      "name": "pad_0x1eb",
@@ -6622,7 +6800,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1f0"
+     "comment": "+0x1f0",
+     "copy": "stat",
+     "why": "it fires while it moves"
     },
     {
      "name": "pad_0x1f1",
@@ -6640,7 +6820,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1f4 (-> EEUnitClass::mSelectionSize, a mov copy)"
+     "comment": "+0x1f4 (-> EEUnitClass::mSelectionSize, a mov copy)",
+     "copy": "identity",
+     "why": "its selection circle"
     },
     {
      "name": "mShadowScale",
@@ -6649,7 +6831,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x1f8 (EEUnitClass mL16C, a float)"
+     "comment": "+0x1f8 (EEUnitClass mL16C, a float)",
+     "copy": "identity",
+     "why": "its shadow"
     },
     {
      "name": "mUnusedShadowOffset",
@@ -6667,7 +6851,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x200"
+     "comment": "+0x200",
+     "copy": "identity",
+     "why": "its model's size: selection, blocking, formation spacing"
     },
     {
      "name": "mInnerCollisionSphere",
@@ -6676,7 +6862,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x204"
+     "comment": "+0x204",
+     "copy": "identity",
+     "why": "its model's size: blocking and paths"
     },
     {
      "name": "mIsCollidable",
@@ -6685,7 +6873,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x208"
+     "comment": "+0x208",
+     "copy": "identity",
+     "why": "its model blocks others"
     },
     {
      "name": "mUnusedGroundFlag",
@@ -6712,7 +6902,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x20c"
+     "comment": "+0x20c",
+     "copy": "stat",
+     "why": "the delay before its missile leaves"
     },
     {
      "name": "mLaunchPitch",
@@ -6721,7 +6913,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x210"
+     "comment": "+0x210",
+     "copy": "identity",
+     "why": "a bomb's or a missile's own launch angle"
     },
     {
      "name": "mAmmunition",
@@ -6730,7 +6924,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x214"
+     "comment": "+0x214",
+     "copy": "stat",
+     "why": "how many shots it carries"
     },
     {
      "name": "mUsesAmmunition",
@@ -6739,7 +6935,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x218"
+     "comment": "+0x218",
+     "copy": "stat",
+     "why": "it runs out of shots"
     },
     {
      "name": "mCanFireOverWalls",
@@ -6748,7 +6946,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x219"
+     "comment": "+0x219",
+     "copy": "stat",
+     "why": "it fires over walls"
     },
     {
      "name": "mIsAffectedByGravity",
@@ -6757,7 +6957,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x21a"
+     "comment": "+0x21a",
+     "copy": "stat",
+     "why": "its shots fall"
     },
     {
      "name": "mShootsHigh",
@@ -6766,7 +6968,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x21b"
+     "comment": "+0x21b",
+     "copy": "stat",
+     "why": "it shoots in a high arc"
     },
     {
      "name": "mUnusedReference",
@@ -6793,7 +6997,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x224"
+     "comment": "+0x224",
+     "copy": "stat",
+     "why": "how the computer players count it"
     },
     {
      "name": "mCounterKind1",
@@ -6802,7 +7008,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x228"
+     "comment": "+0x228",
+     "copy": "stat",
+     "why": "a kind it counters"
     },
     {
      "name": "mCounterKind2",
@@ -6811,7 +7019,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x22c"
+     "comment": "+0x22c",
+     "copy": "stat",
+     "why": "a kind it counters"
     },
     {
      "name": "mCounterKind3",
@@ -6820,7 +7030,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x230"
+     "comment": "+0x230",
+     "copy": "stat",
+     "why": "a kind it counters"
     },
     {
      "name": "mCanSetRallyPoint",
@@ -6829,7 +7041,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x234"
+     "comment": "+0x234",
+     "copy": "stat",
+     "why": "it can set a rally point"
     },
     {
      "name": "pad_0x235",
@@ -6847,7 +7061,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x238"
+     "comment": "+0x238",
+     "copy": "stat",
+     "why": "the civilization upgrades it takes (its row of dbupgrade)"
     },
     {
      "name": "mConversionRate",
@@ -6856,7 +7072,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x23c"
+     "comment": "+0x23c",
+     "copy": "stat",
+     "why": "how fast it converts"
     },
     {
      "name": "mConversionResistance",
@@ -6865,7 +7083,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x240 (a float: EEUnitClass::mConversionResistance's source)"
+     "comment": "+0x240 (a float: EEUnitClass::mConversionResistance's source)",
+     "copy": "stat",
+     "why": "how hard it is to convert"
     },
     {
      "name": "mIsPlayerPlaceable",
@@ -6874,7 +7094,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x244"
+     "comment": "+0x244",
+     "copy": "identity",
+     "why": "the editor places it for a player"
     },
     {
      "name": "mIsGaiaPlaceable",
@@ -6883,7 +7105,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x245"
+     "comment": "+0x245",
+     "copy": "identity",
+     "why": "the editor places it for nature"
     },
     {
      "name": "mIsVital",
@@ -6892,7 +7116,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x246"
+     "comment": "+0x246",
+     "copy": "identity",
+     "why": "the game is lost without it"
     },
     {
      "name": "mUnusedFlag1",
@@ -6910,7 +7136,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x248"
+     "comment": "+0x248",
+     "copy": "identity",
+     "why": "the player can delete it"
     },
     {
      "name": "mIsDecoration",
@@ -6919,7 +7147,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x249"
+     "comment": "+0x249",
+     "copy": "identity",
+     "why": "it is scenery"
     },
     {
      "name": "pad_0x24a",
@@ -6937,7 +7167,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x24c"
+     "comment": "+0x24c",
+     "copy": "identity",
+     "why": "a picture: its death"
     },
     {
      "name": "mDamageEffect",
@@ -6946,7 +7178,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x250"
+     "comment": "+0x250",
+     "copy": "identity",
+     "why": "a picture: its damage"
     },
     {
      "name": "mMuzzleFlashEffect",
@@ -6955,7 +7189,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x254"
+     "comment": "+0x254",
+     "copy": "identity",
+     "why": "a picture: its muzzle flash"
     },
     {
      "name": "mTrailEffect",
@@ -6964,7 +7200,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x258"
+     "comment": "+0x258",
+     "copy": "identity",
+     "why": "a picture: its trail"
     },
     {
      "name": "mRippleEffect",
@@ -6973,7 +7211,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x25c"
+     "comment": "+0x25c",
+     "copy": "identity",
+     "why": "a picture: its ripples"
     },
     {
      "name": "mSplashEffect",
@@ -6982,7 +7222,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x260"
+     "comment": "+0x260",
+     "copy": "identity",
+     "why": "a picture: its splash"
     },
     {
      "name": "mHealEffect",
@@ -6991,7 +7233,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x264"
+     "comment": "+0x264",
+     "copy": "identity",
+     "why": "a picture: while it is healed"
     },
     {
      "name": "mUnusedFireTrailEffect",
@@ -7009,7 +7253,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x26c"
+     "comment": "+0x26c",
+     "copy": "identity",
+     "why": "a picture: sparks where it is hit"
     },
     {
      "name": "mImpactBloodEffect",
@@ -7018,7 +7264,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x270"
+     "comment": "+0x270",
+     "copy": "identity",
+     "why": "a picture: blood where it is hit"
     },
     {
      "name": "mAttachedEffect",
@@ -7027,7 +7275,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x274"
+     "comment": "+0x274",
+     "copy": "identity",
+     "why": "a picture on it"
     },
     {
      "name": "mUnusedEffect1",
@@ -7045,7 +7295,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x27c"
+     "comment": "+0x27c",
+     "copy": "identity",
+     "why": "a picture: when it is made"
     },
     {
      "name": "mUnusedEffect2",
@@ -7099,7 +7351,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x294"
+     "comment": "+0x294",
+     "copy": "identity",
+     "why": "a picture: its special attack"
     },
     {
      "name": "mUnusedEffect7",
@@ -7117,7 +7371,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x29c"
+     "comment": "+0x29c",
+     "copy": "identity",
+     "why": "a picture: its shot"
     },
     {
      "name": "mLeprosyEffect",
@@ -7126,7 +7382,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2a0"
+     "comment": "+0x2a0",
+     "copy": "identity",
+     "why": "a picture: when leprosy hits it (the power is the power's own)"
     },
     {
      "name": "mPlagueEffect",
@@ -7135,7 +7393,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2a4"
+     "comment": "+0x2a4",
+     "copy": "identity",
+     "why": "a picture: when plague hits it (the power is the power's own)"
     },
     {
      "name": "mMoraleEffect",
@@ -7144,7 +7404,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2a8"
+     "comment": "+0x2a8",
+     "copy": "identity",
+     "why": "a picture: when a morale power hits it (the power is the power's own)"
     },
     {
      "name": "mPulseCannonEffect",
@@ -7153,7 +7415,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2ac"
+     "comment": "+0x2ac",
+     "copy": "identity",
+     "why": "a picture: when a pulse cannon hits it (the power is the power's own)"
     },
     {
      "name": "mBattleCryEffect",
@@ -7162,7 +7426,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2b0"
+     "comment": "+0x2b0",
+     "copy": "identity",
+     "why": "a picture: when a battle cry hits it (the power is the power's own)"
     },
     {
      "name": "mShellHoleEffect",
@@ -7171,7 +7437,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2b4"
+     "comment": "+0x2b4",
+     "copy": "identity",
+     "why": "a picture: its shell holes"
     },
     {
      "name": "mUnusedEffect8",
@@ -7189,7 +7457,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2bc"
+     "comment": "+0x2bc",
+     "copy": "identity",
+     "why": "a picture: its blood stains"
     },
     {
      "name": "mUnused7",
@@ -7216,7 +7486,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2c8"
+     "comment": "+0x2c8",
+     "copy": "identity",
+     "why": "how its model bobs"
     },
     {
      "name": "mUnused9",
@@ -7261,7 +7533,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2dc"
+     "comment": "+0x2dc",
+     "copy": "stat",
+     "why": "it moves on land"
     },
     {
      "name": "mCanMoveOnDeepWater",
@@ -7270,7 +7544,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2dd"
+     "comment": "+0x2dd",
+     "copy": "stat",
+     "why": "it moves on deep water"
     },
     {
      "name": "mCanMoveOnRock",
@@ -7279,7 +7555,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2de"
+     "comment": "+0x2de",
+     "copy": "stat",
+     "why": "it moves on rock"
     },
     {
      "name": "mCanMoveOnTerrainType3",
@@ -7288,7 +7566,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2df"
+     "comment": "+0x2df",
+     "copy": "stat",
+     "why": "it moves on terrain type 3"
     },
     {
      "name": "mUnusedFlag2",
@@ -7315,7 +7595,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2e2"
+     "comment": "+0x2e2",
+     "copy": "stat",
+     "why": "it moves on mud"
     },
     {
      "name": "mCanEnterFortresses",
@@ -7324,7 +7606,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2e3"
+     "comment": "+0x2e3",
+     "copy": "stat",
+     "why": "it can enter fortresses"
     },
     {
      "name": "mCanMoveOnRoughGrass",
@@ -7333,7 +7617,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2e4"
+     "comment": "+0x2e4",
+     "copy": "stat",
+     "why": "it moves on rough grass"
     },
     {
      "name": "mCanMoveOnTerrainType7",
@@ -7342,7 +7628,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2e5"
+     "comment": "+0x2e5",
+     "copy": "stat",
+     "why": "it moves on terrain type 7"
     },
     {
      "name": "mCanMoveOnPavement",
@@ -7351,7 +7639,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2e6"
+     "comment": "+0x2e6",
+     "copy": "stat",
+     "why": "it moves on pavement"
     },
     {
      "name": "mCanMoveOnCliffs",
@@ -7360,7 +7650,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2e7"
+     "comment": "+0x2e7",
+     "copy": "stat",
+     "why": "it moves on cliffs"
     },
     {
      "name": "mCanMoveOnShallowWater",
@@ -7369,7 +7661,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2e8"
+     "comment": "+0x2e8",
+     "copy": "stat",
+     "why": "it moves on shallow water"
     },
     {
      "name": "mUnusedFlag4",
@@ -7387,7 +7681,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2ea"
+     "comment": "+0x2ea",
+     "copy": "stat",
+     "why": "it moves on sand"
     },
     {
      "name": "mCanMoveInSpace",
@@ -7396,7 +7692,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2eb"
+     "comment": "+0x2eb",
+     "copy": "stat",
+     "why": "it moves in space"
     },
     {
      "name": "mIsAttackUnit",
@@ -7405,7 +7703,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2ec"
+     "comment": "+0x2ec",
+     "copy": "stat",
+     "why": "the computer players use it to attack"
     },
     {
      "name": "mIsDefenseUnit",
@@ -7414,7 +7714,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2ed"
+     "comment": "+0x2ed",
+     "copy": "stat",
+     "why": "the computer players use it to defend"
     },
     {
      "name": "pad_0x2ee",
@@ -7432,7 +7734,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2f0"
+     "comment": "+0x2f0",
+     "copy": "stat",
+     "why": "an area effect of its attack"
     },
     {
      "name": "mAreaEffectTemplate1",
@@ -7441,7 +7745,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2f4"
+     "comment": "+0x2f4",
+     "copy": "stat",
+     "why": "an area effect of its attack"
     },
     {
      "name": "mAreaEffectTemplate2",
@@ -7450,7 +7756,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2f8"
+     "comment": "+0x2f8",
+     "copy": "stat",
+     "why": "an area effect of its attack"
     },
     {
      "name": "mAreaEffectTemplate3",
@@ -7459,7 +7767,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x2fc"
+     "comment": "+0x2fc",
+     "copy": "stat",
+     "why": "an area effect of its attack"
     },
     {
      "name": "mUnused13",
@@ -7495,7 +7805,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x30c"
+     "comment": "+0x30c",
+     "copy": "stat",
+     "why": "how much it carries"
     },
     {
      "name": "mUnused16",
@@ -7513,7 +7825,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x314"
+     "comment": "+0x314",
+     "copy": "stat",
+     "why": "how many things it carries"
     },
     {
      "name": "mIsScenarioSelectable",
@@ -7522,7 +7836,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x318"
+     "comment": "+0x318",
+     "copy": "identity",
+     "why": "the editor lists it"
     },
     {
      "name": "mUnusedFlag6",
@@ -7540,7 +7856,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x31a"
+     "comment": "+0x31a",
+     "copy": "identity",
+     "why": "its model stands on raised ground"
     },
     {
      "name": "pad_0x31b",
@@ -7576,7 +7894,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x324"
+     "comment": "+0x324",
+     "copy": "identity",
+     "why": "its scaffolding while built"
     },
     {
      "name": "mDeathType",
@@ -7585,7 +7905,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x328"
+     "comment": "+0x328",
+     "copy": "identity",
+     "why": "its corpse"
     },
     {
      "name": "mUnusedSelectionValue",
@@ -7603,7 +7925,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x330"
+     "comment": "+0x330",
+     "copy": "stat",
+     "why": "the radius it cloaks"
     },
     {
      "name": "mMiniMapColor",
@@ -7612,7 +7936,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x334"
+     "comment": "+0x334",
+     "copy": "identity",
+     "why": "its color on the minimap"
     },
     {
      "name": "mGarrisonCapacity",
@@ -7621,7 +7947,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x338"
+     "comment": "+0x338",
+     "copy": "stat",
+     "why": "how many units it garrisons"
     },
     {
      "name": "mInitialGarrisonCount",
@@ -7630,7 +7958,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x33c"
+     "comment": "+0x33c",
+     "copy": "stat",
+     "why": "the units it starts with inside"
     },
     {
      "name": "mGarrisonTechnology",
@@ -7639,7 +7969,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x340"
+     "comment": "+0x340",
+     "copy": "stat",
+     "why": "the technology a unit must have to garrison in it"
     },
     {
      "name": "mAirTrafficType",
@@ -7648,7 +7980,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x344"
+     "comment": "+0x344",
+     "copy": "stat",
+     "why": "how it lands and takes off"
     },
     {
      "name": "mOverlapUnitSet",
@@ -7657,7 +7991,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x348"
+     "comment": "+0x348",
+     "copy": "identity",
+     "why": "the units its model may overlap"
     },
     {
      "name": "mWonderBonus",
@@ -7666,7 +8002,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x34c"
+     "comment": "+0x34c",
+     "copy": "stat",
+     "why": "the bonus a wonder gives"
     },
     {
      "name": "mWonderUnitSet",
@@ -7675,7 +8013,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x350"
+     "comment": "+0x350",
+     "copy": "stat",
+     "why": "the units a wonder's bonus or a healer's heal is for"
     },
     {
      "name": "mSlopeSpeedPenalty",
@@ -7684,7 +8024,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x354"
+     "comment": "+0x354",
+     "copy": "stat",
+     "why": "how much slopes slow it"
     },
     {
      "name": "mBobHeight",
@@ -7693,7 +8035,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x358 (EEUnitClass +0x190)"
+     "comment": "+0x358 (EEUnitClass +0x190)",
+     "copy": "identity",
+     "why": "how its model bobs"
     },
     {
      "name": "mFriendlyDamageFactor",
@@ -7702,7 +8046,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x35c (a float: EEUnitClass::mFriendlyDamageFactor's source)"
+     "comment": "+0x35c (a float: EEUnitClass::mFriendlyDamageFactor's source)",
+     "copy": "stat",
+     "why": "the share of its damage its own side takes"
     },
     {
      "name": "mGarrisonBonus",
@@ -7711,7 +8057,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x360 (-> EEUnitClass::mGarrisonBonus)"
+     "comment": "+0x360 (-> EEUnitClass::mGarrisonBonus)",
+     "copy": "stat",
+     "why": "what a garrisoned unit gives it"
     },
     {
      "name": "mUnused19",
@@ -7738,7 +8086,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x36c"
+     "comment": "+0x36c",
+     "copy": "identity",
+     "why": "it stands idle"
     },
     {
      "name": "pad_0x36d",
@@ -7756,7 +8106,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x370"
+     "comment": "+0x370",
+     "copy": "stat",
+     "why": "its influence"
     },
     {
      "name": "mNumAttributes",
@@ -7765,7 +8117,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x374"
+     "comment": "+0x374",
+     "copy": "identity",
+     "why": "its panel: how many things it builds or researches"
     },
     {
      "name": "mTechnology",
@@ -7774,7 +8128,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x378"
+     "comment": "+0x378",
+     "copy": "identity",
+     "why": "the technology that trains it"
     },
     {
      "name": "mBlocksTile",
@@ -7783,7 +8139,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x37c"
+     "comment": "+0x37c",
+     "copy": "identity",
+     "why": "its model blocks its tile"
     },
     {
      "name": "mIsCloakable",
@@ -7792,7 +8150,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x37d"
+     "comment": "+0x37d",
+     "copy": "stat",
+     "why": "it can be cloaked"
     },
     {
      "name": "mIsExpansionUnit",
@@ -7801,7 +8161,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x37e"
+     "comment": "+0x37e",
+     "copy": "identity",
+     "why": "the expansion's unit"
     },
     {
      "name": "mCanEnterAirports",
@@ -7810,7 +8172,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x37f"
+     "comment": "+0x37f",
+     "copy": "stat",
+     "why": "it can land at airports"
     },
     {
      "name": "mCanEnterCarriers",
@@ -7819,7 +8183,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x380"
+     "comment": "+0x380",
+     "copy": "stat",
+     "why": "it can land on carriers"
     },
     {
      "name": "mUnusedFlag5",
@@ -7837,7 +8203,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x382"
+     "comment": "+0x382",
+     "copy": "stat",
+     "why": "it can garrison"
     },
     {
      "name": "pad_0x383",
@@ -7855,7 +8223,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x384"
+     "comment": "+0x384",
+     "copy": "stat",
+     "why": "the unit it leaves when it dies"
     },
     {
      "name": "mPower",
@@ -7864,7 +8234,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x388"
+     "comment": "+0x388",
+     "copy": "stat",
+     "why": "its power for special powers"
     },
     {
      "name": "mPowerRegeneration",
@@ -7873,7 +8245,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x38c"
+     "comment": "+0x38c",
+     "copy": "stat",
+     "why": "how fast its power comes back"
     },
     {
      "name": "mBehavior",
@@ -7882,7 +8256,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x390"
+     "comment": "+0x390",
+     "copy": "stat",
+     "why": "its behavior"
     },
     {
      "name": "mMinConversionTime",
@@ -7891,7 +8267,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x394"
+     "comment": "+0x394",
+     "copy": "stat",
+     "why": "the shortest time it converts in"
     },
     {
      "name": "mHealDelay",
@@ -7900,7 +8278,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x398"
+     "comment": "+0x398",
+     "copy": "stat",
+     "why": "the time between its heals"
     },
     {
      "name": "mHealRange",
@@ -7909,7 +8289,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x39c"
+     "comment": "+0x39c",
+     "copy": "stat",
+     "why": "the range it heals at"
     },
     {
      "name": "mHealThreshold",
@@ -7918,7 +8300,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x3a0"
+     "comment": "+0x3a0",
+     "copy": "stat",
+     "why": "how hurt a unit is before it heals it"
     },
     {
      "name": "mLoadRange",
@@ -7927,7 +8311,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x3a4"
+     "comment": "+0x3a4",
+     "copy": "stat",
+     "why": "the range it loads units at"
     },
     {
      "name": "mUnloadRange",
@@ -7936,7 +8322,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x3a8"
+     "comment": "+0x3a8",
+     "copy": "stat",
+     "why": "the range it unloads units at"
     },
     {
      "name": "mCanCrossForest",
@@ -7945,7 +8333,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x3ac"
+     "comment": "+0x3ac",
+     "copy": "stat",
+     "why": "it moves through forest"
     },
     {
      "name": "mCanDisband",
@@ -7954,7 +8344,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x3ad"
+     "comment": "+0x3ad",
+     "copy": "stat",
+     "why": "it can be disbanded"
     },
     {
      "name": "mIsObstacle",
@@ -7963,7 +8355,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x3ae"
+     "comment": "+0x3ae",
+     "copy": "stat",
+     "why": "other units go around it"
     },
     {
      "name": "mCanAttackGround",
@@ -7972,7 +8366,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x3af"
+     "comment": "+0x3af",
+     "copy": "stat",
+     "why": "it can attack the ground"
     },
     {
      "name": "mIsMelee",
@@ -7981,7 +8377,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x3b0"
+     "comment": "+0x3b0",
+     "copy": "stat",
+     "why": "it fights hand to hand"
     },
     {
      "name": "pad_0x3b1",
@@ -8008,7 +8406,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x47c"
+     "comment": "+0x47c",
+     "copy": "identity",
+     "why": "the unit it packs into"
     },
     {
      "name": "mRemainsType",
@@ -8017,7 +8417,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x480"
+     "comment": "+0x480",
+     "copy": "identity",
+     "why": "its remains"
     },
     {
      "name": "mAttributes",
@@ -8026,7 +8428,9 @@
      "type": "u32",
      "count": 200,
      "cls": "named",
-     "comment": "+0x484 (Empire Earth: +0x47c) mNumAttributes technology ids (the ctor copies them into mResearchTechnologies)"
+     "comment": "+0x484 (Empire Earth: +0x47c) mNumAttributes technology ids (the ctor copies them into mResearchTechnologies)",
+     "copy": "identity",
+     "why": "its panel: what it builds or researches"
     },
     {
      "name": "mHasSpecialAttack",
@@ -8035,7 +8439,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0x7a4"
+     "comment": "+0x7a4",
+     "copy": "stat",
+     "why": "it has a special attack"
     },
     {
      "name": "pad_0x7a5",
@@ -8345,7 +8751,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x68 -> mU08->mU4C"
+     "comment": "+0x68 -> mU08->mU4C",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mEpoch",
@@ -8354,7 +8762,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x6c -> the epoch's mL14"
+     "comment": "+0x6c -> the epoch's mL14",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mObsoleteEpoch",
@@ -8363,7 +8773,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x70 -> mL18"
+     "comment": "+0x70 -> mL18",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mResearchedEvent",
@@ -8372,7 +8784,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x74 -> mU08->mResearchedEvent"
+     "comment": "+0x74 -> mU08->mResearchedEvent",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mObsoleteEvent",
@@ -8381,7 +8795,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x78 -> mU08->mObsoleteEvent"
+     "comment": "+0x78 -> mU08->mObsoleteEvent",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mCost3",
@@ -8390,7 +8806,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x7c -> mU08->mCosts[3]"
+     "comment": "+0x7c -> mU08->mCosts[3]",
+     "copy": "stat",
+     "why": "its wood cost"
     },
     {
      "name": "mCost4",
@@ -8399,7 +8817,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x80 -> mU08->mCosts[4]"
+     "comment": "+0x80 -> mU08->mCosts[4]",
+     "copy": "stat",
+     "why": "its stone cost"
     },
     {
      "name": "mUnused1",
@@ -8417,7 +8837,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x88 -> mU08->mCosts[5]"
+     "comment": "+0x88 -> mU08->mCosts[5]",
+     "copy": "stat",
+     "why": "its gold cost"
     },
     {
      "name": "mUnused2",
@@ -8435,7 +8857,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x90 -> mU08->mCosts[6]"
+     "comment": "+0x90 -> mU08->mCosts[6]",
+     "copy": "stat",
+     "why": "its iron cost"
     },
     {
      "name": "mCost2",
@@ -8444,7 +8868,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x94 -> mU08->mCosts[2]"
+     "comment": "+0x94 -> mU08->mCosts[2]",
+     "copy": "stat",
+     "why": "its food cost"
     },
     {
      "name": "mBuildTime",
@@ -8453,7 +8879,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x98 -> mU08->mU58"
+     "comment": "+0x98 -> mU08->mU58",
+     "copy": "stat",
+     "why": "its research or training time"
     },
     {
      "name": "mPrerequisite1",
@@ -8462,7 +8890,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x9c -> mU08->mU5C"
+     "comment": "+0x9c -> mU08->mU5C",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mPrerequisite2",
@@ -8471,7 +8901,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xa0 -> mU08->mU60"
+     "comment": "+0xa0 -> mU08->mU60",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mPrerequisite3",
@@ -8480,7 +8912,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xa4 -> mU08->mU64"
+     "comment": "+0xa4 -> mU08->mU64",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mPrerequisite4",
@@ -8489,7 +8923,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xa8 -> mU08->mSelectedObjects"
+     "comment": "+0xa8 -> mU08->mSelectedObjects",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mUnitClass",
@@ -8498,7 +8934,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xac -> mU08->mUnitClass"
+     "comment": "+0xac -> mU08->mUnitClass",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mButton",
@@ -8507,7 +8945,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xb0 EEButtonObject::Get -> mButton"
+     "comment": "+0xb0 EEButtonObject::Get -> mButton",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mMakesUnit",
@@ -8516,7 +8956,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0xb4 -> mU08->mB7C"
+     "comment": "+0xb4 -> mU08->mB7C",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mCountsTowardEpoch",
@@ -8525,7 +8967,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0xb5 -> mU08->mB7D"
+     "comment": "+0xb5 -> mU08->mB7D",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mUnused3",
@@ -8552,7 +8996,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xb8 -> mU08->mU74"
+     "comment": "+0xb8 -> mU08->mU74",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mKind",
@@ -8561,7 +9007,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xbc -> mU08->mU48"
+     "comment": "+0xbc -> mU08->mU48",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mCostResource",
@@ -8570,7 +9018,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xc0 -> mU08->mU38"
+     "comment": "+0xc0 -> mU08->mU38",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mRequiredStatistic",
@@ -8579,7 +9029,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xc4 -> mU08->mU3C"
+     "comment": "+0xc4 -> mU08->mU3C",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mRequiredStatisticValue",
@@ -8588,7 +9040,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xc8 -> mU08->mRequiredStatisticValue"
+     "comment": "+0xc8 -> mU08->mRequiredStatisticValue",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mCalamity",
@@ -8597,7 +9051,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xcc -> mU08->mFirstNodeID"
+     "comment": "+0xcc -> mU08->mFirstNodeID",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mHotKey",
@@ -8606,7 +9062,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xd0 -> mU08->mHotKey"
+     "comment": "+0xd0 -> mU08->mHotKey",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mUnused5",
@@ -8651,7 +9109,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xe4 the node Load's cost factor of its second unit class"
+     "comment": "+0xe4 the node Load's cost factor of its second unit class",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mFactor2",
@@ -8660,7 +9120,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xe8 (third)"
+     "comment": "+0xe8 (third)",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mFactor3",
@@ -8669,7 +9131,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xec (fourth)"
+     "comment": "+0xec (fourth)",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mFactor4",
@@ -8678,7 +9142,9 @@
      "type": "f32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xf0 (fifth; the others: 1.0f)"
+     "comment": "+0xf0 (fifth; the others: 1.0f)",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mShowInEditor",
@@ -8687,7 +9153,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0xf4 -> mU08->mB7E"
+     "comment": "+0xf4 -> mU08->mB7E",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mObsoletedByDefault",
@@ -8696,7 +9164,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0xf5 -> mU08->mB7F"
+     "comment": "+0xf5 -> mU08->mB7F",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mAvailableWithEpoch",
@@ -8705,7 +9175,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0xf6 -> mU08->mHasParentalVengeance"
+     "comment": "+0xf6 -> mU08->mHasParentalVengeance",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mResearchedWithEpoch",
@@ -8714,7 +9186,9 @@
      "type": "bool",
      "count": 1,
      "cls": "named",
-     "comment": "+0xf7 -> mU08->mHasGroupAttack"
+     "comment": "+0xf7 -> mU08->mHasGroupAttack",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mUnused9",
@@ -8732,7 +9206,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xf8, Art of Conquest +0xfc -> the epoch's mU4C"
+     "comment": "+0xf8, Art of Conquest +0xfc -> the epoch's mU4C",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mRequiredSOL",
@@ -8741,7 +9217,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0xfc, Art of Conquest +0x100 -> the epoch's mU40"
+     "comment": "+0xfc, Art of Conquest +0x100 -> the epoch's mU40",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mFirstNodeID",
@@ -8750,7 +9228,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x100, Art of Conquest +0x104 -> the epoch's mFirstNodeID"
+     "comment": "+0x100, Art of Conquest +0x104 -> the epoch's mFirstNodeID",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     },
     {
      "name": "mDefaultUnitClass",
@@ -8759,7 +9239,9 @@
      "type": "s32",
      "count": 1,
      "cls": "named",
-     "comment": "+0x104, Art of Conquest +0x108 -> mU08->mU40"
+     "comment": "+0x104, Art of Conquest +0x108 -> mU08->mU40",
+     "copy": "identity",
+     "why": "what it is, unlocks or makes, and where"
     }
    ],
    "defaults": {}

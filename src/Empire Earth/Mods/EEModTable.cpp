@@ -160,19 +160,23 @@ unsigned long EEModTable::GetLeadCount() const
 }
 
 // The numbers a row may hold that its record has no place for (EEModTable::IsOwnNumber): the table's file stem and
-// the field's name, as a script writes it, at the game's ids (ee/EEModManager.h, EEModOwnNumber)
+// the field's name, as a script writes it, at the game's ids (ee/EEModManager.h, EEModOwnNumber), and whether
+// stats_of / costs_of copies it (EEModTable::CopyStats; Art of Conquest's record's fields in the group its layout
+// gives them, tools/eedata/overlay.py COPY_GROUPS: tools/mod_kinds.py check)
 static const struct EEModOwnNumberField {
     const char* mTable;
     const char* mField;
+    bool mIsStat;
 } kModOwnNumbers[kModOwnNumberCount] = {
-    {"dbobjects", "goal_queues"},   // kModUnitGoalQueues: EEUnitClass::GetNumGoalQueues
-    {"dbobjects", "work_radius"},   // kModUnitWorkRadius: EEIsInWorkReach, the radius a worker reaches the unit at
-    {"dbeffects", "run_on_load"},   // kModEffectRunOnLoad: EEEventEffect::RunsOnLoad (Art of Conquest's record's field)
-    {"dbobjects", "can_move_in_space"},   // kModUnitInSpace: Art of Conquest's record's field (its accessor)
-    {"dbobjects", "packed_type"},   // kModUnitPackedType: the same
-    {"dbobjects", "remains_type"},  // kModUnitRemainsType: the same
-    {"dbobjects", "has_special_attack"},   // kModUnitSpecialAttack: the same
-    {"dbtechtree", "computer_first_goal"},   // kModTechComputerFirstGoal: EECPCivilizationManager::Update's first goal
+    {"dbobjects", "goal_queues", true},   // kModUnitGoalQueues: EEUnitClass::GetNumGoalQueues
+    // kModUnitWorkRadius: EEIsInWorkReach, the radius a worker reaches the unit at (its body's)
+    {"dbobjects", "work_radius", false},
+    {"dbeffects", "run_on_load", false},   // kModEffectRunOnLoad: EEEventEffect::RunsOnLoad (Art of Conquest's record's field)
+    {"dbobjects", "can_move_in_space", true},   // kModUnitInSpace: Art of Conquest's record's field (its accessor)
+    {"dbobjects", "packed_type", false},   // kModUnitPackedType: the same
+    {"dbobjects", "remains_type", false},  // kModUnitRemainsType: the same
+    {"dbobjects", "has_special_attack", true},   // kModUnitSpecialAttack: the same
+    {"dbtechtree", "computer_first_goal", false},   // kModTechComputerFirstGoal: EECPCivilizationManager::Update's first goal
 };
 
 const char* EEModGetOwnNumberName(EEModOwnNumber inNumber)
@@ -187,6 +191,34 @@ bool EEModTable::IsOwnNumber(const std::string& inField) const
             return true;
     }
     return false;
+}
+
+long EEModTable::CopyStats(long inTo, long inFrom)
+{
+    long theCount = 0;
+    const EEDTStruct* theStruct = this->mSpec->mRecord;
+    for (unsigned long i = 0; i < theStruct->mFieldCount; i++) {
+        const EEDTField& theField = theStruct->mFields[i];
+        if (!theField.mIsStat)
+            continue;
+        const unsigned long theSize = theField.mType == kEEDT_str ? theField.mCount
+            : EEModTypeSize(theField.mType) * theField.mCount * (theField.mType == kEEDT_pair_f32 ? 2 : 1);
+        memcpy(&this->mRows[inTo].mRecord[theField.mOffset], &this->mRows[inFrom].mRecord[theField.mOffset], theSize);
+        theCount++;
+    }
+    for (unsigned long i = 0; i < kModOwnNumberCount; i++) {
+        if (!kModOwnNumbers[i].mIsStat || this->mName != kModOwnNumbers[i].mTable)
+            continue;
+        const std::string theField = kModOwnNumbers[i].mField;
+        if (this->HasOwnNumber(inFrom, theField))
+            this->mRows[inTo].mOwnNumbers[theField] = this->GetOwnNumber(inFrom, theField);
+        else
+            this->mRows[inTo].mOwnNumbers.erase(theField);
+        theCount++;
+    }
+    if (theCount > 0)
+        this->mIsChanged = true;
+    return theCount;
 }
 
 bool EEModTable::HasOwnNumber(long inRow, const std::string& inField) const

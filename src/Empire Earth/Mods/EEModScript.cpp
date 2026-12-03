@@ -9,6 +9,11 @@
 //         epoch    = ee.epochs.space,            wrong never makes a new thing
 //     }
 //     technology "Battleship" { cost2 = 450 }    a thing that is there: the block changes it (and says no based_on)
+//     unit "x11 P38" {                           a unit takes another's stats: what it does in the game (combat,
+//         stats_of = "a Strafe Fighter11 ME262", armor, movement, abilities), not what it is or how it looks. The
+//         max_velocity = 1.1,                    source is a name, unit "Name" or a class number; a field the block
+//     }                                          sets wins. With based_on: one unit's look, another's stats
+//     technology "x Pillbox" { costs_of = "Inf10 - Machine Gun" }    a technology takes another's costs and time
 //     unit "Old Thing":remove()                  the thing taken out of its table
 //     local hp = unit "Battleship".hit_points    a field read; unit "Battleship".hit_points = 900 writes it
 //     for u in unit:rows() do ... end            every unit, as the table stands when the loop reaches it
@@ -38,6 +43,9 @@
 // order of their names, so an error is the same one on every machine. Before anything is changed, a block is an error
 // at a name the thing has no field of, at two names of one field, and at the thing's own name (its label or name
 // field): the thing is the one of the name the block is on. A block that fails on a new thing takes the thing back.
+// A block's order: based_on makes the thing, stats_of / costs_of copy the stats, then the block's fields are set.
+// Which fields are stats is the layout's (tools/eedata/overlay.py COPY_GROUPS, with each field's reason; the design
+// doc lists them), not the mod's: a unit's ammo_type is a stat (its to-hit table column), its effects are looks.
 //
 // name, index and remove are the thing's own (u:name()). Where the rule gives a field of the thing's table one of
 // those names (a unit's mName, a game variant's mIndex), reading that name is an error that says to read the field by
@@ -1344,6 +1352,20 @@ static int EEModScript_RowSet(lua_State* inState)
 // ---- a block: a thing's fields, unit "Battleship" { ... }
 
 static const char* const kBasedOn = "based_on";
+static const char* const kStatsOf = "stats_of";   // a unit's: another unit's stats (EEModTable::CopyStats)
+static const char* const kCostsOf = "costs_of";   // a technology's: another's costs and time (the same)
+
+static long EEModScriptUnitRow(lua_State* inState, int inArgument, const char* inWhat);
+
+// The key of a block that copies another thing's stats onto the thing, for inTable's things -> NULL: none
+static const char* EEModStatsKey(EEModTable* inTable)
+{
+    if (inTable->GetName() == "dbobjects")
+        return kStatsOf;
+    if (EEModIsTechTree(inTable))
+        return kCostsOf;
+    return NULL;
+}
 
 // The field that holds a row's own name: its label, or its name, where the table's rows carry one; else NULL
 static const char* EEModNameField(EEModTable* inTable)
@@ -1372,7 +1394,12 @@ static bool EEModReadBlock(lua_State* inState, int inBlock, EEModTable* inTable,
         lua_pop(inState, 1);
         if (theName == kBasedOn)
             theHasBasedOn = true;
-        else
+        else if (theName == kStatsOf || theName == kCostsOf) {
+            const char* theKey = EEModStatsKey(inTable);
+            if (theKey == NULL || theName != theKey)
+                luaL_error(inState, "%s: %s is a %s's", inTitle.c_str(), theName.c_str(),
+                           theName == kStatsOf ? "unit" : "technology");
+        } else
             outNames.push_back(theName);
     }
     std::sort(outNames.begin(), outNames.end());
@@ -1417,6 +1444,42 @@ static void EEModApplyBlock(lua_State* inState, EEModTable* inTable, unsigned lo
     }
 }
 
+// A block's stats_of (a unit's) or costs_of (a technology's): the stats of the thing it names (EEModTable::CopyStats:
+// a unit's combat, armor, movement and abilities, not what it is or how it looks; a technology's costs and time) set
+// on the thing (inTable's row of the serial inSerial), before the block's own fields, which win
+static void EEModApplyStatsOf(lua_State* inState, EEModTable* inTable, unsigned long inSerial, int inBlock,
+                              const std::string& inTitle)
+{
+    const char* theKey = EEModStatsKey(inTable);
+    if (theKey == NULL)
+        return;
+    lua_getfield(inState, inBlock, theKey);
+    const int theSource = lua_gettop(inState);
+    if (lua_isnil(inState, theSource)) {
+        lua_pop(inState, 1);
+        return;
+    }
+    const std::string theWhat = inTitle + ": " + theKey;
+    long theFrom;
+    if (theKey == kStatsOf) {
+        theFrom = EEModScriptUnitRow(inState, theSource, theWhat.c_str());
+    } else {
+        if (lua_type(inState, theSource) != LUA_TSTRING && lua_type(inState, theSource) != LUA_TUSERDATA)
+            luaL_error(inState, "%s is a technology's name", theWhat.c_str());
+        theFrom = EEModArgumentRow(inState, theSource, inTable);
+        if (theFrom < 0)
+            luaL_error(inState, "%s: no technology \"%s\"", theWhat.c_str(), lua_tostring(inState, theSource));
+    }
+    const long theTo = EEModCheckRow(inState, inTable, inSerial);
+    if (theFrom == theTo)
+        luaL_error(inState, "%s names the thing itself", theWhat.c_str());
+    const long theCount = inTable->CopyStats(theTo, theFrom);
+    gModManager.Log("%s: %s takes the %s of %s (%d fields)", sRunningMod->mFolder.c_str(), inTitle.c_str(),
+                    theKey == kStatsOf ? "stats" : "costs and time", inTable->GetRowName(theFrom).c_str(),
+                    (int)theCount);
+    lua_pop(inState, 1);
+}
+
 // unit "Battleship" { ... }: a block on a thing that exists changes it
 static int EEModScript_RowCall(lua_State* inState)
 {
@@ -1429,6 +1492,7 @@ static int EEModScript_RowCall(lua_State* inState)
     std::vector<std::string> theNames;
     if (EEModReadBlock(inState, 2, theRow->mTable, theIndex, theTitle, theNames))
         return luaL_error(inState, "%s is there already: a block that changes it has no based_on", theTitle.c_str());
+    EEModApplyStatsOf(inState, theRow->mTable, theRow->mSerial, 2, theTitle);
     EEModApplyBlock(inState, theRow->mTable, theRow->mSerial, 2, theNames, theTitle);
     lua_settop(inState, 1);
     return 1;
@@ -1516,6 +1580,7 @@ static int EEModScript_UnmadeCall(lua_State* inState)
     const unsigned long theNew = theTable->GetRowSerial(theMadeAt);
     lua_settop(inState, 2);
     try {
+        EEModApplyStatsOf(inState, theTable, theNew, 2, theTitle);
         EEModApplyBlock(inState, theTable, theNew, 2, theNames, theTitle);
     } catch (...) {   // (a Lua error is a C++ exception here: EEModLua.cpp) the half-made thing is taken back
         const long theMade = theTable->FindRowBySerial(theNew);

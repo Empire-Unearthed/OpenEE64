@@ -14,7 +14,9 @@ specs.aoc.json, which src/Empire Earth/Database/EEDataTextSpecs.h is generated f
   - every field EEModTable::HoldsStringID takes for a string's id (a script writes and reads it as the string's key)
     one whole number of 32 bits of the record; the fields that hold a string's id in some rows only (ROW_NUMBERS: a
     number control's mStringTableBegin and mStringTableEnd hold its number, EEModHoldsStringID in EEModScript.cpp)
-    fields of their table, as is the field that tells the rows apart.
+    fields of their table, as is the field that tells the rows apart;
+  - every read field of a struct a script's stats_of / costs_of copies from (tools/eedata/overlay.py COPY_GROUPS) a
+    stat or identity, with its reason, the same in both games, and the mods' own numbers of those names in that group.
 
 `check` runs with every build (tools/build.py, tools/xbuild.py) and refuses anything else.
 """
@@ -25,6 +27,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / 'src' / 'Empire Earth' / 'Mods' / 'EEModScript.cpp'
+TABLE = ROOT / 'src' / 'Empire Earth' / 'Mods' / 'EEModTable.cpp'
 SPECS = [ROOT / 'tools' / 'eedata' / 'specs.json', ROOT / 'tools' / 'eedata' / 'specs.aoc.json']
 
 # The tables no kind is for, on purpose -> why
@@ -161,7 +164,43 @@ def problems():
                     if key in owner and owner[key].lower() != name.lower():
                         out.append('%s (%s): %s and %s both answer to the name %s' % (table, game, owner[key], name, key))
                     owner.setdefault(key, name)
-    return out + string_id_problems()[0]
+    return out + string_id_problems()[0] + copy_group_problems()
+
+
+def copy_group_problems():
+    """What a script's stats_of / costs_of copies (tools/eedata/overlay.py COPY_GROUPS, written into the specs by
+    specgen.py): every read field of a struct that has groups has one (stat or identity) and a reason, in both games'
+    specs; a struct's field has one group in both; and each of the mods' own numbers (kModOwnNumbers, EEModTable.cpp)
+    named as a field of the record of its table is in that field's group."""
+    out = []
+    groups = {}   # (struct, field) -> group
+    tables = {}   # table -> struct
+    for path in SPECS:
+        spec = json.loads(path.read_text(encoding='utf-8'))
+        for table, t in spec['tables'].items():
+            tables[table] = t['struct']
+        for sname, st in spec['structs'].items():
+            if not any('copy' in f for f in st['fields']):
+                continue
+            for f in st['fields']:
+                if f['cls'] != 'named':
+                    continue
+                if f.get('copy') not in ('stat', 'identity') or not f.get('why'):
+                    out.append('%s: %s.%s has no copy group or no reason (tools/eedata/overlay.py COPY_GROUPS)'
+                               % (path.name, sname, f['name']))
+                    continue
+                if groups.setdefault((sname, f['name']), f['copy']) != f['copy']:
+                    out.append('%s.%s: stat in one game, identity in the other' % (sname, f['name']))
+    text = TABLE.read_text(encoding='latin-1')
+    body = text[text.index('} kModOwnNumbers[kModOwnNumberCount] = {'):]
+    body = body[:body.index('};')]
+    for table, field, stat in re.findall(r'\{"(\w+)", "(\w+)", (true|false)\}', body):
+        for (sname, name), group in groups.items():
+            if tables.get(table) == sname and make_field_name(name) == field and (group == 'stat') != (stat == 'true'):
+                out.append('kModOwnNumbers (%s): %s %s is %s, its record field %s.%s is %s'
+                           % (TABLE.relative_to(ROOT), table, field, 'a stat' if stat == 'true' else 'identity',
+                              sname, name, group))
+    return out
 
 
 def check_or_exit():

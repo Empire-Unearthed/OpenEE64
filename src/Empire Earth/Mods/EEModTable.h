@@ -108,6 +108,10 @@ public:
     bool HasOwnNumber(long inRow, const std::string& inField) const;
     double GetOwnNumber(long inRow, const std::string& inField) const;
 
+    // A script's stats_of / costs_of: the row inFrom's stats set on the row inTo, the fields the layout marks
+    // (EEDTField::mIsStat, tools/eedata/overlay.py COPY_GROUPS: what the simulation does with the thing, not what it
+    // is or how it looks) and the stats among the own numbers (one the source has none of is taken off) -> how many
+    long CopyStats(long inTo, long inFrom);
     // A new row, a copy of inFrom, put before inBefore (-1: at the end; in the tech tree, at the end of inFrom's
     // epoch) -> its index
     long AddRow(long inFrom, long inBefore);

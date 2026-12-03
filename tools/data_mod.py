@@ -303,7 +303,7 @@ def own_numbers():
     body = text[text.index('kModOwnNumbers[kModOwnNumberCount] = {'):]
     body = body[:body.index('};')]
     out = {}
-    for table, field in re.findall(r'\{"(\w+)", "(\w+)"\}', body):
+    for table, field in re.findall(r'\{"(\w+)", "(\w+)", (?:true|false)\}', body):
         out.setdefault(table, []).append(field)
     return out
 
@@ -1265,6 +1265,11 @@ class ModScript:
                 raise ScriptError("%s: a block's entries are name = value" % title)
             if k == b'based_on':
                 based_on = True
+            elif k in (b'stats_of', b'costs_of'):
+                key = b'stats_of' if t.name == 'dbobjects' else b'costs_of' if self.is_tech_tree(t) else None
+                if k != key:
+                    raise ScriptError("%s: %s is a %s's" % (title, k.decode('latin-1'),
+                                                             'unit' if k == b'stats_of' else 'technology'))
             else:
                 names.append(k)
         names.sort()
@@ -2924,7 +2929,8 @@ NOT_MODELED = {
     'EEModScriptReplacement': 'a data file declares no civilization tag or trait',
     'EEModScript_CivBuilderCategory': 'a data file declares no civilization category',
     'EEModScript_CivBuilderPower': 'a data file declares no civilization category',
-    'EEModScriptUnitRow': 'a data file makes no upgrade line (its rows are written out)',
+    'EEModScriptUnitRow': 'a data file makes no upgrade line and copies no stats (its rows are written out)',
+    'EEModApplyStatsOf': 'a data file copies no stats (its rows are written out)',
     'EEModScript_UpgradeLine': 'a data file makes no upgrade line (its rows are written out)',
 }
 

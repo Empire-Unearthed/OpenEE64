@@ -59,7 +59,8 @@ def _games(ee, aoc):
 
 def _field_row(f, off=None, count=None):
     off = off or '0x%03x' % f['off']
-    return f'{{{_c(f["name"])}, {off}, {count or f["count"]}, kEEDT_{f["type"]}}},'
+    stat = ', true' if f.get('copy') == 'stat' else ''
+    return f'{{{_c(f["name"])}, {off}, {count or f["count"]}, kEEDT_{f["type"]}{stat}}},'
 
 
 def _field_rows(ee, aoc):
@@ -77,7 +78,7 @@ def _field_rows(ee, aoc):
             i += 1
         else:
             e, f = fe[i], fa[j]
-            assert e['name'] == f['name'] and e['type'] == f['type'], (ee['name'], e['name'], f['name'])
+            assert e['name'] == f['name'] and e['type'] == f['type'] and e.get('copy') == f.get('copy'),                 (ee['name'], e['name'], f['name'])
             rows.append('    ' + _field_row(f, _value(f'0x{e["off"]:03x}', f'0x{f["off"]:03x}'), _value(e['count'], f['count'])))
             i += 1
             j += 1
@@ -149,7 +150,9 @@ def generate(ee=None, aoc=None):
     o.append('enum EEDTType { ' + ', '.join(f'kEEDT_{t}' for t in TYPES) + ' };')
     o.append('enum EEDTContainer { ' + ', '.join(f'kEEDTC_{c}' for c in CONTAINERS) + ' };')
     o.append('')
-    o.append('struct EEDTField { const char* mName; unsigned short mOffset; unsigned short mCount; unsigned char mType; };')
+    o.append('// mIsStat: a field that stats_of / costs_of copies (tools/eedata/overlay.py COPY_GROUPS)')
+    o.append('struct EEDTField { const char* mName; unsigned short mOffset; unsigned short mCount; unsigned char mType; '
+             'bool mIsStat; };')
     o.append('struct EEDTStruct { const char* mName; unsigned long mSize; const EEDTField* mFields; unsigned long mFieldCount;')
     o.append('                   const char* mBase; };   // the record every row starts from (zero + defaults; 0: all zero)')
     o.append('struct EEDTRowName { long mRow; const char* mName; };')

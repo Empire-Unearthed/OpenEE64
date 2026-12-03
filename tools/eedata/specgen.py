@@ -218,6 +218,21 @@ def _bits(f, v):
     return int(v)
 
 
+def copy_groups(structs):
+    """What stats_of / costs_of copies (overlay.COPY_GROUPS): every read field of those structs gets its group (`copy`:
+    stat or identity) and its reason (`why`)."""
+    for sname, s in structs.items():
+        groups = overlay.COPY_GROUPS.get(sname)
+        if groups is None:
+            continue
+        for f in s['fields']:
+            if f['cls'] != 'named':   # (a text-only label is the row's name to a person: no group)
+                continue
+            if f['member'] not in groups:
+                raise SystemExit(f'overlay.COPY_GROUPS: {sname}.{f["member"]} has no group (stat or identity)')
+            f['copy'], f['why'] = groups[f['member']]
+
+
 def generate(game=None):
     game = game or GAME
     game_tables = {n: t for n, t in overlay.TABLES.items() if game == 'aoc' or n not in overlay.AOC_TABLES}
@@ -237,6 +252,7 @@ def generate(game=None):
             names.add(f['name'])
             o += SIZES[f['type']] * f['count']
         assert o == s['size'], s['name']
+    copy_groups(structs)
     tables = {}
     for name, t in game_tables.items():
         t = dict(t)
