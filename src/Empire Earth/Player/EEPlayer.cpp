@@ -494,9 +494,9 @@ void EEPlayer::AddUnitToRepatrol(EEComplexUnit* inUnit)
 #ifndef EE_AOC   // Art of Conquest: Empire Earth/Player/EEPlayer.cpp
 // FUNCTION: EE 0x5549d1
 // Adds a unit to the player: counts its population, activates it in the world, marks its tech node (researched when
-// built), counts vital units, allows the settlement instead of the capitol on the first capitol and records statistics
-// DEVIATION (AoC as a mod): opened for override: an expansion changes which town technologies the first capitol allows
-// (Settlement or Town Center), a rule no data carries
+// built), counts vital units, on the first capitol allows the Settlement or the Town Center and records statistics
+// DEVIATION (AoC as a mod): opened for override: Art of Conquest reads availability before the research. The town
+// technologies are chosen here: the module does not carry this function (it waits on the unit-swap group)
 EE_OVERRIDABLE(simulation)
 void EEPlayer::AddUnit(RTSUnit* inUnit, bool inKeepID)
 {
@@ -521,8 +521,14 @@ void EEPlayer::AddUnit(RTSUnit* inUnit, bool inKeepID)
         this->mNumCapitols++;
         if (this->mNumCapitols == 1 && !UShutdownInProgress()) {
             gUserInterface->UpdateJITManufacturing();
+            // The Settlement, unless it is obsolete (Expansionism), in which case the Town Center.
+            if (this->GetTechTree()->Get(kTechSettlement)->GetIsObsolete()) {
+                this->GetTechTree()->Get(kTechTownCenter)->mIsAllowed = true;
+            } else {
+                this->GetTechTree()->Get(kTechSettlement)->mIsAllowed = true;
+                this->GetTechTree()->Get(kTechTownCenter)->mIsAllowed = false;
+            }
             this->GetTechTree()->Get(kTechCapitol)->mIsAllowed = false;
-            this->GetTechTree()->Get(kTechSettlement)->mIsAllowed = true;
         }
     }
     if (theUnit->GetComplexUnit() == NULL || gPhysics->GetUnitSwapKind(theUnit->GetComplexUnit()) == 3)
@@ -2950,8 +2956,8 @@ long EEPlayer::FinishUnitsLoad(long inMajorVersion, long inMinorVersion)
 // and off-map units are rebuilt from saved IDs; returns the status of the last step
 // NEAR: inline budget (the original calls begin() out of line for mPatrolGroups[i] and mConstructionSiteIDs[j]), register allocation
 // (the GetAvailablePoints test is != 0 here; the original compares unsigned, jbe)
-// DEVIATION (AoC as a mod): opened for override: an expansion sets the town technologies by its own rule when a game
-// loads, which no data carries
+// DEVIATION (AoC as a mod): opened for override: Art of Conquest's four air traffic controls and its pointer lists.
+// The town technologies on a load are set here: the module does not carry this function
 // DEVIATION (AoC as a mod): mConstructionSites and mWonders are Art of Conquest's pointers ("->" for ".")
 EE_OVERRIDABLE(simulation)
 long EEPlayer::RepairPointers(unsigned long inFirst, unsigned long inSecond)
@@ -3011,7 +3017,12 @@ long EEPlayer::RepairPointers(unsigned long inFirst, unsigned long inSecond)
     }
     this->mSelectedGroup->CopySelection(this->mActiveGroup);
     this->GetTechTree()->Get(kTechCapitol)->mIsAllowed = this->mNumCapitols == 0;
-    this->GetTechTree()->Get(kTechSettlement)->mIsAllowed = this->mNumCapitols > 0;
+    if (this->GetTechTree()->Get(kTechSettlement)->GetIsObsolete())
+        this->GetTechTree()->Get(kTechTownCenter)->mIsAllowed = this->mNumCapitols > 0;
+    else {
+        this->GetTechTree()->Get(kTechSettlement)->mIsAllowed = this->mNumCapitols > 0;
+        this->GetTechTree()->Get(kTechTownCenter)->mIsAllowed = false;
+    }
     for (long theTown = this->mTowns.size() - 1; theTown >= 0; theTown--)
         if (this->mTowns[theTown] != NULL && this->mTowns[theTown]->mPatrolGroup == NULL)
             this->mTowns[theTown]->RefreshPatrolGroup();
@@ -3951,9 +3962,10 @@ void EEPlayer::UnitPlaced(EEComplexUnit* inUnit)
 // Unregisters a unit leaving the player: counts, population limit, wonders, town, herd, construction site, heroes,
 // capitol, walls/forest
 // EEUnit::DepleteResource passes (this, 0); inArg is not read. Losing the last capitol re-enables the
-// capitol technology and disallows the settlement
-// DEVIATION (AoC as a mod): opened for override: an expansion changes what a unit leaving the player undoes (population
-// limit, a civ power, town technologies), rules no data carries
+// capitol technology and disallows the Settlement, or the Town Center when the Settlement is obsolete
+// DEVIATION (AoC as a mod): opened for override: Art of Conquest keeps the population-limit bonus, disables camouflage
+// with the last vital building and counts teleporters. The town technology is cleared here: the module does not carry
+// this function
 EE_OVERRIDABLE(simulation)
 void EEPlayer::UnitTaken(RTSUnit* inUnit, bool inSwapped)
 {
@@ -3989,7 +4001,10 @@ void EEPlayer::UnitTaken(RTSUnit* inUnit, bool inSwapped)
             if (gUserInterface != NULL)
                 gUserInterface->UpdateJITManufacturing();
             this->mTechnologies->Get(kTechCapitol)->mIsAllowed = true;
-            this->GetTechTree()->Get(kTechSettlement)->mIsAllowed = false;
+            if (this->GetTechTree()->Get(kTechSettlement)->GetIsObsolete())
+                this->GetTechTree()->Get(kTechTownCenter)->mIsAllowed = false;
+            else
+                this->GetTechTree()->Get(kTechSettlement)->mIsAllowed = false;
         }
     }
     if (theUnit->mUnitClass->mUnitType == kUnitTypeHouse)

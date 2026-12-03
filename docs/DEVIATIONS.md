@@ -4001,8 +4001,10 @@ no line here.
   Art of Conquest's whole text called a selection outline of its own (`EESelectedGroup::ShowSelectionAreas`, which
   keeps to a continent): the entry "Civilization powers on offer and given under the mod".
 - `EEMBuildUnit::Execute` (`src/Empire Earth/Communications/EEMessage.cpp`, Empire Earth.exe 0x4b3d85; marked
-  simulation): while a capitol stands Art of Conquest refuses only the capitol type, base every type the Citizen node
-  holds; not carried: adopt (a) would need a data fact that the node holds the capitol alone, not evaluated.
+  simulation): while a capitol stands the place check refuses only another Capitol. Empire Earth's text does this,
+  because the module does not carry the function (the Expansionism group waits on the swap group). A base game sends
+  no Town Center click: its button is at position -1, and once a capitol stands that technology is not allowed unless
+  the Settlement is obsolete.
 - `EEMCastCalamity::Execute` (`src/Empire Earth/Communications/EEMessage.cpp`, Empire Earth.exe 0x4b455d; marked
   simulation): calamity class 0x12 gives each split caster a copy of one goal, all-cast powers go to every able
   caster, teleport passes its target, the capitol and the Conquistadors' spell pre-cast; not carried: rules of the
@@ -4122,18 +4124,21 @@ no line here.
   simulation): Art of Conquest picks the yaw mode by another formula, with early answers (4 for a rate against the
   angle, 2 at rest); no form carries it: a formula of the physics, for every unit.
 - `EEPlayer::AddUnit` (`src/Empire Earth/Player/EEPlayer.cpp`, Empire Earth.exe 0x5549d1; marked simulation):
-  availability is read before the research, and the first capitol allows the Town Center or the Settlement by
-  obsolescence; not carried: a town-technology rule that base never had.
+  the first capitol allows the Town Center or the Settlement by obsolescence and disallows the Capitol. That choice
+  is in Empire Earth's text, because the module does not carry the function. Still not carried: availability is read
+  before the research.
 - `EEPlayer::RepairPointers` (`src/Empire Earth/Player/EEPlayer.cpp`, Empire Earth.exe 0x55a091; marked simulation):
-  on a load the Town Center or the Settlement follow the capitol count by obsolescence (the four air traffic controls
-  and the pointer lists are shape); not carried: the town rule.
+  on a load the Town Center or the Settlement follow the capitol count by obsolescence. That choice is in Empire
+  Earth's text, because the module does not carry the function. Still not carried: the four air traffic controls and
+  the pointer lists.
 - `EEPlayer::SelectUnit` (`src/Empire Earth/Player/EEPlayer.cpp`, Empire Earth.exe 0x55b2e2; marked simulation, the
   text sets the selection the messages act on): the selection sound plays for own units only; not carried: not on the
   front-end fix list, and the function is the selection's rule.
-- `EEPlayer::UnitTaken` (`src/Empire Earth/Player/EEPlayer.cpp`, Empire Earth.exe 0x55c397; marked simulation): the
-  population limit bonus stays, the last vital building disables camouflage, teleporters are counted, the Town Center
-  is disallowed by obsolescence; not carried: rules of leaving; Art of Conquest's text has no unit_removed
-  announcement or property drop.
+- `EEPlayer::UnitTaken` (`src/Empire Earth/Player/EEPlayer.cpp`, Empire Earth.exe 0x55c397; marked simulation):
+  losing the last capitol disallows the Town Center when the Settlement is obsolete, and the Settlement otherwise.
+  That line is in Empire Earth's text, because the module does not carry the function. Still not carried: the
+  population limit bonus stays, the last vital building disables camouflage, teleporters are counted; Art of
+  Conquest's text has no unit_removed announcement or property drop.
 - `EEPlayer::Reset` (`src/Empire Earth/Player/EEPlayer.cpp`, Empire Earth.exe 0x557182; marked simulation): Art of
   Conquest's Reset ends by loading its player effects (`LoadPlayerEffects`, a member only Art of Conquest has a body
   for), makes four air traffic controls (base two), sets `mHackUnitClass` to 0x367 (base 0x300), and starts
@@ -8328,7 +8333,9 @@ nothing else and are gone.
   gives Art of Conquest's 5..8, which its `Kill` and `KillCargo` count apart from a death); a unit class (its ctor
   gives space units the space domain and reads the special attack, which `ActionChanged`, `PathToGoal`, `LaunchShot`
   and the exploration manager's `Update` test); the Settlement and Town Center techs under Expansionism (`AddUnit`,
-  `UnitTaken`, `RepairPointers`). What kept members of them out: `gFontArial18` (the game page's ctor), now EE_DATA;
+  `UnitTaken`, `RepairPointers`). The button choice and the place check (`EEMBuildUnit::Execute`) are in Empire
+  Earth's texts, so that part does not wait on the group; the rest of the three functions still does. What kept
+  members of them out: `gFontArial18` (the game page's ctor), now EE_DATA;
   `EETechTree::Research`, which `AddUnit` calls, now Art of Conquest's text in both games: it passes the researching
   unit down to the epoch, whose Empire Earth text does not read it (its line says so), so the base game researches
   as before; the unit class ctor's refusal on `mHasSpecialAttack`, a field the ctor now asks through the record's
@@ -8338,13 +8345,15 @@ nothing else and are gone.
 - **Why the base game does what it did:** `Research`: the one line that differs passes `inUnit` where it passed NULL,
   to a function that does not read it. `EE_DATA` is nothing in the exe. The groups and the tools are the module's
   build.
-- **Consequences:** none in a base game. Under the Art of Conquest mod each group runs one game's texts; a group with a
-  member that cannot come yet runs Empire Earth's. At this commit the game page (4) and the unit class (5) come; the
-  swap group waits on `Kill`'s callee `UpdateFreeUnitPower` (through `ProduceUnit` to `EECreateCarrierAircraft`, the
-  airplane header Art of Conquest replaces whole); `AddUnit` needs Art of Conquest's `GetUnitSwapKind` (it tests kind
-  3, which Art of Conquest's splits into 7 and 8 for a citizen change), so the Expansionism group waits on the swap
-  group, and the saved game's group (29, `RepairPointers` among them) with it: all three run Empire Earth's texts under
-  the mod until the airplane work comes. Not run.
+- **Consequences:** the game page (4) and the unit class (5) come. The swap group waits on `Kill`'s callee
+  `UpdateFreeUnitPower` (through `ProduceUnit` to `EECreateCarrierAircraft`, the airplane header Art of Conquest
+  replaces whole). `AddUnit` still returns on `GetUnitSwapKind` 3, which Art of Conquest splits into 7 and 8, so the
+  rest of that function, and the saved game's group (29, the rest of `RepairPointers`), still run Empire Earth's texts
+  under the mod until the airplane work comes. The town-button choice does not wait with them: Empire Earth's
+  `AddUnit`, `UnitTaken` and `RepairPointers` allow the Settlement and disallow the Town Center after a capitol stands,
+  unless the Settlement is obsolete (Expansionism), and `EEMBuildUnit::Execute` refuses only another Capitol. A base
+  game's Town Center button stays at position -1, and that technology is not allowed once a capitol stands, so the
+  click is not sent.
 - **Off switch:** none.
 
 ### A unit class's packed form and its remains are linked from the unit's numbers

@@ -1169,8 +1169,9 @@ inline bool EETileDistanceLess::operator()(EEComplexUnit* inFirst, EEComplexUnit
 // FUNCTION: EE 0x4b3d85
 // Places a building for the sender where allowed and orders the selected citizens to build it (queued or at once);
 // for a granary, also hands them the free farms nearby, nearest first; plays an acknowledgement
-// DEVIATION (AoC as a mod): opened for override: an expansion changes which buildings a standing capitol keeps from
-// being placed, a rule no data carries
+// DEVIATION (AoC as a mod): a standing capitol refuses only another Capitol. Art of Conquest's text is not in the
+// module, so the check is here. A base game sends no Town Center click: its button is hidden, and the technology is
+// not allowed once a capitol stands unless the Settlement is obsolete
 EE_OVERRIDABLE(simulation)
 void EEMBuildUnit::Execute()
 {
@@ -1188,7 +1189,7 @@ void EEMBuildUnit::Execute()
         theActiveGroup->KeepCitizens();
         if (theActiveGroup->GetFirstUnit()) {
             long theUnitType = thePlayer->mTechnologies->Get(this->mTechnology)->mData->mUnitClass;
-            if (!thePlayer->mTechnologies->Get(kTechCitizen)->Contains(theUnitType) || thePlayer->mNumCapitols == 0) {
+            if (theUnitType != kUnitTypeCapitol || thePlayer->mNumCapitols == 0) {
                 if (thePlayer->CanProduce(this->mTechnology, 0x20, 1, true, 3, NULL)) {
                     if (EECanPlaceOnTile(thePlayer, theUnitType, (long)this->mPoint.GetX(), (long)this->mPoint.GetY(), 0, 1)) {
                         EEUnit* theBuilding = EEMakeBuilding(thePlayer, theUnitType, (long)this->mPoint.GetX(), (long)this->mPoint.GetY());
