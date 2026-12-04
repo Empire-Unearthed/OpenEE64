@@ -316,8 +316,8 @@ def cmd_tcptest(a):
              "libvcruntime.lib", "libucrt.lib", "libcpmt.lib", "oldnames.lib", *WIN32_SYSLIBS], env=env)
     else:
         base = t.base_flags()
-        game_flags = ["-fms-extensions", "-fms-compatibility", "-fdelayed-template-parsing",
-                      "-fms-compatibility-version=19.44", "-fno-strict-aliasing", "-fwrapv", "-w"]
+        # the game's dialect, as the game's own build and wontest have it (macOS and Linux each need its additions)
+        game_flags = [*game_dialect_flags(t, True), "-fno-strict-aliasing", "-fwrapv", "-w"]
         for src in [*game, *platform_sources(t)]:
             obj = out / (pathlib.Path(src).stem.replace(" ", "_") + ".o")
             if src in game:
