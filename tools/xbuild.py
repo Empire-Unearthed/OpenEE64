@@ -1024,7 +1024,7 @@ def cmd_game(a):
                 return job, obj, False, kept
             if kept:
                 return (job, obj) + compile_marked(job, obj, cmd, side, kept)
-        r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True,
+        r = subprocess.run([*ee.COMPILER_LAUNCHER, *(str(c) for c in cmd)], capture_output=True, text=True,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return job, obj, r.returncode == 0, r.stdout + r.stderr
     failed, objs = [], []

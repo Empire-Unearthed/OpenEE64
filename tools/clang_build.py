@@ -120,8 +120,8 @@ def compile_to(src, flags, obj, opt, overlays=None, extra=()):
                 return False, kept
             if kept:
                 return compile_marked(head, staged, obj, inc, side, units.rel_src(src), kept)
-        r = subprocess.run([*head, f"/Fo{obj}", str(staged)], env=dict(os.environ, INCLUDE=inc), capture_output=True,
-                           text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        r = subprocess.run([*ee.COMPILER_LAUNCHER, *head, f"/Fo{obj}", str(staged)], env=dict(os.environ, INCLUDE=inc),
+                           capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return r.returncode == 0, (r.stdout + r.stderr).strip()
     finally:
         if rules:

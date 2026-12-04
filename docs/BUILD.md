@@ -1,6 +1,7 @@
-# The build: its rules and its arithmetic
+# The build: its rules, its checks and its arithmetic
 
-How the game is compiled and linked, and how it keeps the original's floating-point arithmetic on every target.
+How the game is compiled and linked, what is checked on every push, and how it keeps the original's floating-point
+arithmetic on every target.
 
 ## Rules of the build
 
@@ -17,6 +18,36 @@ How the game is compiled and linked, and how it keeps the original's floating-po
   `tools/harness/vc6_layout.json.gz` serves the harness (VC6 offsets translated by member name).
 - Test-only builds (`--test-profile`, `--sanitize-null`) change only staged copies of a few units; `src/` is never
   edited by a build.
+
+## The checks of every push
+
+`.github/workflows/ci.yml` runs on GitHub for every push to `develop` and every pull request, on Windows, macOS and
+Linux at once, and marks the commit passed or failed (the Actions tab holds the runs and their logs; a member can
+also start one there by hand, on any branch). Changes to `docs/` and to `.md` files alone start none. Each system:
+
+| Step | What it catches |
+|---|---|
+| Platform layer tests (`xbuild.py test`) | the files, threads, timers and sockets every system gives the game |
+| Text rasteriser test (`fonttest`) | the built-in fonts and their drawing |
+| TCP/IP plug-in test (`tcptest`) | a game's connection, over loopback, through the plug-in LAN and direct play use |
+| WON tests (`wontest`) | the wire format and sockets of online play |
+| Game | every unit compiles and the game links: what a change made on one system most often breaks on another |
+| Game smoke test (Linux, macOS) | the built game starts without its data: a window, the wgpu device, 30 frames |
+| Installer | the kit and the one-file installer, kept as the run's download for 7 days |
+
+Run any of them the same way on your own machine (`python -I tools/xbuild.py tcptest`). None needs the original
+game, so none plays one: a played game, and the same game compared between systems, is `tools/harness`, on a machine
+that has the game ("Floating point" below, `tools/harness/README.md`).
+
+**The compiler cache.** A run starts on an empty machine, so every plain unit compile goes through
+[ccache](https://ccache.dev) (`EE_COMPILER_LAUNCHER=ccache`, read by `tools/ee.py`; unset on your own machine, where
+the build keeps its objects): a unit whose text and headers are those of an earlier run is taken from the cache.
+The cache is kept from `develop`'s runs only; pull requests and release tags read it. A unit with an
+`EE_OVERRIDABLE` mark compiles in two steps through its IR and is compiled every time. A change to a header most
+units include compiles most of the game, as it does anywhere.
+
+**A release** is `.github/workflows/release.yml`: a tag such as `v1.0.5` builds the three installers and publishes
+them.
 
 ## Floating point: the original's arithmetic
 
