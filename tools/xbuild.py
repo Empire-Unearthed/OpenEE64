@@ -329,7 +329,9 @@ def cmd_tcptest(a):
                          f"-I{codepage_tables(t)}"]
             run([t.clang(), *base, *flags, "-c", "-o", obj, src])
             objs.append(obj)
-        run([t.clang(), *t.link_flags(), "-o", exe, *objs, *(["-ldl"] if t.os == "linux" else [])])
+        # (macOS: the platform layer's machine id reads the hardware serial, as plat_test links it)
+        run([t.clang(), *t.link_flags(), "-o", exe, *objs,
+             *(["-ldl"] if t.os == "linux" else ["-framework", "IOKit", "-framework", "CoreFoundation"])])
     print(f"built {exe}")
     if a.no_run:
         return 0
@@ -383,7 +385,8 @@ def build_won_test(t, name, units):
                          f"-I{codepage_tables(t)}"]
             run([t.clang(), *base, *flags, "-c", "-o", obj, src])
             objs.append(obj)
-        run([t.clang(), *t.link_flags(), "-o", exe, *objs, *(["-ldl", "-lpthread"] if t.os == "linux" else [])])
+        run([t.clang(), *t.link_flags(), "-o", exe, *objs,
+             *(["-ldl", "-lpthread"] if t.os == "linux" else ["-framework", "IOKit", "-framework", "CoreFoundation"])])
     return exe
 
 
