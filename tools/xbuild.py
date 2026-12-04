@@ -31,6 +31,7 @@ Outputs go to build/xbuild/<target>/ (env EE_XBUILD_OUT overrides). Nothing here
 """
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import os
 import pathlib
@@ -965,7 +966,7 @@ def cmd_game(a):
     """Builds the game for a POSIX target: every unit of the Windows exe (tools/units.py) with the POSIX platform
     layer, SDL3 and wgpu-native, one link -> <out>/game/ee-aoc (macOS: also <out>/game/Empire Earth AoC.app); with --game ee,
     empire-earth and Empire Earth.app, and the Art of Conquest mod in <out>/game/mods/Art of Conquest when its install is there
-    (tools/data_mod.py). A change of game needs a build without --incremental (one objects folder)."""
+    (tools/data_mod.py). --incremental: only what changed is built again."""
     ee.set_game(a.game)
     t = Target(a.target)
     if not t.posix:
@@ -982,19 +983,32 @@ def cmd_game(a):
     import data_facts
     import override_entry
     import units
-    game_switch.check_or_exit()
-    override_entry.check_or_exit(platform_sources(t))
-    mod_events.check_or_exit()
-    mod_kinds.check_or_exit()
-    unit_roles.check_or_exit()
-    medium.check_or_exit()
-    adopt_facts.check_or_exit()
-    data_facts.check_or_exit()
+    import build as records   # a step's record of what it was made from (tools/build.py: digest, files_state, kept)
+    out = t.out / ("game" if not a.sanitize else f"game-{a.sanitize}")
+    (out / "obj").mkdir(parents=True, exist_ok=True)
+    # the source's rules: with --incremental not run again while the source, the headers and the tools are those
+    # they last passed on (and the retail data is where it was: some of them read it when it is there)
+    checks_record = out / "checks.sig"
+    checks_from = records.digest(
+        records.files_state(records.tree_files(ROOT / "src") + records.tree_files(ROOT / "include")
+                            + records.tree_files(ROOT / "tools")),
+        os.environ.get("EE_OPEN_DATA", ""), (ROOT / "build" / "open_data").exists(), t.name, ee.GAME)
+    if a.incremental and records.kept(checks_record, checks_from):
+        print("checks: the source is unchanged, not run again", flush=True)
+    else:
+        checks_record.unlink(missing_ok=True)
+        game_switch.check_or_exit()
+        override_entry.check_or_exit(platform_sources(t))
+        mod_events.check_or_exit()
+        mod_kinds.check_or_exit()
+        unit_roles.check_or_exit()
+        medium.check_or_exit()
+        adopt_facts.check_or_exit()
+        data_facts.check_or_exit()
+        checks_record.write_text(checks_from)
     if not (sdl_prefix(t) / "include" / "SDL3" / "SDL.h").exists():
         cmd_sdl3(argparse.Namespace(target=t.name, j=a.j, fresh=False))
     wgpu, wlib = wgpu_dir(t)
-    out = t.out / ("game" if not a.sanitize else f"game-{a.sanitize}")
-    (out / "obj").mkdir(parents=True, exist_ok=True)
     mods = units.TARGET_MODULES["exe"]
     jobs = [j for m in mods for j in units.jobs_for(m)] + units.lib_jobs(mods)
     jobs = [j for j in jobs if "Platform/Win32" not in units.rel_src(j[1]).as_posix()]
@@ -1014,31 +1028,57 @@ def cmd_game(a):
     opt += san
     t0 = time.time()
     commands = [(j,) + game_job_command(t, j, out, inc, opt) for j in jobs]
+    # --incremental, as tools/build.py: a unit's record (<its object>.sig) is its command, its text and the shared
+    # state: every file of include/ and src/ that is not itself a unit (every unit is taken to include every one
+    # of them), the tools, the compiler and the headers taken from outside the tree. So a change of one .cpp
+    # compiles one unit, and a change of a header compiles all of them
+    own = {pathlib.Path(j[1]).resolve() for j in jobs
+           if not pathlib.Path(j[1]).resolve().is_relative_to(ROOT / "src" / "ThirdParty")}
+    data = (ROOT / "src" / "Empire Earth" / "Data").resolve()
+    compiler = subprocess.run([t.clang(), "--version"], capture_output=True, text=True).stdout
+    outside = [pathlib.Path(i).resolve() for i in inc]
+    outside = [i for i in outside if not i.is_relative_to(ROOT / "src") and not i.is_relative_to(ROOT / "include")]
+    shared = records.digest(
+        records.files_state([f for f in records.tree_files(ROOT / "include") + records.tree_files(ROOT / "src")
+                             if f.resolve() not in own and not f.resolve().is_relative_to(data)]),
+        records.files_state(records.tree_files(ROOT / "tools")), compiler,
+        *[records.files_state(records.tree_files(i)) for i in outside], t.name, ee.GAME) if a.incremental else ""
 
     def compile_one(item):
         job, obj, cmd = item
-        if a.incremental and obj.exists() and obj.stat().st_mtime > pathlib.Path(job[1]).stat().st_mtime:
-            return job, obj, True, ""
+        record = pathlib.Path(str(obj) + ".sig")
+        made_from = records.digest([str(c) for c in cmd], hashlib.sha256(
+            pathlib.Path(job[1]).read_bytes()).hexdigest(), shared) if a.incremental else ""
+        if a.incremental and records.kept(record, made_from, obj):
+            return job, obj, True, "", False
+        record.unlink(missing_ok=True)
         side = pathlib.Path(str(obj) + ".overridable.json")
         side.unlink(missing_ok=True)
+
+        def done(ok, log):
+            if ok and a.incremental:
+                record.write_text(made_from)
+            return job, obj, ok, log, True
         if "c++" in cmd and override_entry.unit_is_marked(job[1]):
             ok, kept = marks_kept(job, cmd)
             if not ok:
-                return job, obj, False, kept
+                return done(False, kept)
             if kept:
-                return (job, obj) + compile_marked(job, obj, cmd, side, kept)
+                return done(*compile_marked(job, obj, cmd, side, kept))
         r = subprocess.run([*ee.COMPILER_LAUNCHER, *(str(c) for c in cmd)], capture_output=True, text=True,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        return job, obj, r.returncode == 0, r.stdout + r.stderr
-    failed, objs = [], []
+        return done(r.returncode == 0, r.stdout + r.stderr)
+    failed, objs, compiled = [], [], 0
     with concurrent.futures.ThreadPoolExecutor(max(1, a.j)) as ex:
-        for job, obj, ok, log in ex.map(compile_one, commands):
+        for job, obj, ok, log, ran in ex.map(compile_one, commands):
+            compiled += ran
             if ok:
                 objs.append((job, obj))
             else:
                 failed.append(job)
                 print(f"FAILED {units.rel_src(job[1])}\n{log[-1500:]}", flush=True)
-    print(f"{len(commands) - len(failed)}/{len(commands)} units compiled in {time.time() - t0:.0f} s -> {out / 'obj'}")
+    print(f"{compiled - len(failed)}/{len(commands)} units compiled ({len(commands) - compiled} unchanged) in "
+          f"{time.time() - t0:.0f} s -> {out / 'obj'}", flush=True)
     if failed:
         return 1
     # link order as build.py's: the engine and the plug-ins (and their libraries) first, then the game, then the
@@ -1079,8 +1119,28 @@ def cmd_game(a):
         import data_mod
         import native_mod
         if not a.sanitize and t.os == "macos":
-            native_mod.build(posix_module(t, out, ee.AOC_MOD_SRC, inc, opt), out, ee.AOC_MOD_SRC,
-                             data_mod.MOD["folder"], a.j)
+            # with --incremental left alone while what it is made from is unchanged, as tools/build.py
+            # build_native_mod: the program's exported names and marked functions (not its code), the shared
+            # state, its folder, the tree of its texts and the game's units that hold a mark or a two-game guard
+            folder = pathlib.Path(ee.AOC_MOD_SRC).resolve()
+            tree = native_mod.native_description(folder).get("overrides")
+            tree = (folder / tree).resolve() if tree else None
+            module = out / "mods" / data_mod.MOD["folder"] / (native_mod.native_units(folder)[0]
+                                                              + NATIVE_SUFFIX[t.os])
+            module_record = out / "native" / (folder.name + ".sig")
+            module_from = records.digest(
+                hashlib.sha256((out / "overridable.json").read_bytes()).hexdigest(),
+                sorted(native_exported(t, exe)), shared, records.files_state(records.tree_files(folder)),
+                records.files_state(records.tree_files(tree)) if tree else "", records.marked_units_state(tree),
+                opt, exe.name) if a.incremental else ""
+            if a.incremental and records.kept(module_record, module_from, module):
+                print(f"native module: unchanged, kept -> {module}", flush=True)
+            else:
+                module_record.unlink(missing_ok=True)
+                native_mod.build(posix_module(t, out, ee.AOC_MOD_SRC, inc, opt), out, ee.AOC_MOD_SRC,
+                                 data_mod.MOD["folder"], a.j)
+                if a.incremental:
+                    module_record.write_text(module_from)
         data_mod.build_step(out)
     if t.os == "macos":
         app = out / f"{app_name}.app" / "Contents"
@@ -1273,7 +1333,9 @@ def main():
             p.add_argument("--fresh", action="store_true", help="configure from scratch")
         if name == "game":
             p.add_argument("--debug", action="store_true", help="-O0")
-            p.add_argument("--incremental", action="store_true", help="keep objects newer than their unit")
+            p.add_argument("--incremental", action="store_true",
+                           help="build again only what changed: each step keeps a record of what it was made from "
+                                "(as tools/build.py does)")
             p.add_argument("--smoke", action="store_true", help="run the built game with --smoke-test (native only)")
             p.add_argument("--game", choices=["aoc", "ee"], default=ee.GAME,
                            help="aoc: Art of Conquest (the default, or EE_GAME); ee: Empire Earth")

@@ -2,6 +2,7 @@ name: ci
 
 # Every push to develop and every pull request: on each system the quick test programs, the game's build, a start of
 # the game without its data (Linux and macOS) and the one-file installer, kept as the run's download for a week.
+# A run builds again only what changed since develop's last run (its build folder and its compiler cache).
 # Nothing here needs the original game: what plays one is tools/harness, on a machine that has it.
 # A release is release.yml. docs/BUILD.md, "The checks of every push", says what each step is for.
 
@@ -18,8 +19,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# (actions: write is for develop's runs, which delete the build folders and compiler caches they replace)
 permissions:
   contents: read
+  actions: write
 
 env:
   # each plain unit compile goes through ccache (tools/ee.py COMPILER_LAUNCHER): a unit whose text and headers are
@@ -29,6 +32,10 @@ env:
   # game's units before it compiles them, so their times are always new
   CCACHE_COMPILERCHECK: "%compiler% --version"
   CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime,time_macros
+  # the build folder of develop's last run is brought back before the game is built, and the build leaves alone
+  # what has not changed (tools/build.py; tools/xbuild.py game --incremental). A file's time is the checkout's on
+  # every run, so the build tells a changed file by its content here
+  EE_STATE_BY_CONTENT: "1"
 
 jobs:
   windows:
@@ -62,8 +69,22 @@ jobs:
         run: |
           python -I tools/fetch_wgpu.py
           python -I tools/fetch_posix.py sdl3 fonts cjk
+      # SDL3 as an earlier run built it, while the tools that fetch and build it are unchanged
+      - name: SDL3 of an earlier run
+        id: sdl3
+        uses: actions/cache/restore@v4
+        with:
+          path: build/xbuild/windows-x86_64/sdl3
+          key: sdl3-windows-${{ hashFiles('tools/fetch_posix.py', 'tools/xbuild.py') }}
       - name: SDL3
+        if: steps.sdl3.outputs.cache-hit != 'true'
         run: python -I tools/xbuild.py sdl3 -j 4
+      - name: SDL3 kept (develop)
+        if: steps.sdl3.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v4
+        with:
+          path: build/xbuild/windows-x86_64/sdl3
+          key: ${{ steps.sdl3.outputs.cache-primary-key }}
       # the quick ones first: a minute, before the build's twenty
       - name: Platform layer tests
         run: python -I tools/xbuild.py test
@@ -73,8 +94,32 @@ jobs:
         run: python -I tools/xbuild.py tcptest
       - name: WON tests (the wire format and sockets of online play)
         run: python -I tools/xbuild.py wontest
+      - name: Build folder of develop's last run
+        uses: actions/cache/restore@v4
+        with:
+          path: build/clang-ee
+          key: build-windows-${{ github.sha }}
+          restore-keys: build-windows-
       - name: Game
         run: python -I build.py --game ee -j 4
+      - name: Build folder kept (develop)
+        if: github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v4
+        with:
+          path: build/clang-ee
+          key: build-windows-${{ github.sha }}
+      # one build folder and one compiler cache a system: the older ones go
+      - name: Older caches deleted (develop)
+        if: github.ref == 'refs/heads/develop'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for prefix in build-windows- ccache-windows-; do
+            gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/develop --key "$prefix" --sort created_at               --order desc --limit 100 --json id --jq '.[1:][].id' | while read -r id; do
+              gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true
+            done
+          done
       - name: Installer
         shell: bash
         run: |
@@ -103,8 +148,22 @@ jobs:
           save: ${{ github.ref == 'refs/heads/develop' }}
       - name: Downloads (wgpu-native, SDL3, fonts, the Korean and Chinese fonts)
         run: python3 -I tools/fetch_posix.py wgpu sdl3 fonts cjk
+      # SDL3 as an earlier run built it, while the tools that fetch and build it are unchanged
+      - name: SDL3 of an earlier run
+        id: sdl3
+        uses: actions/cache/restore@v4
+        with:
+          path: build/xbuild/macos-arm64/sdl3
+          key: sdl3-macos-${{ hashFiles('tools/fetch_posix.py', 'tools/xbuild.py') }}
       - name: SDL3
+        if: steps.sdl3.outputs.cache-hit != 'true'
         run: python3 -I tools/xbuild.py sdl3 -j 4
+      - name: SDL3 kept (develop)
+        if: steps.sdl3.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v4
+        with:
+          path: build/xbuild/macos-arm64/sdl3
+          key: ${{ steps.sdl3.outputs.cache-primary-key }}
       - name: Platform layer tests
         run: python3 -I tools/xbuild.py test
       - name: Text rasteriser test
@@ -113,8 +172,32 @@ jobs:
         run: python3 -I tools/xbuild.py tcptest
       - name: WON tests (the wire format and sockets of online play)
         run: python3 -I tools/xbuild.py wontest
+      - name: Build folder of develop's last run
+        uses: actions/cache/restore@v4
+        with:
+          path: build/xbuild/macos-arm64/game
+          key: build-macos-${{ github.sha }}
+          restore-keys: build-macos-
       - name: Game
-        run: python3 -I tools/xbuild.py game --game ee -j 4
+        run: python3 -I tools/xbuild.py game --game ee -j 4 --incremental
+      - name: Build folder kept (develop)
+        if: github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v4
+        with:
+          path: build/xbuild/macos-arm64/game
+          key: build-macos-${{ github.sha }}
+      # one build folder and one compiler cache a system: the older ones go
+      - name: Older caches deleted (develop)
+        if: github.ref == 'refs/heads/develop'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for prefix in build-macos- ccache-macos-; do
+            gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/develop --key "$prefix" --sort created_at               --order desc --limit 100 --json id --jq '.[1:][].id' | while read -r id; do
+              gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true
+            done
+          done
       # the game itself, without its data: the window, the wgpu device (Metal) and 30 presented frames.
       # exit 2: the machine has no display or adapter (a warning, not this change's doing); any other: a failure
       - name: Game smoke test
@@ -160,8 +243,22 @@ jobs:
           save: ${{ github.ref == 'refs/heads/develop' }}
       - name: Downloads (wgpu-native, SDL3, fonts, the Korean and Chinese fonts)
         run: python3 -I tools/fetch_posix.py wgpu sdl3 fonts cjk
+      # SDL3 as an earlier run built it, while the tools that fetch and build it are unchanged
+      - name: SDL3 of an earlier run
+        id: sdl3
+        uses: actions/cache/restore@v4
+        with:
+          path: build/xbuild/linux-x86_64/sdl3
+          key: sdl3-linux-${{ hashFiles('tools/fetch_posix.py', 'tools/xbuild.py') }}
       - name: SDL3
+        if: steps.sdl3.outputs.cache-hit != 'true'
         run: python3 -I tools/xbuild.py sdl3 -j 4
+      - name: SDL3 kept (develop)
+        if: steps.sdl3.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v4
+        with:
+          path: build/xbuild/linux-x86_64/sdl3
+          key: ${{ steps.sdl3.outputs.cache-primary-key }}
       - name: Platform layer tests
         run: python3 -I tools/xbuild.py test
       - name: Text rasteriser test
@@ -170,8 +267,32 @@ jobs:
         run: python3 -I tools/xbuild.py tcptest
       - name: WON tests (the wire format and sockets of online play)
         run: python3 -I tools/xbuild.py wontest
+      - name: Build folder of develop's last run
+        uses: actions/cache/restore@v4
+        with:
+          path: build/xbuild/linux-x86_64/game
+          key: build-linux-${{ github.sha }}
+          restore-keys: build-linux-
       - name: Game
-        run: python3 -I tools/xbuild.py game --game ee -j 4
+        run: python3 -I tools/xbuild.py game --game ee -j 4 --incremental
+      - name: Build folder kept (develop)
+        if: github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v4
+        with:
+          path: build/xbuild/linux-x86_64/game
+          key: build-linux-${{ github.sha }}
+      # one build folder and one compiler cache a system: the older ones go
+      - name: Older caches deleted (develop)
+        if: github.ref == 'refs/heads/develop'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for prefix in build-linux- ccache-linux-; do
+            gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/develop --key "$prefix" --sort created_at               --order desc --limit 100 --json id --jq '.[1:][].id' | while read -r id; do
+              gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true
+            done
+          done
       - name: Game smoke test (Xvfb, lavapipe)
         timeout-minutes: 5
         run: |

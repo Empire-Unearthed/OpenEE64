@@ -130,13 +130,25 @@ def digest(*parts):
     return h.hexdigest()
 
 
+_CONTENT = {}
+
+
 def files_state(files):
-    """The state of files: a hash of each one's path, size and time of its last change."""
+    """The state of files: a hash of each one's path, size and time of its last change. With EE_STATE_BY_CONTENT
+    set, of each one's path and content instead: for a machine whose files are checked out anew for every build
+    (their times are then the checkout's) and whose build folder is the one an earlier build left
+    (.github/workflows/ci.yml)."""
+    by_content = bool(os.environ.get("EE_STATE_BY_CONTENT"))
     rows = []
     for f in sorted(set(pathlib.Path(f) for f in files)):
         try:
-            s = f.stat()
-            rows.append(f"{f}|{s.st_size}|{s.st_mtime_ns}")
+            if by_content:
+                if f not in _CONTENT:
+                    _CONTENT[f] = hashlib.sha256(f.read_bytes()).hexdigest()
+                rows.append(f"{f}|{_CONTENT[f]}")
+            else:
+                s = f.stat()
+                rows.append(f"{f}|{s.st_size}|{s.st_mtime_ns}")
         except OSError:
             rows.append(f"{f}|missing")
     return digest(*rows)

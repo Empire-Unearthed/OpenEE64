@@ -39,12 +39,23 @@ Run any of them the same way on your own machine (`python -I tools/xbuild.py tcp
 game, so none plays one: a played game, and the same game compared between systems, is `tools/harness`, on a machine
 that has the game ("Floating point" below, `tools/harness/README.md`).
 
-**The compiler cache.** A run starts on an empty machine, so every plain unit compile goes through
-[ccache](https://ccache.dev) (`EE_COMPILER_LAUNCHER=ccache`, read by `tools/ee.py`; unset on your own machine, where
-the build keeps its objects): a unit whose text and headers are those of an earlier run is taken from the cache.
-The cache is kept from `develop`'s runs only; pull requests and release tags read it. A unit with an
-`EE_OVERRIDABLE` mark compiles in two steps through its IR and is compiled every time. A change to a header most
-units include compiles most of the game, as it does anywhere.
+**What a run does not build again.** A run starts on an empty machine, so two things are brought to it, both kept
+from `develop`'s runs only (pull requests read them and leave none of their own; one of each a system, the older
+ones deleted):
+
+- *The build folder of `develop`'s last run* (`build/clang-ee`; on macOS and Linux `build/xbuild/<target>/game`).
+  The build then leaves alone what has not changed, as it does on your own machine: a unit, the exe, `layout.json`,
+  the Art of Conquest module, each by its record of what it was made from (`tools/build.py`; on macOS and Linux
+  `tools/xbuild.py game --incremental`, which also leaves the source's rule checks alone while the source is what
+  they passed on). A file's time is the checkout's on every run, so there a changed file is told by its content
+  (`EE_STATE_BY_CONTENT=1`; unset on your own machine, where its size and time tell it).
+- *The compiler cache.* Every plain unit compile goes through [ccache](https://ccache.dev)
+  (`EE_COMPILER_LAUNCHER=ccache`, read by `tools/ee.py`; unset on your own machine). A change of a header compiles
+  every unit by the build's own rule; those whose text and headers are still those of an earlier run come from
+  this cache. A unit with an `EE_OVERRIDABLE` mark compiles in two steps through its IR and is not cached.
+
+SDL3 is kept the same way, until `tools/fetch_posix.py` or `tools/xbuild.py` changes. Both stores are GitHub's
+cache of the repository (Actions, Caches), not files of it; GitHub deletes one unused for 7 days.
 
 **A release** is `.github/workflows/release.yml`: a tag such as `v1.0.5` builds the three installers and publishes
 them.
