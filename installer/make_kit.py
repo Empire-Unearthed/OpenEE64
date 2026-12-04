@@ -64,8 +64,8 @@ def main():
             sys.exit(f"{f} is missing: build the game first (README.md, Building from source)")
     has_aoc = (aoc_built / "mod.ini").is_file()
     if not has_aoc:
-        # (Linux: the build does not make the module yet, tools/xbuild.py cmd_game)
-        print(f"warning: {aoc_built} has no mod.ini: this kit has no Art of Conquest mod")
+        # (every system's build makes the mod; a kit without it would be an installer without Art of Conquest)
+        sys.exit(f"{aoc_built} has no mod.ini: the build did not make the Art of Conquest mod")
     kit = a.out.resolve()
     if kit.exists():
         shutil.rmtree(kit)

@@ -102,6 +102,11 @@ jobs:
           restore-keys: build-windows-
       - name: Game
         run: python -I build.py --game ee -j 4
+      # (without the module's work folder: its build starts that one anew whenever it runs)
+      - name: The module's work folder left out (develop)
+        if: github.ref == 'refs/heads/develop'
+        shell: bash
+        run: rm -rf build/clang-ee/native/*/
       - name: Build folder kept (develop)
         if: github.ref == 'refs/heads/develop'
         uses: actions/cache/save@v4
@@ -181,6 +186,11 @@ jobs:
           restore-keys: build-macos-
       - name: Game
         run: python3 -I tools/xbuild.py game --game ee -j 4 --incremental
+      # (without the module's work folder: its build starts that one anew whenever it runs)
+      - name: The module's work folder left out (develop)
+        if: github.ref == 'refs/heads/develop'
+        shell: bash
+        run: rm -rf build/xbuild/macos-arm64/game/native/*/
       - name: Build folder kept (develop)
         if: github.ref == 'refs/heads/develop'
         uses: actions/cache/save@v4
@@ -277,6 +287,11 @@ jobs:
           restore-keys: build-linux-
       - name: Game
         run: python3 -I tools/xbuild.py game --game ee -j 4 --incremental
+      # (without the module's work folder: its build starts that one anew whenever it runs)
+      - name: The module's work folder left out (develop)
+        if: github.ref == 'refs/heads/develop'
+        shell: bash
+        run: rm -rf build/xbuild/linux-x86_64/game/native/*/
       - name: Build folder kept (develop)
         if: github.ref == 'refs/heads/develop'
         uses: actions/cache/save@v4

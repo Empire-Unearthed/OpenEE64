@@ -1114,11 +1114,10 @@ def cmd_game(a):
         # the game's own mod with a native module, Art of Conquest: its module (tools/native_mod.py, the step
         # tools/build.py takes on Windows too), then its data, made from the installs (tools/data_mod.py: the
         # installs, or the binary trees of $EE_OPEN_DATA or build/open_data), both in <out>/mods/Art of Conquest.
-        # Not with a sanitizer (the module would have to be built with it too). macOS only so far: the Linux link
-        # (posix_module: -shared -Bsymbolic) is written but not yet tried on a Linux machine
+        # Not with a sanitizer (the module would have to be built with it too)
         import data_mod
         import native_mod
-        if not a.sanitize and t.os == "macos":
+        if not a.sanitize:
             # with --incremental left alone while what it is made from is unchanged, as tools/build.py
             # build_native_mod: the program's exported names and marked functions (not its code), the shared
             # state, its folder, the tree of its texts and the game's units that hold a mark or a two-game guard
