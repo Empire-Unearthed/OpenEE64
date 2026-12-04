@@ -388,7 +388,14 @@ extern "C" int PlatSocketIgnoreDatagramErrors(PlatSocket inSocket)
 extern "C" int PlatSocketShutdown(PlatSocket inSocket, int inHow)
 {
     int theHow = inHow == PLAT_SOCKET_SHUT_RECEIVE ? SHUT_RD : inHow == PLAT_SOCKET_SHUT_SEND ? SHUT_WR : SHUT_RDWR;
-    return shutdown(Fd(inSocket), theHow) == 0 ? 1 : FailErrno();
+    if (shutdown(Fd(inSocket), theHow) == 0)
+        return 1;
+    // macOS refuses to shut both directions once the peer has ended its side (ENOTCONN: the receiving direction is
+    // shut already) and leaves the sending one open; Winsock and Linux shut what is left. So the sending direction
+    // alone is shut then.
+    if (theHow == SHUT_RDWR && errno == ENOTCONN && shutdown(Fd(inSocket), SHUT_WR) == 0)
+        return 1;
+    return FailErrno();
 }
 
 extern "C" int32_t PlatSocketWait(PlatSocket inSocket, uint32_t inMask, uint32_t inTimeoutMs)
