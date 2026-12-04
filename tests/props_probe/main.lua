@@ -144,6 +144,32 @@ say(pillbox.cost2 == mg.cost2 and pillbox.cost4 == mg.cost4 and pillbox.cost6 ==
     and pillbox.build_time == mg.build_time and pillbox.unit_class ~= mg.unit_class,
     "costs_of: the technology's costs and time are the source's, what it makes its own")
 
+-- ---- look_of: a trait's looks, by a tag no civilization has (no game of the probe draws them)
+
+say(not refused(function()
+    ee.trait("Probe Looks", { tags = { "probe_no_civilization" }, look_of = {
+        { "b  House", "x House - Asian", from = ee.epochs.middle },
+        { "b  House", "x House - Asian", ages = { ee.epochs.stone, ee.epochs.imperial } },
+        { "b  House", "x House - Asian", from = ee.epochs.copper, to = ee.epochs.copper } } })
+end), "look_of: a list of looks, from, ages and from = to are declared")
+say(not refused(function()
+    ee.civilization_tag("probe_no_civilization"):look_of("b  House", "x House - Asian", { to = ee.epochs.dark })
+end), "look_of: a tag's own look, to alone")
+say(refused(function()
+    ee.trait("Probe Look Both", { look_of = { "b  House", "x House - Asian", from = ee.epochs.middle,
+        ages = { ee.epochs.nano } } })
+end), "look_of: ages with from is refused")
+say(refused(function()
+    ee.trait("Probe Look Backwards", { look_of = { "b  House", "x House - Asian", from = ee.epochs.nano,
+        to = ee.epochs.middle } })
+end), "look_of: to before from is refused")
+say(refused(function()
+    ee.trait("Probe Look Self", { look_of = { "b  House", "b  House" } })
+end), "look_of: a unit drawn as itself is refused")
+say(refused(function()
+    ee.trait("Probe Look Field", { look_of = { "b  House", "x House - Asian", until_age = ee.epochs.nano } })
+end), "look_of: a field it has not is refused")
+
 -- ---- the kept values
 
 local created = 0           -- how many players_created this process ran

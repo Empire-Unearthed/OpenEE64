@@ -21,6 +21,7 @@
 #include "ee/EEEvent.h"
 #include "ee/EEButtonObject.h"
 #include "ee/EETechTreeRecord.h"
+#include "ee/EEModCivilizations.h"   // DEVIATION: the looks of a player's civilization
 
 void EETestFixtureLogEpochResearched(EETechTree& inTree, long inEpoch);   // EETestFixture.cpp (TEST ONLY)
 
@@ -319,6 +320,9 @@ long EETechTreeEpoch::Research(long inID, EEComplexUnit* inUnit)
         theResult = 0;
         this->mTree->OnResearched(this->mData->mID, NULL);
         this->CheckUnitMedia(this->mTree->GetPlayer());
+        // DEVIATION: the looks the player's civilization gives in the epoch, of the classes its event does not re-skin
+        // too (ee/EEModCivilizations.h)
+        EEModApplyEpochLooks(this->mTree->GetPlayer(), this->mData->mID);
     } else {
         theResult = 9;
     }

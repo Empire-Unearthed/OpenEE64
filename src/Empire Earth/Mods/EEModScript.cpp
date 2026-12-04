@@ -154,7 +154,22 @@
 //                                                the player's replaced units; a game begun from a file (a save, a
 //                                                scenario, the editor's test) trains the replacing unit from then on
 //                                                and leaves its units as they are
+//     ee.trait("Asian Houses", { look_of = { "b  House", "x House - Asian", from = ee.epochs.middle },
+//         tags = { "asian" } })                  a trait's looks (beside replace_unit, in a power too): the unit drawn
+//                                                with the other's model wherever an age sets its model (the ages'
+//                                                own events), in the ages named: from and to (each optional, the
+//                                                chain's order, a mod's added ages in it), or ages = { ... }, any
+//                                                ages, a list of one for one age; a list of such looks. The model,
+//                                                drawn at the other's size, and the other's picture on its build
+//                                                button and portrait (the button's place and hot key its own): the
+//                                                unit keeps its name, stats and footprint; an armed building's shots
+//                                                leave from the model's points.
+//                                                An age reached sets its looks, also where its own event does not
+//                                                re-skin the unit; a look that ends in such an age stays until an age
+//                                                re-skins it. A trait given after its age came sets the look at once;
+//                                                the first trait's look of a unit in an age is the one
 //     ee.civilization_tag("great_britain"):replace_unit("Grenadier", "British Infantry")   the tag's own trait
+//     ee.civilization_tag("asian"):look_of("b  House", "x House - Asian", { from = ee.epochs.middle })   likewise
 //     local c = ee.civ_builder.category("Elite Infantry")   a category of the Civilization Builder's, of powers a
 //                                                civilization buys (the same category for the same name; a name
 //                                                another mod's category has is refused: a file names it alone)
@@ -2664,6 +2679,108 @@ static int EEModScript_CivilizationTagReplaceUnit(lua_State* inState)
     return 1;
 }
 
+// The ages of a look in the table at inIndex: from and to (each optional), or ages, a list of ages (its numbered
+// fields are not read) -> set in ioLook; a Lua error naming inWhat when it is not that
+static void EEModScriptLookAges(lua_State* inState, int inIndex, const char* inWhat, EEModLook& ioLook)
+{
+    EEModTable* theTree = EEModTechTree(inState);
+    ioLook.mFrom = -1;
+    ioLook.mTo = -1;
+    ioLook.mAges.clear();
+    bool theHasAges = false;
+    lua_pushnil(inState);
+    while (lua_next(inState, inIndex) != 0) {
+        const int theValue = lua_gettop(inState);
+        if (lua_type(inState, -2) != LUA_TSTRING) {
+            lua_pop(inState, 1);
+            continue;
+        }
+        const char* theField = lua_tostring(inState, -2);
+        if (strcmp(theField, "from") == 0) {
+            ioLook.mFrom = EEModEpochField(inState, theTree, EEModCheckFieldEpoch(inState, theValue, inWhat, "from"), "mID");
+        } else if (strcmp(theField, "to") == 0) {
+            ioLook.mTo = EEModEpochField(inState, theTree, EEModCheckFieldEpoch(inState, theValue, inWhat, "to"), "mID");
+        } else if (strcmp(theField, "ages") == 0) {
+            if (lua_type(inState, theValue) != LUA_TTABLE || lua_rawlen(inState, theValue) == 0)
+                luaL_error(inState, "%s: ages is a list of ages, { ee.epochs.middle, ee.epochs.imperial }", inWhat);
+            theHasAges = true;
+            for (lua_Integer i = 1; i <= (lua_Integer)lua_rawlen(inState, theValue); i++) {
+                lua_rawgeti(inState, theValue, i);
+                const long theHead = EEModCheckFieldEpoch(inState, lua_gettop(inState), inWhat, "ages");
+                ioLook.mAges.push_back(EEModEpochField(inState, theTree, theHead, "mID"));
+                lua_pop(inState, 1);
+            }
+        } else {
+            luaL_error(inState, "%s: a look has no \"%s\" (from, to, ages)", inWhat, theField);
+        }
+        lua_pop(inState, 1);
+    }
+    if (theHasAges && (ioLook.mFrom >= 0 || ioLook.mTo >= 0))
+        luaL_error(inState, "%s: a look has ages, or from and to, not both", inWhat);
+}
+
+// t:look_of("b  House", "x House - Asian", { from = ee.epochs.middle }): a look the tag's trait gives, the unit drawn
+// as the other in the ages named (from, to, or ages = { ... }; none: every age) -> the tag
+static int EEModScript_CivilizationTagLookOf(lua_State* inState)
+{
+    static const char kWhat[] = "civilization_tag:look_of(unit, look, { from = ..., to = ... } or { ages = { ... } })";
+    luaL_checkudata(inState, 1, kCivilizationTagType);
+    EEModLook theLook;
+    theLook.mUnit = EEModScriptUnitClass(inState, 2, kWhat);
+    theLook.mLook = EEModScriptUnitClass(inState, 3, kWhat);
+    theLook.mFrom = -1;
+    theLook.mTo = -1;
+    if (!lua_isnoneornil(inState, 4)) {
+        luaL_checktype(inState, 4, LUA_TTABLE);
+        EEModScriptLookAges(inState, 4, kWhat, theLook);
+    }
+    EEModScriptCheckCivilizationDeclaration(inState, "civilization_tag:look_of()");
+    lua_getiuservalue(inState, 1, 1);
+    std::string theTrait = lua_tostring(inState, -1);
+    lua_pop(inState, 1);
+    std::string theWhy;
+    if (!EEModAddTraitLook(sRunningMod->mID, theTrait, theLook, theWhy))
+        return luaL_error(inState, "civilization_tag:look_of(): %s", theWhy.c_str());
+    lua_settop(inState, 1);
+    return 1;
+}
+
+// A look at the top of the stack, { unit, look, from = ..., to = ... } or { unit, look, ages = { ... } } -> the look;
+// a Lua error when it is not that
+static EEModLook EEModScriptLook(lua_State* inState, const char* inWhat, const char* inName)
+{
+    if (lua_type(inState, -1) != LUA_TTABLE || lua_rawlen(inState, -1) != 2)
+        luaL_error(inState, "%s(\"%s\"): look_of is a unit and its look, { \"b  House\", \"x House - Asian\", from = "
+                   "ee.epochs.middle }, or a list of such", inWhat, inName);
+    std::string theWhat = std::string(inWhat) + "(): look_of";
+    EEModLook theLook;
+    lua_rawgeti(inState, -1, 1);
+    lua_rawgeti(inState, -2, 2);
+    theLook.mUnit = EEModScriptUnitClass(inState, lua_gettop(inState) - 1, theWhat.c_str());
+    theLook.mLook = EEModScriptUnitClass(inState, lua_gettop(inState), theWhat.c_str());
+    lua_pop(inState, 2);
+    EEModScriptLookAges(inState, lua_gettop(inState), theWhat.c_str(), theLook);
+    return theLook;
+}
+
+// A look_of field at the top of the stack, of the declaration inWhat of inName: a look or a list of looks -> appended
+// to ioLooks; a Lua error when it is neither
+static void EEModScriptLooks(lua_State* inState, const char* inWhat, const char* inName, std::vector<EEModLook>& ioLooks)
+{
+    lua_rawgeti(inState, -1, 1);
+    const bool theIsList = lua_type(inState, -1) == LUA_TTABLE;
+    lua_pop(inState, 1);
+    if (!theIsList) {
+        ioLooks.push_back(EEModScriptLook(inState, inWhat, inName));
+        return;
+    }
+    for (lua_Integer i = 1; i <= (lua_Integer)lua_rawlen(inState, -1); i++) {
+        lua_rawgeti(inState, -1, i);
+        ioLooks.push_back(EEModScriptLook(inState, inWhat, inName));
+        lua_pop(inState, 1);
+    }
+}
+
 // A pair of units at the top of the stack, the replaced one and the one in its place -> its pair of unit classes; a
 // Lua error when it is not that
 static std::pair<long, long> EEModScriptReplacement(lua_State* inState, const char* inWhat, const char* inName)
@@ -2784,12 +2901,15 @@ static int EEModScript_Trait(lua_State* inState)
     luaL_checktype(inState, 2, LUA_TTABLE);
     EEModScriptCheckCivilizationDeclaration(inState, "ee.trait()");
     std::vector<std::pair<long, long> > theReplacements;
+    std::vector<EEModLook> theLooks;
     std::vector<std::string> theTags;
     lua_pushnil(inState);
     while (lua_next(inState, 2) != 0) {
         const char* theField = lua_type(inState, -2) == LUA_TSTRING ? lua_tostring(inState, -2) : "";
         if (strcmp(theField, "replace_unit") == 0)
             EEModScriptReplacements(inState, "ee.trait", theName, theReplacements);
+        else if (strcmp(theField, "look_of") == 0)
+            EEModScriptLooks(inState, "ee.trait", theName, theLooks);
         else if (strcmp(theField, "tags") == 0) {
             if (lua_type(inState, -1) != LUA_TTABLE)
                 return luaL_error(inState, "ee.trait(\"%s\"): tags is a list of tags", theName);
@@ -2799,12 +2919,12 @@ static int EEModScript_Trait(lua_State* inState)
                 lua_pop(inState, 1);
             }
         } else
-            return luaL_error(inState, "ee.trait(\"%s\"): a trait has no \"%s\" (replace_unit, tags)", theName,
+            return luaL_error(inState, "ee.trait(\"%s\"): a trait has no \"%s\" (replace_unit, look_of, tags)", theName,
                               theField);
         lua_pop(inState, 1);
     }
     std::string theWhy;
-    if (!EEModDeclareTrait(sRunningMod->mID, theName, theReplacements, theTags, theWhy))
+    if (!EEModDeclareTrait(sRunningMod->mID, theName, theReplacements, theLooks, theTags, theWhy))
         return luaL_error(inState, "ee.trait(\"%s\"): %s", theName, theWhy.c_str());
     return 0;
 }
@@ -2835,25 +2955,28 @@ static int EEModScript_CivBuilderPower(lua_State* inState)
     luaL_checktype(inState, 3, LUA_TTABLE);
     EEModScriptCheckCivilizationDeclaration(inState, "category:power()");
     std::vector<std::pair<long, long> > theReplacements;
+    std::vector<EEModLook> theLooks;
     lua_Integer theCost = 0;
     lua_pushnil(inState);
     while (lua_next(inState, 3) != 0) {
         const char* theField = lua_type(inState, -2) == LUA_TSTRING ? lua_tostring(inState, -2) : "";
         if (strcmp(theField, "replace_unit") == 0)
             EEModScriptReplacements(inState, "category:power", theName, theReplacements);
+        else if (strcmp(theField, "look_of") == 0)
+            EEModScriptLooks(inState, "category:power", theName, theLooks);
         else if (strcmp(theField, "cost") == 0) {
             if (!lua_isinteger(inState, -1))
                 return luaL_error(inState, "category:power(\"%s\"): cost is a whole number of points", theName);
             theCost = lua_tointeger(inState, -1);
         } else
-            return luaL_error(inState, "category:power(\"%s\"): a power has no \"%s\" (cost, replace_unit)", theName,
+            return luaL_error(inState, "category:power(\"%s\"): a power has no \"%s\" (cost, replace_unit, look_of)", theName,
                               theField);
         lua_pop(inState, 1);
     }
     if (theCost < 1 || theCost > 100000)
         return luaL_error(inState, "category:power(\"%s\"): a power costs 1 to 100000 points", theName);
     std::string theWhy;
-    if (!EEModAddScriptPower(theHandle->mCategory, theName, (long)theCost, theReplacements, theWhy))
+    if (!EEModAddScriptPower(theHandle->mCategory, theName, (long)theCost, theReplacements, theLooks, theWhy))
         return luaL_error(inState, "category:power(\"%s\"): %s", theName, theWhy.c_str());
     lua_settop(inState, 1);
     return 1;
@@ -2865,6 +2988,7 @@ static const luaL_Reg kCivilizationMethods[] = {
 
 static const luaL_Reg kCivilizationTagMethods[] = {
     {"replace_unit", EEModScript_CivilizationTagReplaceUnit},
+    {"look_of", EEModScript_CivilizationTagLookOf},
     {NULL, NULL}};
 
 static const luaL_Reg kCivBuilderCategoryMethods[] = {

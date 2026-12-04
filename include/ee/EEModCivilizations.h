@@ -23,6 +23,15 @@
 //     that converts units to the old class converts the player's to the new one, with the queued ones; one that
 //     converts from the old class converts from the new one too;
 //   - an event's effect on the old class (its attack, armor ...) has the new one too, for that player.
+// A trait also gives looks: a unit class drawn with another class's model in the ages the look names (the House as
+// the Asian House from the Middle Ages on). Where an age's event sets the class's model for the player (an effect
+// of kind 6, SetEventUnitModel), the look's model is set in its place, drawn at the look class's size (the player's
+// scale of the class, as the model was made for it); where it sets the button of the technology that makes the class
+// (kind 1, SetEventButton), the look class's picture is set at that button's place and hot key, the build button and
+// the portrait. The class keeps its name, stats and footprint. An age
+// without the look gives the class its own size again. A player reaching an age sets the looks of that age, also of
+// a class the age's event does not re-skin; a look that ends in such an age stays until an age re-skins the class.
+// A trait the player has when its age already came sets its look at once.
 // A trait applies when the civilization is applied (civilization_applied, ee/EEModEvents.h), and after a saved game
 // loads, from what the save keeps (its tags and given traits; the units are the save's). Applied, it stays for the
 // game. One line in Mods\mods.log for each unit a player has replaced.
@@ -37,6 +46,7 @@
 #include <vector>
 
 class EEPlayer;
+class EEGraphicObject;
 class EEComplexUnit;
 class EECivilizationManager;
 class EEUnitClassUpgrade;
@@ -54,17 +64,29 @@ struct EEEventEffect;
 std::string EEModTagKey(const std::string& inTag);
 // A tag the premade civilization of that file (dbpremadecivs: "Great Britain") has, given by the mod inModID
 void EEModAddPremadeTag(const std::string& inModID, const std::string& inPremade, const std::string& inTag);
-// A trait of the mod inModID: the units it replaces (pairs of unit classes: the old, the new), the tags that give it
-// -> false and why when it is refused (a name another of the mod's traits has, a unit replaced twice). Two mods'
-// traits of the same name are two traits
+// A look a trait gives: the unit class mUnit drawn with the model of the class mLook in the ages mAges names, else
+// from mFrom to mTo (the epochs' stable ids, each -1 for no bound), by the chain of ages
+struct EEModLook {
+    long mUnit;
+    long mLook;
+    long mFrom;
+    long mTo;
+    std::vector<long> mAges;
+};
+// A trait of the mod inModID: the units it replaces (pairs of unit classes: the old, the new), its looks, the tags
+// that give it -> false and why when it is refused (a name another of the mod's traits has, a unit replaced twice).
+// Two mods' traits of the same name are two traits
 bool EEModDeclareTrait(const std::string& inModID, const std::string& inName,
-                       const std::vector<std::pair<long, long> >& inReplacements, const std::vector<std::string>& inTags,
-                       std::string& outWhy);
+                       const std::vector<std::pair<long, long> >& inReplacements, const std::vector<EEModLook>& inLooks,
+                       const std::vector<std::string>& inTags, std::string& outWhy);
 // The trait the tag gives (a tag's own trait, ee.civilization_tag): its name, made when there is none
 std::string EEModTagTrait(const std::string& inModID, const std::string& inTag);
 // A unit the mod's trait replaces -> false and why when it is refused
 bool EEModAddTraitReplacement(const std::string& inModID, const std::string& inName, long inFrom, long inTo,
                               std::string& outWhy);
+// A look the mod's trait gives -> false and why when it is refused
+bool EEModAddTraitLook(const std::string& inModID, const std::string& inName, const EEModLook& inLook,
+                       std::string& outWhy);
 // Whether a running mod declared a tag or a trait (the game then sends a made civilization's tags)
 bool EEModUsesCivilizationTags();
 // What the mod declared, or every script's, dropped
@@ -93,6 +115,17 @@ void EEModApplyCivilizationTraits(EEPlayer* inPlayer);
 // Every player's traits applied without converting its units: a game begun from a file (a save, a scenario, the
 // scenario editor's test) trains the replacing units from then on, and the units it holds stay as they are
 void EEModApplyStandingTraits();
+// The model the player's traits give the unit class at the epoch inEpoch (a stable id), the first trait's that gives
+// one (SetEventUnitModel) -> NULL when none does
+EEGraphicObject* EEModGetPlayerLook(EEPlayer* inPlayer, long inUnitClass, long inEpoch);
+// The player's size of the unit class for the model it was given in place of inOldModel: a look's model drawn at its
+// class's size, the class's own size again when inOldModel was a look's and inModel is not; its units resized
+void EEModSetLookScale(EEPlayer* inPlayer, long inUnitClass, EEGraphicObject* inOldModel, EEGraphicObject* inModel);
+// The looks the player's traits give in the epoch inEpoch (a stable id) set, the player having reached it
+void EEModApplyEpochLooks(EEPlayer* inPlayer, long inEpoch);
+// After a button effect of the event of inID ran (SetEventButton): the button of a look the player's traits give the
+// class its technology makes, in that event's epoch
+void EEModApplyLookButton(EEEventEffect* inEffect, long inPlayerIndex, long inID, EEPlayer* inPlayer);
 // Whether the technology inID is the own technology of a unit the player has in place of another: hidden from the
 // player (the scenario editor's switch), the replaced unit's technology making the unit, and kept hidden (p:show_tech)
 bool EEModIsReplacingUnitTechnology(long inPlayer, long inID);
@@ -183,9 +216,11 @@ void EEModDropScriptCivilizationCategories();
 // A category of the running mod inModID's scripts, by its name: made when there is none -> its handle for
 // EEModAddScriptPower; -1 and why when it is refused
 long EEModAddScriptCategory(const std::string& inModID, const std::string& inName, std::string& outWhy);
-// A power of the script's category: its trait declared (the units it replaces) -> false and why when it is refused
+// A power of the script's category: its trait declared (the units it replaces, its looks) -> false and why when it is
+// refused
 bool EEModAddScriptPower(long inCategory, const std::string& inName, long inCost,
-                         const std::vector<std::pair<long, long> >& inReplacements, std::string& outWhy);
+                         const std::vector<std::pair<long, long> >& inReplacements,
+                         const std::vector<EEModLook>& inLooks, std::string& outWhy);
 // An upgrade by its names, as a file's block and a script name it: its category's (a row's label of the categories'
 // table, dbcivilization: "Spaceships"; a mod's category's name: "Special Powers", a script's "Elite Infantry") and
 // its level's (the key of the string the game names the level with: civ_bonus_attack, civ_power_slavery). The game's

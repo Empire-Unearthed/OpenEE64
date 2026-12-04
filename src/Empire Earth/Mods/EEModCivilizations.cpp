@@ -45,6 +45,7 @@ struct EEModTrait {
     std::string mModID;
     std::string mName;
     std::vector<std::pair<long, long> > mReplacements;     // the unit classes: the old, the new
+    std::vector<EEModLook> mLooks;
     std::vector<std::string> mTags;                         // the tags that give it (EEModTagKey)
     bool mIsTagOwn;                                         // a tag's own trait (ee.civilization_tag)
 };
@@ -176,9 +177,19 @@ static std::string EEModWhyNoReplacement(const std::vector<std::pair<long, long>
     return std::string();
 }
 
+// Why the trait cannot give that look -> empty when it can
+static std::string EEModWhyNoLook(const EEModLook& inLook)
+{
+    if (inLook.mUnit == inLook.mLook)
+        return "a unit drawn as itself";
+    if (inLook.mFrom >= 0 && inLook.mTo >= 0 && EEEpochFrom(inLook.mTo) < EEEpochFrom(inLook.mFrom))
+        return "a look's to is an age before its from";
+    return std::string();
+}
+
 bool EEModDeclareTrait(const std::string& inModID, const std::string& inName,
-                       const std::vector<std::pair<long, long> >& inReplacements, const std::vector<std::string>& inTags,
-                       std::string& outWhy)
+                       const std::vector<std::pair<long, long> >& inReplacements, const std::vector<EEModLook>& inLooks,
+                       const std::vector<std::string>& inTags, std::string& outWhy)
 {
     if (EEModFindTrait(inModID, inName) != NULL) {
         outWhy = "the mod declares a trait of that name already";
@@ -194,6 +205,12 @@ bool EEModDeclareTrait(const std::string& inModID, const std::string& inName,
             return false;
         theTrait.mReplacements.push_back(inReplacements[i]);
     }
+    for (size_t i = 0; i < inLooks.size(); i++) {
+        outWhy = EEModWhyNoLook(inLooks[i]);
+        if (!outWhy.empty())
+            return false;
+    }
+    theTrait.mLooks = inLooks;
     for (size_t i = 0; i < inTags.size(); i++)
         theTrait.mTags.push_back(EEModTagKey(inTags[i]));
     sTraits.push_back(theTrait);
@@ -228,6 +245,21 @@ bool EEModAddTraitReplacement(const std::string& inModID, const std::string& inN
     if (!outWhy.empty())
         return false;
     theTrait->mReplacements.push_back(std::make_pair(inFrom, inTo));
+    return true;
+}
+
+bool EEModAddTraitLook(const std::string& inModID, const std::string& inName, const EEModLook& inLook,
+                       std::string& outWhy)
+{
+    EEModTrait* theTrait = EEModFindTrait(inModID, inName);
+    if (theTrait == NULL) {
+        outWhy = "no trait of that name";
+        return false;
+    }
+    outWhy = EEModWhyNoLook(inLook);
+    if (!outWhy.empty())
+        return false;
+    theTrait->mLooks.push_back(inLook);
     return true;
 }
 
@@ -477,11 +509,12 @@ static bool EEModIsUnitClass(long inClass)
     return inClass >= 0 && (unsigned long)inClass < gUnitClassTableSize && gUnitClassTable[inClass] != NULL;
 }
 
-// The units the player's civilization replaces now, each the first that replaces it: a handler's, then its traits'
-static void EEModWantedReplacements(long inPlayer, const EEModPlayerCivilization& inCivilization,
-                                    std::vector<std::pair<long, long> >& outWanted)
+// The traits the player's civilization has now, in the order they were declared: the ones a handler gave, and the
+// ones its tags give
+static void EEModPlayerTraits(long inPlayer, const EEModPlayerCivilization& inCivilization,
+                              std::vector<const EEModTrait*>& outTraits)
 {
-    outWanted = inCivilization.mGivenReplacements;
+    outTraits.clear();
     std::vector<std::string> theTags;
     EEModGetPlayerTags(inPlayer, theTags);
     for (size_t i = 0; i < theTags.size(); i++)
@@ -492,7 +525,186 @@ static void EEModWantedReplacements(long inPlayer, const EEModPlayerCivilization
         for (size_t k = 0; k < theTrait.mTags.size() && !theHas; k++)
             theHas = EEModHasText(theTags, theTrait.mTags[k]);
         if (theHas)
-            outWanted.insert(outWanted.end(), theTrait.mReplacements.begin(), theTrait.mReplacements.end());
+            outTraits.push_back(&theTrait);
+    }
+}
+
+// The units the player's civilization replaces now, each the first that replaces it: a handler's, then its traits'
+static void EEModWantedReplacements(long inPlayer, const EEModPlayerCivilization& inCivilization,
+                                    std::vector<std::pair<long, long> >& outWanted)
+{
+    outWanted = inCivilization.mGivenReplacements;
+    std::vector<const EEModTrait*> theTraits;
+    EEModPlayerTraits(inPlayer, inCivilization, theTraits);
+    for (size_t i = 0; i < theTraits.size(); i++)
+        outWanted.insert(outWanted.end(), theTraits[i]->mReplacements.begin(), theTraits[i]->mReplacements.end());
+}
+
+// Whether the look is the class's at the epoch inEpoch (a stable id): one of its ages, else between its bounds in the
+// chain of ages
+static bool EEModLookAt(const EEModLook& inLook, long inEpoch)
+{
+    const long theNumber = EEEpochNumber(inEpoch);
+    if (!inLook.mAges.empty()) {
+        for (size_t i = 0; i < inLook.mAges.size(); i++) {
+            if (EEEpochNumber(inLook.mAges[i]) == theNumber)
+                return true;
+        }
+        return false;
+    }
+    return (inLook.mFrom < 0 || theNumber >= EEEpochFrom(inLook.mFrom)) &&
+           (inLook.mTo < 0 || theNumber <= EEEpochFrom(inLook.mTo));
+}
+
+// The look the player's traits give the unit class at the epoch inEpoch, the first trait's -> NULL when none does
+static const EEModLook* EEModFindPlayerLook(long inPlayer, long inUnitClass, long inEpoch)
+{
+    if (sTraits.empty())
+        return NULL;
+    static const EEModPlayerCivilization kNone = EEModPlayerCivilization();
+    std::map<long, EEModPlayerCivilization>::const_iterator it = sPlayers.find(inPlayer);
+    std::vector<const EEModTrait*> theTraits;
+    EEModPlayerTraits(inPlayer, it != sPlayers.end() ? it->second : kNone, theTraits);
+    for (size_t i = 0; i < theTraits.size(); i++) {
+        for (size_t k = 0; k < theTraits[i]->mLooks.size(); k++) {
+            const EEModLook& theLook = theTraits[i]->mLooks[k];
+            if (theLook.mUnit == inUnitClass && EEModIsUnitClass(theLook.mLook) &&
+                gUnitClassTable[theLook.mLook]->mModel != NULL && EEModLookAt(theLook, inEpoch))
+                return &theLook;
+        }
+    }
+    return NULL;
+}
+
+// The look's model, logged as the player's
+static EEGraphicObject* EEModLookModel(EEPlayer* inPlayer, const EEModLook& inLook, long inEpoch)
+{
+    gModManager.Log("player %ld (%s) draws unit %ld as unit %ld in age %ld", inPlayer->mPlayerID,
+                    (const char*)UString(inPlayer->mCivilization.GetName()), inLook.mUnit, inLook.mLook, inEpoch);
+    return gUnitClassTable[inLook.mLook]->mModel;
+}
+
+EEGraphicObject* EEModGetPlayerLook(EEPlayer* inPlayer, long inUnitClass, long inEpoch)
+{
+    const EEModLook* theLook = EEModFindPlayerLook(inPlayer->mPlayerID, inUnitClass, inEpoch);
+    return theLook != NULL ? EEModLookModel(inPlayer, *theLook, inEpoch) : NULL;
+}
+
+// The look class the player's traits give inUnitClass whose model is inModel, in any epoch -> -1 when there is none
+static long EEModLookClassOf(long inPlayer, long inUnitClass, EEGraphicObject* inModel)
+{
+    std::map<long, EEModPlayerCivilization>::const_iterator it = sPlayers.find(inPlayer);
+    static const EEModPlayerCivilization kNone = EEModPlayerCivilization();
+    std::vector<const EEModTrait*> theTraits;
+    EEModPlayerTraits(inPlayer, it != sPlayers.end() ? it->second : kNone, theTraits);
+    for (size_t i = 0; i < theTraits.size(); i++) {
+        for (size_t k = 0; k < theTraits[i]->mLooks.size(); k++) {
+            const EEModLook& theLook = theTraits[i]->mLooks[k];
+            if (theLook.mUnit == inUnitClass && EEModIsUnitClass(theLook.mLook) &&
+                gUnitClassTable[theLook.mLook]->mModel == inModel)
+                return theLook.mLook;
+        }
+    }
+    return -1;
+}
+
+void EEModSetLookScale(EEPlayer* inPlayer, long inUnitClass, EEGraphicObject* inOldModel, EEGraphicObject* inModel)
+{
+    if (sTraits.empty() || !EEModIsUnitClass(inUnitClass) || (unsigned long)inUnitClass >= inPlayer->mUnitClassUpgrades.size())
+        return;
+    EEUnitClassUpgrade* theUpgrade = inPlayer->mUnitClassUpgrades[inUnitClass];
+    if (theUpgrade == NULL)
+        return;
+    long theLookClass = EEModLookClassOf(inPlayer->mPlayerID, inUnitClass, inModel);
+    float theScale;
+    if (theLookClass >= 0)
+        theScale = gUnitClassTable[theLookClass]->GetScale();
+    else if (inOldModel != inModel && EEModLookClassOf(inPlayer->mPlayerID, inUnitClass, inOldModel) >= 0)
+        theScale = gUnitClassTable[inUnitClass]->GetScale();
+    else
+        return;
+    theUpgrade->mScale = theScale;
+    // (each unit's model as EEComplexUnit::SetGrowth scales it; the units a file holds may have the class's own)
+    for (EEUnit* theUnit = inPlayer->mFirstUnit; theUnit != NULL; theUnit = static_cast<EEUnit*>(theUnit->mNext)) {
+        EEComplexUnit* theComplex = theUnit->GetComplexUnit();
+        if (theComplex != NULL && theComplex->GetUnitClass() == gUnitClassTable[inUnitClass])
+            theComplex->mPhysicalModel.SetScale(theComplex->GetGrowth() < 1.0f ? theScale * theComplex->GetGrowth() : theScale);
+    }
+}
+
+// Whether inButton is a picture of inPicture's at another button's place (EEModReplacingButton)
+static bool EEModIsReplacingButton(EEButtonObject* inButton, EEButtonObject* inPicture)
+{
+    for (std::map<std::pair<EEButtonObject*, EEButtonObject*>, EEButtonObject*>::const_iterator it = sButtons.begin();
+         it != sButtons.end(); ++it) {
+        if (it->second == inButton && it->first.first == inPicture)
+            return true;
+    }
+    return false;
+}
+
+// The player's button of the technology that makes inUnitClass made the look class's picture at its place and under
+// its hot key (as EETechTreeNode::SetButton sets a button), the class's portrait with it
+static void EEModSetLookButton(EEPlayer* inPlayer, long inUnitClass, long inLookClass)
+{
+    EETechTreeNode* theNode = inPlayer->GetTechTree()->Get(gUnitClassTable[inUnitClass]->mTechnology);
+    EEButtonObject* thePicture = gUnitClassTable[inLookClass]->mButton;
+    if (theNode == NULL || theNode->mData == NULL || theNode->mButton == NULL || thePicture == NULL ||
+        EEModIsReplacingButton(theNode->mButton, thePicture))
+        return;
+    EEButtonObject* theButton = EEModReplacingButton(thePicture, theNode->mButton);
+    for (unsigned long i = 0; i < theNode->mData->mUnitClasses.size(); i++)
+        inPlayer->SwapClassButtonMedia(theNode->mData->mUnitClasses[i], theNode->mButton, theButton);
+    theNode->mButton = theButton;
+    inPlayer->SetClassButton(inUnitClass, theButton);
+}
+
+void EEModApplyLookButton(EEEventEffect* inEffect, long inPlayerIndex, long inID, EEPlayer* inPlayer)
+{
+    if (sTraits.empty())
+        return;
+    if (inPlayer == NULL)
+        inPlayer = gWorld.mPlayers[inPlayerIndex];
+    EETechTreeNode* theNode = inPlayer != NULL ? inPlayer->GetTechTree()->Get(inEffect->mTechnology) : NULL;
+    if (theNode == NULL || theNode->mData == NULL || !EEModIsUnitClass(theNode->mData->mUnitClass))
+        return;
+    const long theClass = theNode->mData->mUnitClass;
+    const EEModLook* theLook = EEModFindPlayerLook(inPlayer->mPlayerID, theClass,
+                                                   inPlayer->GetTechTree()->GetEpochOf(inID));
+    if (theLook != NULL)
+        EEModSetLookButton(inPlayer, theClass, theLook->mLook);
+}
+
+// The looks of the player's traits in the epoch inEpoch set, as the epoch's event would have set them
+// (SetEventUnitModel): the class's model for the player at the look's size, its units redrawn
+static void EEModApplyLooks(EEPlayer* inPlayer, const EEModPlayerCivilization& inCivilization, long inEpoch)
+{
+    std::vector<const EEModTrait*> theTraits;
+    EEModPlayerTraits(inPlayer->mPlayerID, inCivilization, theTraits);
+    const long theEpoch = inEpoch;
+    for (size_t i = 0; i < theTraits.size(); i++) {
+        for (size_t k = 0; k < theTraits[i]->mLooks.size(); k++) {
+            const long theClass = theTraits[i]->mLooks[k].mUnit;
+            if (!EEModIsUnitClass(theClass) || (unsigned long)theClass >= inPlayer->mUnitClassUpgrades.size())
+                continue;
+            EEUnitClassUpgrade* theUpgrade = inPlayer->mUnitClassUpgrades[theClass];
+            const EEModLook* theLook = EEModFindPlayerLook(inPlayer->mPlayerID, theClass, theEpoch);
+            if (theUpgrade == NULL || theLook == NULL)
+                continue;
+            EEModSetLookButton(inPlayer, theClass, theLook->mLook);
+            if (theUpgrade->mModel == gUnitClassTable[theLook->mLook]->mModel)
+                continue;
+            EEGraphicObject* theOldModel = theUpgrade->mModel;
+            EEGraphicObject* theModel = EEModLookModel(inPlayer, *theLook, theEpoch);
+            inPlayer->SetClassModel(theClass, theModel);
+            for (EEUnit* theUnit = inPlayer->mFirstUnit; theUnit != NULL; theUnit = static_cast<EEUnit*>(theUnit->mNext)) {
+                EEComplexUnit* theUnitOf = theUnit->GetComplexUnit();
+                if (theUnitOf != NULL && theUnitOf->GetUnitClass() == gUnitClassTable[theClass] &&
+                    theUpgrade->GetMediaCount() > 0)
+                    theUnitOf->SwapGraphic(theOldModel, theModel);
+            }
+            EEModSetLookScale(inPlayer, theClass, theOldModel, theModel);
+        }
     }
 }
 
@@ -514,6 +726,16 @@ static void EEModApplyTraits(EEPlayer* inPlayer, bool inConvert)
         if (!theIsDone)
             EEModReplaceUnit(inPlayer, theCivilization, theFrom, theTo, inConvert);
     }
+    EEModApplyLooks(inPlayer, theCivilization, EEEpochStableID(inPlayer->GetTechTree()->GetCurrentEpoch()));
+}
+
+void EEModApplyEpochLooks(EEPlayer* inPlayer, long inEpoch)
+{
+    if (sTraits.empty() || inPlayer == NULL)
+        return;
+    static const EEModPlayerCivilization kNone = EEModPlayerCivilization();
+    std::map<long, EEModPlayerCivilization>::const_iterator it = sPlayers.find(inPlayer->mPlayerID);
+    EEModApplyLooks(inPlayer, it != sPlayers.end() ? it->second : kNone, inEpoch);
 }
 
 void EEModApplyCivilizationTraits(EEPlayer* inPlayer)

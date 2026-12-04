@@ -280,7 +280,8 @@ long EEModAddScriptCategory(const std::string& inModID, const std::string& inNam
 }
 
 bool EEModAddScriptPower(long inCategory, const std::string& inName, long inCost,
-                         const std::vector<std::pair<long, long> >& inReplacements, std::string& outWhy)
+                         const std::vector<std::pair<long, long> >& inReplacements,
+                         const std::vector<EEModLook>& inLooks, std::string& outWhy)
 {
     EEModScriptCategory& theCategory = sScriptCategories[inCategory];
     const unsigned long theLevels = sizeof(EECivilizationCategoryEntry::mLevels) / sizeof(EECivilizationUpgradeValue);
@@ -295,7 +296,7 @@ bool EEModAddScriptPower(long inCategory, const std::string& inName, long inCost
     if (!EEModNameString(thePower.mKey, inName, outWhy))
         return false;
     std::vector<std::string> theNoTags;
-    if (!EEModDeclareTrait(theCategory.mModID, inName, inReplacements, theNoTags, outWhy))
+    if (!EEModDeclareTrait(theCategory.mModID, inName, inReplacements, inLooks, theNoTags, outWhy))
         return false;
     theCategory.mPowers.push_back(thePower);
     return true;

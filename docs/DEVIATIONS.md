@@ -9039,3 +9039,31 @@ nothing else and are gone.
 - **Consequences:** a loaded save trains as the running mods replace; every machine of a multiplayer game loads with
   the same mods, so they agree.
 - **Off switch:** none.
+
+## A civilization's own look of a unit by age (2026-12-03)
+
+- **Code:** `SetEventUnitModel` (`src/Empire Earth/Scenario Manager/EEEvent.cpp`, which both texts run), with its
+  two `DEVIATION` lines; `EEComplexUnit::Init` (a new unit takes the player's scale of its class, not the class's:
+  the same number in the original game, which never changes the player's); `EEModGetPlayerLook`,
+  `EEModSetLookScale` and `EEModApplyLooks`; `EEEvent::RunEffect`'s button effect (kind 1, after `SetEventButton`:
+  `EEModApplyLookButton`); `EETechTreeEpoch::Research` (both texts: the looks of the epoch the
+  player reached, `EEModApplyEpochLooks`) (`src/Empire Earth/Mods/EEModCivilizations.cpp`).
+- **The original's behaviour:** an age's event sets the player's model of a unit class (an effect of kind 6: the
+  House drawn as the Middle Ages' House), the same model for every civilization.
+- **What we do:** before the model is set, the mods are asked for the look the player's traits give that class in
+  the epoch the effect belongs to (`look_of`); when there is one, its class's model is set in the effect's place,
+  and the player's scale of the class is the look class's (the size the model was made for; the units it has are
+  resized, the ones made later take it). An effect that sets the button of the technology that makes the class (an
+  age's own picture for it) has the look class's picture set in its place, at the button's place and under its hot
+  key (the build button and the portrait, one object). An effect that replaces a look's model with one of no look
+  gives the class
+  its own scale again. The rest stands: only the player's latest model effect sets it, and the player's units of the
+  class are redrawn.
+  A player reaching an epoch sets the looks of that epoch, of a class its event does not re-skin too (the Dark
+  Age's event re-skins the House alone: a Temple's look from the Dark Age on shows there); a look that ends in such
+  an epoch stays until an epoch re-skins the class. A trait the player has once its age came (given later, a save
+  or a scenario begun, the editor's test) sets the look at once, as the event would have.
+- **Consequences:** none without a trait that gives a look (a retail game, its replays). With one, a model's tag
+  points and its size go with it (where an armed building's shots leave, the height effects show at); the footprint
+  and the collision sphere are the class's own. Every machine of a game runs the same mods, so they agree.
+- **Off switch:** none.

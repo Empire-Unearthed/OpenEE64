@@ -2318,7 +2318,9 @@ void EEComplexUnit::Init(EEUnitClass* inClass, const GETransformation& inPlaceme
         thePlacement.SetY(thePlacement.GetY() + theOffset);
     }
     this->mPhysicalModel.SetLocation(thePlacement);
-    this->mPhysicalModel.SetScale(inClass->mScale);
+    // DEVIATION: the player's scale of the class (the original: the class's, the same number until a mod's look gives
+    // the player another, ee/EEModCivilizations.h)
+    this->mPhysicalModel.SetScale(inPlayer->GetUpgrade(inClass->GetUnitType())->GetScale());
     this->mCargoRoom = inClass->mTransportCapacity;
     this->mCollisionRadius = inClass->GetInnerCollisionSphere();
     this->mIsCitizen = inClass->mCategory == kUnitCategoryLandCitizen || inClass->mCategory == kUnitCategoryNavalCitizen;

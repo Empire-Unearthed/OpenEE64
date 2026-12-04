@@ -24,7 +24,7 @@
 #include "lle/UResourceFile.h"
 #include "ee/EEUnitSetManager.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
-#include "ee/EEModCivilizations.h"   // DEVIATION: the units a player's civilization has in place of others
+#include "ee/EEModCivilizations.h"   // DEVIATION: the units a player's civilization has in place of others, its looks
 
 // DEVIATION (AoC as a mod): Art of Conquest's class, in both games (ApplyEventAttribute's attribute 42): the walk
 // over a unit set that allows or forbids a terrain type in the player's upgrades of its unit types
@@ -288,6 +288,10 @@ long EEEvent::RunEffect(unsigned long inEffect, long inPlayerIndex, long inID, E
             break;
         case 1:
             theResult = SetEventButton(&gEventEffects[inEffect], thePlayerIndex, inPlayer);
+            // DEVIATION: the button of the look the player's civilization gives the class in the effect's epoch
+            // (ee/EEModCivilizations.h)
+            if (theResult == 0)
+                EEModApplyLookButton(&gEventEffects[inEffect], thePlayerIndex, inID, inPlayer);
             break;
         case 7:
             theResult = EEEventKind7(&gEventEffects[inEffect], thePlayerIndex, inPlayer);
@@ -403,6 +407,11 @@ long SetEventUnitModel(EEEventEffect* inEffect, long inPlayerIndex, long inID, E
     EEGraphicObject* theModel = static_cast<EEGraphicObject*>(EEMedia::Get(inEffect->mMediaIndex));
     if (theModel == NULL)
         return 9;
+    // DEVIATION: the look the player's civilization gives the class in the effect's epoch (ee/EEModCivilizations.h)
+    EEGraphicObject* theLook = EEModGetPlayerLook(inPlayer, theClass->GetUnitType(),
+                                                  inPlayer->GetTechTree()->GetEpochOf(inID));
+    if (theLook != NULL)
+        theModel = theLook;
     EEGraphicObject* theOldModel = theUpgrade->mModel;
     inPlayer->SetClassModel(theClass->GetUnitType(), theModel);
     for (EEUnit* theUnit = inPlayer->mFirstUnit; theUnit != NULL;
@@ -411,6 +420,8 @@ long SetEventUnitModel(EEEventEffect* inEffect, long inPlayerIndex, long inID, E
             theUpgrade->GetMediaCount() > 0)
             theUnit->GetComplexUnit()->SwapGraphic(theOldModel, theModel);
     }
+    // DEVIATION: a look's model drawn at its class's size (ee/EEModCivilizations.h)
+    EEModSetLookScale(inPlayer, theClass->GetUnitType(), theOldModel, theModel);
     return 0;
     return 9;
 }
