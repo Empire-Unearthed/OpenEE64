@@ -195,4 +195,5 @@ jobs:
         run: |
           (cd dist && sha256sum * > ../SHA256SUMS.txt)
           { echo "SHA-256:"; echo '```'; cat SHA256SUMS.txt; echo '```'; } > sums.md
-          gh release create "$GITHUB_REF_NAME" dist/* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft             --title "OpenEE64 $GITHUB_REF_NAME" --generate-notes --notes-file sums.md
+          gh release create "$GITHUB_REF_NAME" dist/* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft \
+            --title "OpenEE64 $GITHUB_REF_NAME" --generate-notes --notes-file sums.md
