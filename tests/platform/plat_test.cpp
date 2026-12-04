@@ -706,6 +706,8 @@ static void TestSockets()
     CHECK(PlatSocketWait(theServer, PLAT_SOCKET_WAIT_READ, 60) == 0);   // no data: the timeout
     CHECK(PlatTimeMilliseconds() - t0 >= 40);
     CHECK(PlatSocketSend(theClient, "abc", 3) == 3);
+    // (the data first: a socket is writable at once, so the wait for both would not wait for what was just sent)
+    CHECK(PlatSocketWait(theServer, PLAT_SOCKET_WAIT_READ, 5000) == static_cast<int32_t>(PLAT_SOCKET_WAIT_READ));
     CHECK(PlatSocketWait(theServer, PLAT_SOCKET_WAIT_READ | PLAT_SOCKET_WAIT_WRITE, 5000)
           == static_cast<int32_t>(PLAT_SOCKET_WAIT_READ | PLAT_SOCKET_WAIT_WRITE));
     CHECK(PlatSocketRecv(theServer, theBuffer, sizeof(theBuffer)) == 3);

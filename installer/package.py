@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HERE = ROOT / "installer"
@@ -108,8 +109,17 @@ def main():
         if shutil.which("hdiutil"):
             out = dist / f"{name}.dmg"
             out.unlink(missing_ok=True)
-            subprocess.run(["hdiutil", "create", "-volname", "OpenEE64 Setup", "-srcfolder", str(final),
-                            "-ov", "-format", "UDZO", str(out)], check=True)
+            # "hdiutil: create failed - Resource busy" comes now and then on a build machine (something else still
+            # reads the new .app); the same command a few seconds later succeeds
+            for attempt in range(5):
+                made = subprocess.run(["hdiutil", "create", "-volname", "OpenEE64 Setup", "-srcfolder", str(final),
+                                       "-ov", "-format", "UDZO", str(out)])
+                if made.returncode == 0:
+                    break
+                print(f"installer: hdiutil failed (attempt {attempt + 1} of 5)")
+                time.sleep(10)
+            else:
+                sys.exit("installer: hdiutil could not make the disk image")
         else:
             out = dist / f"{name}.zip"
             shutil.make_archive(str(out.with_suffix("")), "zip", built, final.name)

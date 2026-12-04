@@ -31,6 +31,7 @@
 #include "platform/PlatTime.h"
 #include "lle/LowLevelEngine.h"
 #include "lle/PIMModule.h"
+#include "NEHolePunch.h"
 
 // ---- stand-ins for the engine functions the plug-in calls (the test links no other engine unit)
 
@@ -73,10 +74,23 @@ unsigned long UMGetFloatingPointRoundingMode()
 {
     return sRounding;
 }
-float URandom::Generate()   // as GEBitmap.cpp
+double URandom::Generate()   // as GEBitmap.cpp
 {
     this->mSeed = (this->mMultiplier * this->mSeed + this->mIncrement) % this->mModulus;
-    return (float)((double)this->mSeed / (double)this->mModulus);
+    return (double)this->mSeed / (double)this->mModulus;
+}
+// Hole punching off, as it is unless the lobby's settings ask for it (NEHolePunch.h): the plug-in binds its sockets
+// itself, as the original does
+bool NEHolePunch::HostBind(PlatSocket)
+{
+    return false;
+}
+bool NEHolePunch::JoinPort(PlatSocket, unsigned short&, bool&)
+{
+    return false;
+}
+void NEHolePunch::Arrived(uint32_t)
+{
 }
 unsigned long URandom::NextInSeries()
 {

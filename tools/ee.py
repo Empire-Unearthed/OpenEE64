@@ -108,6 +108,9 @@ CLANG = LLVM / "clang-cl.exe"
 LLD_LINK = LLVM / "lld-link.exe"
 LLVM_LIB = LLVM / "llvm-lib.exe"
 LLVM_NM = LLVM / "llvm-nm.exe"
+# A program put in front of each plain unit compile (CI: "ccache", .github/workflows/ci.yml); none by default.
+# A unit that compiles in two steps through its IR (an EE_OVERRIDABLE mark) is compiled without it.
+COMPILER_LAUNCHER = os.environ.get("EE_COMPILER_LAUNCHER", "").split()
 
 
 def _newest(d):

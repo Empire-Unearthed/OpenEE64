@@ -316,8 +316,8 @@ def cmd_tcptest(a):
              "libvcruntime.lib", "libucrt.lib", "libcpmt.lib", "oldnames.lib", *WIN32_SYSLIBS], env=env)
     else:
         base = t.base_flags()
-        game_flags = ["-fms-extensions", "-fms-compatibility", "-fdelayed-template-parsing",
-                      "-fms-compatibility-version=19.44", "-fno-strict-aliasing", "-fwrapv", "-w"]
+        # the game's dialect, as the game's own build and wontest have it (macOS and Linux each need its additions)
+        game_flags = [*game_dialect_flags(t, True), "-fno-strict-aliasing", "-fwrapv", "-w"]
         for src in [*game, *platform_sources(t)]:
             obj = out / (pathlib.Path(src).stem.replace(" ", "_") + ".o")
             if src in game:
@@ -329,7 +329,9 @@ def cmd_tcptest(a):
                          f"-I{codepage_tables(t)}"]
             run([t.clang(), *base, *flags, "-c", "-o", obj, src])
             objs.append(obj)
-        run([t.clang(), *t.link_flags(), "-o", exe, *objs, *(["-ldl"] if t.os == "linux" else [])])
+        # (macOS: the platform layer's machine id reads the hardware serial, as plat_test links it)
+        run([t.clang(), *t.link_flags(), "-o", exe, *objs,
+             *(["-ldl"] if t.os == "linux" else ["-framework", "IOKit", "-framework", "CoreFoundation"])])
     print(f"built {exe}")
     if a.no_run:
         return 0
@@ -383,7 +385,8 @@ def build_won_test(t, name, units):
                          f"-I{codepage_tables(t)}"]
             run([t.clang(), *base, *flags, "-c", "-o", obj, src])
             objs.append(obj)
-        run([t.clang(), *t.link_flags(), "-o", exe, *objs, *(["-ldl", "-lpthread"] if t.os == "linux" else [])])
+        run([t.clang(), *t.link_flags(), "-o", exe, *objs,
+             *(["-ldl", "-lpthread"] if t.os == "linux" else ["-framework", "IOKit", "-framework", "CoreFoundation"])])
     return exe
 
 
@@ -1024,7 +1027,7 @@ def cmd_game(a):
                 return job, obj, False, kept
             if kept:
                 return (job, obj) + compile_marked(job, obj, cmd, side, kept)
-        r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True,
+        r = subprocess.run([*ee.COMPILER_LAUNCHER, *(str(c) for c in cmd)], capture_output=True, text=True,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return job, obj, r.returncode == 0, r.stdout + r.stderr
     failed, objs = [], []

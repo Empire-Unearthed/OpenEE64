@@ -1,0 +1,191 @@
+name: ci
+
+# Every push to develop and every pull request: on each system the quick test programs, the game's build, a start of
+# the game without its data (Linux and macOS) and the one-file installer, kept as the run's download for a week.
+# Nothing here needs the original game: what plays one is tools/harness, on a machine that has it.
+# A release is release.yml. docs/BUILD.md, "The checks of every push", says what each step is for.
+
+on:
+  push:
+    branches: [develop]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+# a newer push to the same branch or pull request stops the run of the older one
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # each plain unit compile goes through ccache (tools/ee.py COMPILER_LAUNCHER): a unit whose text and headers are
+  # those of an earlier run is not compiled again
+  EE_COMPILER_LAUNCHER: ccache
+  # the compiler by its version, not its file's time (it is installed anew on every run); the build copies the
+  # game's units before it compiles them, so their times are always new
+  CCACHE_COMPILERCHECK: "%compiler% --version"
+  CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime,time_macros
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: LLVM
+        run: choco upgrade llvm -y --no-progress
+      - name: MSYS2 (the movie converter's build, tools/build_ffmpeg.py)
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: make mingw-w64-x86_64-gcc
+      - name: Where MSYS2 is
+        shell: bash
+        run: echo "EE_MSYS2=${{ steps.msys2.outputs.msys2-location }}" >> "$GITHUB_ENV"
+      # kept from develop's runs only: a pull request reads it and leaves none of its own
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: windows
+          max-size: 1G
+          save: ${{ github.ref == 'refs/heads/develop' }}
+      - name: Downloads (wgpu-native, SDL3, fonts, the Korean and Chinese fonts)
+        run: |
+          python -I tools/fetch_wgpu.py
+          python -I tools/fetch_posix.py sdl3 fonts cjk
+      - name: SDL3
+        run: python -I tools/xbuild.py sdl3 -j 4
+      # the quick ones first: a minute, before the build's twenty
+      - name: Platform layer tests
+        run: python -I tools/xbuild.py test
+      - name: Text rasteriser test
+        run: python -I tools/xbuild.py fonttest
+      - name: TCP/IP plug-in test (a game's connection over loopback)
+        run: python -I tools/xbuild.py tcptest
+      - name: WON tests (the wire format and sockets of online play)
+        run: python -I tools/xbuild.py wontest
+      - name: Game
+        run: python -I build.py --game ee -j 4
+      - name: Installer
+        shell: bash
+        run: |
+          python -I installer/make_kit.py --version "ci-${GITHUB_SHA::7}"
+          python -m pip install pyinstaller
+          python -I installer/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/dist/*
+          retention-days: 7
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: macos
+          max-size: 1G
+          save: ${{ github.ref == 'refs/heads/develop' }}
+      - name: Downloads (wgpu-native, SDL3, fonts, the Korean and Chinese fonts)
+        run: python3 -I tools/fetch_posix.py wgpu sdl3 fonts cjk
+      - name: SDL3
+        run: python3 -I tools/xbuild.py sdl3 -j 4
+      - name: Platform layer tests
+        run: python3 -I tools/xbuild.py test
+      - name: Text rasteriser test
+        run: python3 -I tools/xbuild.py fonttest
+      - name: TCP/IP plug-in test (a game's connection over loopback)
+        run: python3 -I tools/xbuild.py tcptest
+      - name: WON tests (the wire format and sockets of online play)
+        run: python3 -I tools/xbuild.py wontest
+      - name: Game
+        run: python3 -I tools/xbuild.py game --game ee -j 4
+      # the game itself, without its data: the window, the wgpu device (Metal) and 30 presented frames.
+      # exit 2: the machine has no display or adapter (a warning, not this change's doing); any other: a failure
+      - name: Game smoke test
+        timeout-minutes: 5
+        run: |
+          rc=0
+          build/xbuild/macos-arm64/game/empire-earth --smoke-test || rc=$?
+          echo "smoke test: exit $rc"
+          if [ "$rc" = "2" ]; then echo "::warning::smoke test: no display or adapter"; elif [ "$rc" != "0" ]; then exit 1; fi
+      - name: Installer
+        run: |
+          python3 -I installer/make_kit.py --version "ci-${GITHUB_SHA::7}"
+          python3 -m pip install pyinstaller
+          python3 -I installer/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: build/dist/*
+          retention-days: 7
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # as release.yml's, and for the smoke test a display and a GPU adapter on a machine with neither: Xvfb and
+      # Mesa's software Vulkan (lavapipe)
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld cmake ninja-build pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libdbus-1-dev \
+            libibus-1.0-dev libdecor-0-dev python3-tk xvfb xauth mesa-vulkan-drivers libvulkan1
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: linux
+          max-size: 1G
+          save: ${{ github.ref == 'refs/heads/develop' }}
+      - name: Downloads (wgpu-native, SDL3, fonts, the Korean and Chinese fonts)
+        run: python3 -I tools/fetch_posix.py wgpu sdl3 fonts cjk
+      - name: SDL3
+        run: python3 -I tools/xbuild.py sdl3 -j 4
+      - name: Platform layer tests
+        run: python3 -I tools/xbuild.py test
+      - name: Text rasteriser test
+        run: python3 -I tools/xbuild.py fonttest
+      - name: TCP/IP plug-in test (a game's connection over loopback)
+        run: python3 -I tools/xbuild.py tcptest
+      - name: WON tests (the wire format and sockets of online play)
+        run: python3 -I tools/xbuild.py wontest
+      - name: Game
+        run: python3 -I tools/xbuild.py game --game ee -j 4
+      - name: Game smoke test (Xvfb, lavapipe)
+        timeout-minutes: 5
+        run: |
+          rc=0
+          xvfb-run -a -s "-screen 0 1280x1024x24" build/xbuild/linux-x86_64/game/empire-earth --smoke-test || rc=$?
+          echo "smoke test: exit $rc"
+          if [ "$rc" = "2" ]; then echo "::warning::smoke test: no display or adapter"; elif [ "$rc" != "0" ]; then exit 1; fi
+      - name: Installer
+        run: |
+          python3 -I installer/make_kit.py --version "ci-${GITHUB_SHA::7}"
+          python3 -m pip install pyinstaller
+          python3 -I installer/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: build/dist/*
+          retention-days: 7
