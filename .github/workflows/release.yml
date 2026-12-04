@@ -4,6 +4,10 @@ name: release
 # built, the installers are kept as the run's downloads, named for the version typed (the branch's name when none), and
 # no release is made). Each system builds the game, gathers it into a kit and packs the kit into
 # its one-file installer (installer/make_kit.py, installer/package.py).
+# A tag's release is made as a draft, with the installers and their SHA-256 sums: it is public once a member has
+# looked it over and pressed Publish on its page (Releases).
+# The build is a whole one (no build folder of an earlier run), but each plain unit compile goes through the compiler
+# cache of develop's runs, and SDL3 is the one they built (ci.yml; docs/BUILD.md, "The checks of every push").
 
 on:
   push:
@@ -30,6 +34,9 @@ on:
 # the installers' version: the tag's without its v, or the one typed for a run by hand
 env:
   VERSION: ${{ inputs.version || github.ref_name }}
+  EE_COMPILER_LAUNCHER: ccache
+  CCACHE_COMPILERCHECK: "%compiler% --version"
+  CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime,time_macros
 
 permissions:
   contents: write
@@ -56,11 +63,24 @@ jobs:
       - name: Where MSYS2 is
         shell: bash
         run: echo "EE_MSYS2=${{ steps.msys2.outputs.msys2-location }}" >> "$GITHUB_ENV"
+      - name: Compiler cache (develop's, read only)
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: windows
+          max-size: 1G
+          save: false
       - name: Downloads (wgpu-native, SDL3, fonts, the Korean and Chinese fonts)
         run: |
           python -I tools/fetch_wgpu.py
           python -I tools/fetch_posix.py sdl3 fonts cjk
+      - name: SDL3 of an earlier run
+        id: sdl3
+        uses: actions/cache/restore@v4
+        with:
+          path: build/xbuild/windows-x86_64/sdl3
+          key: sdl3-windows-${{ hashFiles('tools/fetch_posix.py', 'tools/xbuild.py') }}
       - name: SDL3
+        if: steps.sdl3.outputs.cache-hit != 'true'
         run: python -I tools/xbuild.py sdl3 -j 4
       - name: Game
         run: python -I build.py --game ee -j 4
@@ -84,9 +104,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Compiler cache (develop's, read only)
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: macos
+          max-size: 1G
+          save: false
       - name: Downloads (wgpu-native, SDL3, fonts, the Korean and Chinese fonts)
         run: python3 -I tools/fetch_posix.py wgpu sdl3 fonts cjk
+      - name: SDL3 of an earlier run
+        id: sdl3
+        uses: actions/cache/restore@v4
+        with:
+          path: build/xbuild/macos-arm64/sdl3
+          key: sdl3-macos-${{ hashFiles('tools/fetch_posix.py', 'tools/xbuild.py') }}
       - name: SDL3
+        if: steps.sdl3.outputs.cache-hit != 'true'
         run: python3 -I tools/xbuild.py sdl3 -j 4
       - name: Game
         run: python3 -I tools/xbuild.py game --game ee -j 4
@@ -116,9 +149,22 @@ jobs:
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
             libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libdbus-1-dev \
             libibus-1.0-dev libdecor-0-dev python3-tk
+      - name: Compiler cache (develop's, read only)
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: linux
+          max-size: 1G
+          save: false
       - name: Downloads (wgpu-native, SDL3, fonts, the Korean and Chinese fonts)
         run: python3 -I tools/fetch_posix.py wgpu sdl3 fonts cjk
+      - name: SDL3 of an earlier run
+        id: sdl3
+        uses: actions/cache/restore@v4
+        with:
+          path: build/xbuild/linux-x86_64/sdl3
+          key: sdl3-linux-${{ hashFiles('tools/fetch_posix.py', 'tools/xbuild.py') }}
       - name: SDL3
+        if: steps.sdl3.outputs.cache-hit != 'true'
         run: python3 -I tools/xbuild.py sdl3 -j 4
       - name: Game
         run: python3 -I tools/xbuild.py game --game ee -j 4
@@ -141,7 +187,12 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Release
+      # a draft: public once a member publishes it on its page. Its notes: the installers' SHA-256 sums, then
+      # GitHub's list of the changes
+      - name: Release (a draft)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "OpenEE64 $GITHUB_REF_NAME" --generate-notes
+        run: |
+          (cd dist && sha256sum * > ../SHA256SUMS.txt)
+          { echo "SHA-256:"; echo '```'; cat SHA256SUMS.txt; echo '```'; } > sums.md
+          gh release create "$GITHUB_REF_NAME" dist/* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft             --title "OpenEE64 $GITHUB_REF_NAME" --generate-notes --notes-file sums.md

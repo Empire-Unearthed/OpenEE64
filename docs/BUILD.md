@@ -57,8 +57,9 @@ ones deleted):
 SDL3 is kept the same way, until `tools/fetch_posix.py` or `tools/xbuild.py` changes. Both stores are GitHub's
 cache of the repository (Actions, Caches), not files of it; GitHub deletes one unused for 7 days.
 
-**A release** is `.github/workflows/release.yml`: a tag such as `v1.0.5` builds the three installers and publishes
-them.
+**A release** is `.github/workflows/release.yml`: a tag such as `v1.0.5` builds the three installers and makes a
+*draft* release of them with their SHA-256 sums. It is public once a member has looked it over and pressed Publish
+on its page. Its build is a whole one, with the compiler cache and the SDL3 of `develop`'s runs.
 
 ## Floating point: the original's arithmetic
 
