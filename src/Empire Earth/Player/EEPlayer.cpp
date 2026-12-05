@@ -3659,6 +3659,10 @@ void EEPlayer::SetSharedLOS(bool inFlag, EEMap* inArg)
 
 // FUNCTION: EXE 0x56aec0
 // Copies the player's visibility of every tile into the terrain mesh
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod fills the terrain mesh's sight counts for the viewed
+// player its own way
+// (Age of AI: after the game's fill, writes each tile's whole 16-bit count, not its low byte)
+EE_OVERRIDABLE(presentation)
 void EEPlayer::RefreshTerrainVisibility()
 {
     EEMap* theMap = gWorld.mMap;

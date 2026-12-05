@@ -39,6 +39,7 @@
 #include "ee/EEAutoPathRequest.h"
 #include "ee/EEGroupPathRequest.h"
 #include "ee/EEGroupCluster.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 const UString EEGroup::sNumSelectedUnitsStringID("EEGroup-NumSelectedUnitsStringID");   // 0x963278 (provisional name)
 // SYNTHETIC: EXE 0x605eda   (wrapper)
@@ -324,6 +325,10 @@ long EEGroup::Load(unsigned long inMajorVersion, unsigned long inMinorVersion, F
 
 // FUNCTION: EXE 0x606581
 // Requests one path for a cluster's units; follows it at once if it is already found, else keeps the request
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod routes a group's cluster its own way, or leaves the
+// cluster's units to ask for their own paths (Age of AI: asks no shared path for a cluster made only of ships it
+// routes itself)
+EE_OVERRIDABLE(simulation)
 void EEGroup::RequestPath(const EETileCoordinate& inFrom, const EETileCoordinate& inTo, EEGroupCluster* inCluster)
 {
     std::vector<long> theIDs;

@@ -46,6 +46,7 @@
 #include "ee/EEMiniMap.h"
 #include "ee/EEUIMiniMap.h"
 #include "lle/GERenderState.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 extern GEViewport gViewport;                // 0x5308f0 (Empire Earth.cpp)
 extern bool& gOrthographicView;              // 0x5308e2 (orthographic camera; EEGraphics)
@@ -397,6 +398,9 @@ void EEMiniMap::SetMap(EEMap* inMap)
 
 // FUNCTION: EXE 0x51f0db
 // Counts a tile's sight into its mini map cell: explored-only tiles once, seen tiles once per viewer
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod counts a tile's sight into its mini map cell its
+// own way (Age of AI: adds the part of a sight count above the low byte, which the game's loop leaves out)
+EE_OVERRIDABLE(presentation)
 void EEMiniMap::TellTileVisibility(EETile* inTile, long inX, long inY)
 {
     EEPlayer* thePlayer = gWorld.GetCurrentPlayer();

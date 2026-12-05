@@ -4233,6 +4233,9 @@ void EEUnitClass::UpdateRipples(EEComplexUnit* inUnit)
 
 // FUNCTION: EXE 0x6394b0
 // Returns one over the unit's top speed, its active group's when it moves in one
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod gives one over a unit's top speed, which times its
+// ripples, its own way (Age of AI: one over the unit's speed when it moves faster than its top speed)
+EE_OVERRIDABLE(simulation)
 float EEComplexUnit::GetInverseMaxVelocity()
 {
     if (this->mActiveGroup != NULL)

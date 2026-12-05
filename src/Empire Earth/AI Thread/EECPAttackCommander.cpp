@@ -43,6 +43,7 @@
 #include "ee/EECPUnitRequirement.h"
 #include "ee/EECPCombatStrategy.h"
 #include "ee/EECPAttackCommander.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 extern long& gNumPlayers;                    // 0x530e0c (EECPAttackSubGroupUnit.cpp declares it too) (provisional name)
 
@@ -90,6 +91,10 @@ bool EECPAttackCommander::Offer(EEComplexUnit* inOld, EEComplexUnit* inUnit)
 // the commander; returns false when it has no continent, the player observes, or no sub-group takes it
 // NEAR: the original keeps theContinent at [ebp-4] and this at [ebp-0xc] (frame 0x2c), theResult in bl; ours
 // keeps theContinent in ebx and spills theResult (frame 0x28)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player decides which units its attack
+// groups take (Age of AI: answers not taken for the units its own armies, fleet and transports hold and while it
+// frees groups, and counts the units taken)
+EE_OVERRIDABLE(ai)
 bool EECPAttackCommander::TakeUnit(EEComplexUnit* inUnit)
 {
     EEAIContinent* theContinent = gContinentManager.GetContinentAt(

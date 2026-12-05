@@ -271,6 +271,9 @@ EEUnit* EEUCBasicCitizen::FindResourceOfKind(EEComplexUnit* inUnit, EEUnit* inCe
 // Finds the next resource of a kind within five times the citizen's sight: around its gather goal's resource first,
 // then around the citizen
 // DEVIATION (AoC as a mod): Art of Conquest's text, in both games (Empire Earth.exe 0x5ff50c)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod chooses or refuses the next resource a citizen turns
+// to (Age of AI: refuses a living wild animal that already has four hunters or whose herd it keeps)
+EE_OVERRIDABLE(simulation)
 EEUnit* EEUCBasicCitizen::FindNextResource(EEComplexUnit* inUnit, EEUnit* inResource, unsigned long inKind,
                                    std::vector<EEUnit*>* ioUnits)
 {

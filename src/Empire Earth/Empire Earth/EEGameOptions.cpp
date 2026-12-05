@@ -89,6 +89,7 @@ static EEGameOptionsPlayer sEmptyPlayer;
 // SYNTHETIC: EXE 0x52f4d2
 
 #include "ee/EEStartingResources.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 // DEVIATION (the epochs are a chain): the game options were made with the original's number of epochs before the
 // tech tree's table was read; their random start and last end are put at the chain's
@@ -315,6 +316,9 @@ EEGameOptions& EEGameOptions::operator=(const EEGameOptions& inOther)
 
 // FUNCTION: EXE 0x52fb70
 // Returns the map's width and height in tiles for the map size setting (0 x 0 for an unknown size)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod answers the map's sides for map sizes of its own
+// (Age of AI: 300, 400 and 500 tiles for its sizes 6, 7 and 8; the game's answer for the others)
+EE_OVERRIDABLE(simulation)
 void EEGameOptions::GetMapDimensions(long& outWidth, long& outHeight)
 {
     long theSize;

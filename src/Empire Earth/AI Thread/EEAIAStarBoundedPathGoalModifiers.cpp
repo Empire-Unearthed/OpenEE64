@@ -645,6 +645,9 @@ EEAIGPGModifierLandAttackSubGroupRoutePlanner::EEAIGPGModifierLandAttackSubGroup
 // scaled by terrain weights; x10 into a wall from water or space, x50 on a continent flagged against the first
 // DEVIATION (AoC as a mod): Art of Conquest's text, in both games (Empire Earth.exe 0x4141e8)
 // port: theInfluence is a double: the original keeps it on the x87 stack, unrounded (so no float cast of the count)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player weighs a land attack route's steps
+// its own way (Age of AI: adds the known enemy defences' attack over a step's tile to its cost)
+EE_OVERRIDABLE(ai)
 long EEAIGPGModifierLandAttackSubGroupRoutePlanner::GetCost(EEAIAStarGraphNode* inFrom, EEAIPathSubSector* inTo)
 {
     std::vector<std::pair<EEAIPathSubSector*, EEAIPathSubSector*> > theLinks;

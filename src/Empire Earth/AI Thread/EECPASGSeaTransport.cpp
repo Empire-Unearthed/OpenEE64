@@ -74,6 +74,7 @@
 #include "ee/EECPPersonnel.h"
 #include "ee/EETown.h"
 #include "ee/EEUGUnloadTransport.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 // FUNCTION: EXE 0x44e6e7
 // Creates a naval transport sub-group for the attack group, with no land group to carry yet
@@ -180,6 +181,11 @@ void EECPASGSeaTransport::SetState(long inState, long inTime)
 // FUNCTION: EXE 0x44e9bb
 // Runs the transport state machine every 2 s (5 s after a scatter): wait, gather, move, load (scatter if
 // blocked), carry until unloaded, release, then remove or idle; task-valid is tested twice when moving
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player leads a transport sub group
+// itself in place of this state machine's step
+// (Age of AI: leaves the step out while its landing or its outpost ferry leads the sub group, or always when it runs
+// the player's transports)
+EE_OVERRIDABLE(ai)
 void EECPASGSeaTransport::Update(long inTime)
 {
     long theDelay = 2000;

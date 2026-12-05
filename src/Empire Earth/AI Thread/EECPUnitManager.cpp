@@ -219,6 +219,9 @@ done:
 // NEAR: the original multiplies with fimul (float loaded first, the long counted from memory); ours fild + fmul (90.5)
 // FUNCTION: EXE 0x493aee
 // Returns the citizen target: the population limit times the player's citizen percentage
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player sets its citizen target its own way
+// (Age of AI: answers the unit manager's request with the count it has, as it orders citizens itself)
+EE_OVERRIDABLE(ai)
 long EECPUnitManager::GetWantedCitizens()
 {
     long theCount = this->mPlayer->GetPopulationLimit(0);
@@ -417,6 +420,10 @@ EEComplexUnit* EECPUnitManager::FindBuilderForTarget(EEUnit* inTarget, long inUn
 // Returns the nearest available citizen in the site's path area (or on a shore touching it, for site classes and
 // towers); farm builders skip citizens already farming
 // NEAR: the original copies the sort predicate from the tile local
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player picks the citizen that builds at a
+// place its own way (Age of AI: the free or gathering citizen with the lowest distance plus the cost of the work it
+// leaves)
+EE_OVERRIDABLE(ai)
 EEComplexUnit* EECPUnitManager::FindBuilder(GE2DPoint& inLocation, long inUnitClass)
 {
     U2DPoint<long> theTile(UMFloor(inLocation.GetX()), UMFloor(inLocation.GetY()));
@@ -1012,6 +1019,10 @@ void EECPUnitManager::UnitLost(EEUnit* inUnit)
 // FUNCTION: EXE 0x495929
 // Requests citizens when below target, starts one transport, then starts the requests of each epoch up to the
 // current one while population room remains
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player requests and starts its units its
+// own way (Age of AI: notes that the update runs, so that its citizen target knows this caller from the opening
+// demand)
+EE_OVERRIDABLE(ai)
 void EECPUnitManager::Update(unsigned long inTime)
 {
     EEMap* theMap = gWorld.mMap;

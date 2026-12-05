@@ -1794,6 +1794,9 @@ theEnd:
 // FUNCTION: EXE 0x475c90
 // Defends an own or allied unit, or attacks an enemy one (marking the manager attacked and starting the wonder
 // attack timer in a wonder race)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player answers a started wonder its own
+// way (Age of AI: its players leave the game's defense or attack out unless its wonder_reactions setting is on)
+EE_OVERRIDABLE(ai)
 void EECPCombatManager::RespondToUnit(EEComplexUnit* inUnit)
 {
     if (this->mPlayer->mObserverMode || inUnit->mPlayer->mObserverMode)

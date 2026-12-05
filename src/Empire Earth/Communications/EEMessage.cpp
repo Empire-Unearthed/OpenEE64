@@ -2998,6 +2998,9 @@ bool EEMGameRestarting::IsResponse(NEMessage* inMessage)
 
 // FUNCTION: EXE 0x4befb9
 // Sets the world's game speed to the requested speed
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod sets the game speed a request asks for its own way
+// (Age of AI: a speed above 2.5 becomes 2.5 with a multiplier of its own for the steps)
+EE_OVERRIDABLE(simulation)
 void EEMGameSpeed::Execute()
 {
     gWorld.SetGameSpeed(this->mSpeed);
@@ -3251,6 +3254,9 @@ void EEMHackANewUnit::Execute()
 
 // FUNCTION: EXE 0x4bf8c8
 // Stops the sender's selected units: clears their goals and sets them idle
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod acts on a halt order before the units' goals are
+// cleared (Age of AI: takes the sender's selected units out of their formation march)
+EE_OVERRIDABLE(simulation)
 void EEMHaltSelectedGroup::Execute()
 {
     EEGroup* theGroup = gWorld.GetPlayerBySlot(this->GetOriginatingSlot())->mActiveGroup;
@@ -3458,6 +3464,10 @@ void EEMImmediateCargoUnload::Execute()
 // FUNCTION: EXE 0x4bfdd2
 // Shows a chat line in the local chat log if the sender's chat target (all, allies, enemies, chosen players)
 // includes the local player and observers only reach observers; plays the incoming-chat sound; records the text
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod reads a chat line as it arrives and acts on it
+// (Age of AI: a human's "sieg" or "victory" claims the victory over their vassals; the local player's other lines go
+// to its language model)
+EE_OVERRIDABLE(simulation)
 void EEMInGameChat::Execute()
 {
     UWideString theType;
@@ -5055,6 +5065,9 @@ bool EEMPayTribute::IsResponse(NEMessage* inMessage)
 // Gives the tributed resources to the receiver and records them for both players; the giver and receiver get a
 // chat line listing the amounts
 // DEVIATION (AoC as a mod): Art of Conquest's text, in both games (Empire Earth.exe 0x4ba6be)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod acts on a tribute as it is paid (Age of AI: lets the
+// game pay it, then records it and raises its receiving computer player's opinion of the giver)
+EE_OVERRIDABLE(simulation)
 void EEMPayTribute::Execute()
 {
     UWideString theYouGave;
@@ -5817,6 +5830,9 @@ char* EEMResign::GetMessageLabel() const
 // FUNCTION: EXE 0x4c44bb
 // Removes the sending player from the game as resigned (observers excepted); the other machines post a
 // "has resigned" chat line
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod decides what a player's resignation does (Age of AI:
+// a human to whom every other player still in the game has submitted wins instead of resigning)
+EE_OVERRIDABLE(simulation)
 void EEMResign::Execute()
 {
     GEColor theColor(1.0f, 1.0f, 1.0f);
@@ -8004,6 +8020,9 @@ bool EEMStopActiveGroup::IsResponse(NEMessage* inMessage)
 // FUNCTION: EXE 0x4c818d
 // Stops the sender's living selected units: aircraft drop their orders and, unless taking off, flying a
 // pattern or landing, hold at their tile; other units halt
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod acts on a stop order before the units stop
+// (Age of AI: takes the sender's selected units out of their formation march and drops their queued marches)
+EE_OVERRIDABLE(simulation)
 void EEMStopActiveGroup::Execute()
 {
     EESelectedGroup* theGroup = gWorld.GetPlayerBySlot(this->GetOriginatingSlot())->mActiveGroup;
@@ -8212,6 +8231,9 @@ bool EEMUnloadTransport::IsResponse(NEMessage* inMessage)
 // there (a loaded transport that cannot unload there raises a warning event)
 // DEVIATION (AoC as a mod): Art of Conquest's text, in both games (Empire Earth.exe 0x4bf756): the selection's space
 // slot (the movement domain space) and a loaded paratrooper bomber (its flag) unload too
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod carries out a player's unload order its own way
+// (Age of AI: runs the game's order, then spreads the selected loaded transports to their own unload tiles)
+EE_OVERRIDABLE(simulation)
 void EEMUnloadTransport::Execute()
 {
     EEPlayer* thePlayer = gWorld.GetPlayerBySlot(this->GetOriginatingSlot());

@@ -73,6 +73,7 @@
 #include "ee/EECommunications.h"
 #include "ee/EEUIEDiplomacyEvents.h"
 #include "ee/EEStringIDs.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 long GetTributeLimit(UIForm* inForm, unsigned long inControl);
 long GetTributeResource(unsigned long inControl);
 void RefundTributes(UIForm* inForm);
@@ -85,6 +86,10 @@ inline EEPlayer* GetDiplomacyPlayer(unsigned long inIndex) { return gWorld.GetPl
 // FUNCTION: EXE 0x5d4165
 // Fills the diplomacy form: the player's status icon, name, civilization and resources, then a row per other
 // player: icon, chat and allied boxes, stance, five tribute buttons (hidden for gone, observer, defeated players)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod changes what the diplomacy form shows once the game
+// has filled it
+// (Age of AI: adds its vassal text to the civilization label of each vassal's row)
+EE_OVERRIDABLE(presentation)
 long EEUIEDSOpen::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 {
     UWideString theNoTribute("0");

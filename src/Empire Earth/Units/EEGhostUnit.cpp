@@ -345,6 +345,9 @@ void EEGhostUnit::CreateGate(float inRotation, EEUnitClass* inClass, EEPlayer* i
 // Replaces the placement ghosts with one wall ghost per planned tile, shaped by its corner and set on the ground
 // (free function; whether it was static is not known) (provisional name)
 // port: theHeight is a double: the original keeps it on the x87 stack, unrounded
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod shows the wall being placed by its own plan (Age of
+// AI: the ghosts stand on the tiles the wall will really be built on, joined and fitted to the ground)
+EE_OVERRIDABLE(presentation)
 void EEBuildWallGhosts(std::vector<EETileCoordinate>& inTiles, std::vector<long>& inCorners,
                 long inTechnology, EEPlayer* inPlayer, float inRotation)
 {

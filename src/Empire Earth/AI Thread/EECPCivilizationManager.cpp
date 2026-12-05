@@ -563,6 +563,9 @@ long EECPCivilizationManager::GetAntiAirClass()
 
 // FUNCTION: EXE 0x46fdd3
 // Returns the fishing boat class for the current epoch (stone, bronze or modern boat)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player chooses its fishing boat class its
+// own way (Age of AI: the newest fishing boat the player's tech tree has available, else the game's choice)
+EE_OVERRIDABLE(ai)
 long EECPCivilizationManager::GetFishingBoatClass()
 {
     long theResult = 0;

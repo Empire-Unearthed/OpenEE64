@@ -19,6 +19,7 @@
 
 #include "ee/EEMiniMap.h"
 #include "lle/GERenderState.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 // FUNCTION: EXE 0x5240b3
 // Creates a player's mini map: a 128x128 terrain texture, a 64x64 world texture and unit layer cleared to
@@ -129,6 +130,9 @@ RTSMiniMap::~RTSMiniMap()
 
 // FUNCTION: EXE 0x524497
 // Flags the mini-map cell under a map point as a fresh battle (8), queueing the cell if it was not flagged
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod flags a battle on the mini map by its own test
+// (Age of AI: leaves the flag out when the hit came from the local player's own unit)
+EE_OVERRIDABLE(presentation)
 void RTSMiniMap::Ping(const GE2DPoint& inPoint)
 {
     GE2DPoint theCenter(inPoint.GetX() + 0.5f, inPoint.GetY() + 0.5f);

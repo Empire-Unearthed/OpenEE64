@@ -1282,6 +1282,10 @@ void EERenderObject::FillDoppelgangerUnit(EEDoppelganger* inDoppelganger, EERend
 // by the unit's line of sight (the stat with its sight bonus) and two space buildings' foundation height
 // DEVIATION: a shadow caster's (ioInfo.mCasterOnly: FillShadowCasters) is filed in ioMap only, and its range circle
 // is not drawn
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod changes a unit's render record after it is filled
+// (Age of AI: shears a farm's matrix onto the ground's slope, and notes the models of ambient objects, resource
+// sites and wall pieces it bends where they are drawn)
+EE_OVERRIDABLE(presentation)
 void EERenderObject::FillUnit(EEUnit* inUnit, EERenderUnit* outUnit, EERenderUnitMap& ioMap, EERenderFrameInfo& ioInfo)
 {
     EEMap* theMap = gWorld.mMap;

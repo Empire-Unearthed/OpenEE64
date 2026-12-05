@@ -1399,6 +1399,10 @@ void EECPBuildManager::QueueBuildingAt(long inUnitClass, long inX, long inY)
 // Handles an unfinished building left without builders: orders a citizen to repair it, else (not for town
 // centres) destroys it, refunds its cost and queues it again
 // (the repair goes to the citizen FindBuilderForTile returns, not to inUnit; an earlier draft had it reversed)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player deals with an unfinished building
+// left without builders its own way (Age of AI: skips a building whose technology has no node in the player's tree,
+// which the refund reads unchecked)
+EE_OVERRIDABLE(ai)
 void EECPBuildManager::BuildingAbandoned(EEComplexUnit* inUnit)
 {
     long theType = inUnit->mUnitClass->mUnitType;

@@ -89,6 +89,7 @@
 #include "lle/NEProtocol.h"
 #include "ee/EERenderObject.h"
 #include "ee/EEStringIDs.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 // EEFn13C5AD is EEWorld::MovePlayerToSlot (ee/EEWorld.h)
 
 // FUNCTION: EXE 0x65fdb3
@@ -463,6 +464,9 @@ long EEUIEMGTogglePerspective::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 // FUNCTION: EXE 0x6608f4
 // Raises or lowers the game speed by the world table's step within its limits (unless the speed is locked) and
 // sends the new speed
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod steps the game speed by its own ladder when a speed
+// key is pressed (Age of AI: 0.25 to 2.5, then 5, 10, 20 and 40, not the world table's step and limits)
+EE_OVERRIDABLE(simulation)
 long EEUIEMGChangeGameSpeed::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 {
     float theDelta = 0.0f;

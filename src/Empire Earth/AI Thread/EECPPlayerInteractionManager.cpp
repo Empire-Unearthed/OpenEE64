@@ -19,6 +19,7 @@
 #include "ee/EEPlayer.h"
 #include "ee/EEComputerPlayer.h"
 #include "ee/EECPPlayerInteractionManager.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 // FUNCTION: EXE 0x489574
 // Creates a copy of a chat history entry
@@ -88,6 +89,10 @@ EECPPlayerInteractionManager::~EECPPlayerInteractionManager()
 // DEVIATION (AoC as a mod): Art of Conquest's text, in both games (Empire Earth.exe 0x484eb3): the chats 12390 and
 // 12430 in their groups; a base game sends neither (EECPCombatManager::Attack sends them only for a space sub group
 // or on a space map, which it has not)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player says its own line where the game's
+// would say a stock one (Age of AI: a player with a personality line for the situation says that and drops the
+// game's)
+EE_OVERRIDABLE(ai)
 bool EECPPlayerInteractionManager::SendChat(long inStringID, long inType)
 {
     UWideString theString;

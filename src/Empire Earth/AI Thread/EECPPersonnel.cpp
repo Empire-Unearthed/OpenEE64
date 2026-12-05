@@ -1187,6 +1187,9 @@ bool EECPPersonnel::RemoveUnit(EEComplexUnit* inUnit)
 // DEVIATION (AoC as a mod): Art of Conquest's text, in both games (Empire Earth.exe 0x483d97): no class of the base
 // game has the movement domain space; the wider GetShoreInRegion asked for the water body is the narrower one, and
 // the unit's continent is its tile's
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player decides which loaded transports it
+// sends to unload (Age of AI: leaves alone a transport of a landing in progress or of an outpost ferry)
+EE_OVERRIDABLE(ai)
 void EECPPersonnel::UnloadTransport(EEComplexUnit* inUnit)
 {
     std::vector<U2DPoint<long> > theTiles;

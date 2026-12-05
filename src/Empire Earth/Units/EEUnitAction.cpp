@@ -948,6 +948,9 @@ void EEUnitTrigger::AddTrigger(long inTrigger)
 
 // FUNCTION: EXE 0x62cd8b
 // Evaluates the action's triggers in order; returns the first non-zero result and its next action
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod answers in its own way what a unit's action does next
+// (Age of AI: a unit left with no action, or told to switch to none, goes idle and the answer is 0)
+EE_OVERRIDABLE(simulation)
 long EEUnitAction::Evaluate(EEComplexUnit* inUnit, EEUnitAction*& outAction)
 {
     long theResult = 0;

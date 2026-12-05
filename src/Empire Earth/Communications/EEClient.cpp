@@ -102,6 +102,7 @@ EEClient::EEClient()
 #include "lle/GETerrainMesh.h"
 #include "ee/EEMap.h"
 #include "ee/EEStringIDs.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 extern UString gCampaignExtension;          // 0x530b78 (ee/EECampaignFormManager.h, which needs the UI form headers)
 void EELobbyPostConnectStatus(bool inConnected);  // 0x295ce3 (EELobbyInit.cpp; provisional name)
 
@@ -734,6 +735,9 @@ void EEClient::HandleConnectionTimeoutWarning(unsigned long inRemaining)
 // NEAR: the original refuses vector::operator[]'s begin()/operator+ in the first loop (more inline pressure than
 // ours), mL29C compares unsigned (jb; EEUnit.h has long)
 // effects 0xb8 move, 0xb9 attack, 0xba target, 0xbb unload
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod acts on a group order as its command markers are
+// shown (Age of AI: spreads the transports of an unload order to their own tiles before the markers are made)
+EE_OVERRIDABLE(simulation)
 void EESendGroupCommand(EEGroup* inGroup, EEUnit* inTarget, unsigned long inPlayerID, long inCommand, long inGoalQueue)
 {
     GE3DPoint theLocation;

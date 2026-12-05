@@ -2426,6 +2426,9 @@ void EEComplexUnit::Kill(bool inKilled, bool inKeepResearch, bool inOther)
 
 // FUNCTION: EXE 0x5fb7fb
 // Returns the unit to the complex-unit memory pool when its last reference goes
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod guards how a unit goes back to the memory pool (Age
+// of AI: a unit already released, or still valid, is not given back a second time, and the case is logged)
+EE_OVERRIDABLE(simulation)
 void EEComplexUnit::LastDereference()
 {
     this->FreeNode();
@@ -2474,6 +2477,10 @@ void EEComplexUnit::LoadMedia(bool inIsFoundation)
 // FUNCTION: EXE 0x5fb9a0
 // Moves an idle or gathering unit to a random free tile around a footprint being placed (a waiting gatherer looks for
 // another gather spot instead); returns true if it was sent away
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod decides whether and how a unit makes way for a
+// footprint being placed (Age of AI: answers no for a unit waiting for an open position whose goal is not a gather
+// goal, which the game's text reads unchecked)
+EE_OVERRIDABLE(simulation)
 bool EEComplexUnit::StepAside(EEPlayer* inPlayer, EEUnitClass* inClass, long inX, long inY, bool inForce)
 {
     std::vector<EETileCoordinate> theTiles;
@@ -3689,6 +3696,9 @@ inline void EEUnitVectorItem::AddFront(EEUnitGoal* inGoal)
 // FUNCTION: EXE 0x5fe863
 // Puts a goal at the front of a goal queue, replacing the current goal and its leading auto waypoints unless
 // inKeepCurrent; on the main queue it becomes the current goal
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod prepares a unit before a goal is put at the front of
+// its queue (Age of AI: a unit with no command is set idle first, since keeping the current goal reads its command)
+EE_OVERRIDABLE(simulation)
 void EEComplexUnit::SetGoal(EEUnitGoal* inGoal, bool inKeepCurrent, long inIndex)
 {
     // inKeepCurrent is a bool (read as a byte)

@@ -14,6 +14,7 @@
 #include "ee/EEUnit.h"
 #include "ee/EEMap.h"
 #include "ee/RTSDummyHeader.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 const UString RTSUnit::sUnitID("RTSUnit-UnitID");
 const UString RTSUnit::sTileX("RTSUnit-TileX");
@@ -54,6 +55,9 @@ void RTSUnit::Invalidate()
 
 // FUNCTION: EXE 0x63d977
 // Frees the invalid unit's tile node
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod puts a unit's tile node in order before it is freed
+// (Age of AI: unlinks a node that still has a neighbour from its tile's chain first)
+EE_OVERRIDABLE(simulation)
 void RTSUnit::FreeNode()
 {
     ESVERIFY_AT(this->mIsValid == false, 119);

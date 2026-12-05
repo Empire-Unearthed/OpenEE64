@@ -388,6 +388,10 @@ EEAIContinent* EECPASGLand::GetTargetContinent(unsigned short inID, unsigned sho
 // Builds the terrain mask the sub-group may cross from its units' terrain flags, plus walls and gates; each unit
 // overwrites the mask and the AND is with itself, so the last unit read (index 0) decides
 // NEAR: inlining and register allocation differ from the original
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod sees the land sub group's members before their
+// terrain mask is built
+// (Age of AI: takes the member records without a unit out of the sub group first, which this text reads unchecked)
+EE_OVERRIDABLE(ai)
 void EECPASGLand::BuildMoveMask()
 {
     memset(this->mFlags.mFlags, 1, sizeof(this->mFlags.mFlags));
@@ -1251,6 +1255,10 @@ bool EECPILocation::IsOnMap()
 // FUNCTION: EXE 0x4488ce
 // Runs one step of the land sub-group's state machine: scans targets, updates units, tests the state's
 // conditions and switches state; the next update is in 2.5 s (0.5 s while requesting a path)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player leads a land sub group itself in
+// place of this state machine's step
+// (Age of AI: leaves the step out while its own landing leads the sub group)
+EE_OVERRIDABLE(ai)
 void EECPASGLand::Update(long inTime)
 {
     long theDelay = 2500;
@@ -2254,6 +2262,11 @@ bool EECPASGLand::ChooseShoreUnloadPoint()
 // Requests a new route: opens the terrain the cost weights allow (water, space, cliff, forest, walls, gates),
 // clears the old path and asks the path manager with a land route-planner modifier
 // DEVIATION (AoC as a mod): Art of Conquest's text, in both games (Empire Earth.exe 0x44bc57)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player settles where a land sub group
+// goes before its route is asked for
+// (Age of AI: calls off an attack that is half citizens or whose target is no longer an enemy, and moves the goal to
+// an undefended building or a wall segment to breach)
+EE_OVERRIDABLE(ai)
 void EECPASGLand::RequestPath(void* inFrom, void* inTo)
 {
     EECPASGFlags theFlags;

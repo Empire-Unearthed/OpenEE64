@@ -14,6 +14,7 @@
 #include "ee/EETileLocation.h"
 #include "ee/EEPlayer.h"
 #include "ee/EEMap.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 // chain at 0x5245bb (wrapper)
 //   object 0x929878  ctor __imp_??0UString@@QAE@PBD@Z  dtor __imp_??1UString@@UAE@XZ
@@ -61,6 +62,9 @@ RTSTile::~RTSTile()
 
 // FUNCTION: EXE 0x5246c4
 // Drops one of the player's sight references on the tile; the last one leaves it explored
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod counts a tile's viewers in its own way (Age of AI:
+// takes one from the player's whole 16-bit count while it is above 1, the low byte kept readable as before)
+EE_OVERRIDABLE(simulation)
 void RTSTile::RemoveSight(EEPlayer* inPlayer)
 {
     if (this->GetVisibility(inPlayer->GetPlayerID()) > 1)
@@ -108,6 +112,9 @@ void RTSTile::Dump(FILE* inFile, unsigned long inPlayerCount) const
 
 // FUNCTION: EXE 0x5247ed
 // Adds a sight reference of the player to the tile; an unexplored tile becomes seen
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod counts a tile's viewers in its own way (Age of AI:
+// keeps the count in the player's whole 16 bits, so a count whose low byte comes round to 0 does not restart at 2)
+EE_OVERRIDABLE(simulation)
 void RTSTile::AddSight(EEPlayer* inPlayer)
 {
     if (this->GetVisibility(inPlayer->GetPlayerID()) != 0)

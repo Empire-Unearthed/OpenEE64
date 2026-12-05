@@ -2229,6 +2229,9 @@ char EEGetTileUnitStanding(EEUnit* inUnit, EEPlayer* inPlayer, long inUnitType, 
 // Wall pieces with three or more neighbours (inPlayer's live pieces of a wall class around them, or tiles of inTiles
 // within one tile) become plain pieces facing south (inferred)
 // port: theDX is a double: the original keeps it on the x87 stack, unrounded
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod finishes a wall layout its own way (Age of AI: refits
+// the pieces laid and the older wall pieces around them onto the ground, then notes the area for its joins)
+EE_OVERRIDABLE(simulation)
 void EEMakeWallJunctions(std::vector<EEComplexUnit*>& inUnits, std::vector<EETileCoordinate>& inTiles, EEPlayer* inPlayer,
                     EEMap* inMap)
 {
@@ -2788,6 +2791,9 @@ void EEComputeSoundParameters(float inVolume, const GE3DPoint& inLocation, float
 
 // FUNCTION: EXE 0x644c83
 // Creates a paid building site (one hit point) of a unit type for a player at a tile
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod lays a building site its own way (Age of AI: stands a
+// leaning type onto the ground and notes a tower's tiles for the wall ends in line with it)
+EE_OVERRIDABLE(simulation)
 EEUnit* EEMakeBuilding(EEPlayer* inPlayer, long inUnitType, long inX, long inY)
 {
     EEUnitClass* theClass = gUnitClassTable[inUnitType];
@@ -6351,6 +6357,9 @@ void EEUpdateUnitTile(GETransformation* inTransformation, EEComplexUnit* inUnit,
 
 // FUNCTION: EXE 0x64e647
 // Shapes a wall piece as the piece for a corner
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod shapes a wall piece its own way (Age of AI: fits the
+// shaped piece onto the ground and notes it for the layout's last step)
+EE_OVERRIDABLE(simulation)
 void EEShapeWall(EEComplexUnit* inUnit, long inCorner, long inRaisedCorners)
 {
     GETransformation theTransformation(inUnit->mPhysicalModel.GetLocation());

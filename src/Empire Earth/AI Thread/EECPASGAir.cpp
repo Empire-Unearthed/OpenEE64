@@ -68,6 +68,7 @@ EECPAttackSubGroupUnit* EECPCreateSubGroupUnit(EEComplexUnit*, EECPAttackSubGrou
 #include "ee/EEAIBoundedPathGoalModifierBase.h"
 #include "ee/EEAIPathGoalModifiers.h"
 #include "ee/EECPCombatManager.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 // FUNCTION: EXE 0x44192c
 // Creates an air attack sub-group belonging to the given attack group
@@ -400,6 +401,9 @@ long EECPASGAir::CountUnitsInRange(const EECPILocation& inLocation)
 
 // FUNCTION: EXE 0x442220
 // Gives a live, enabled unit that is on the map or held by another the goal and starts the action; false otherwise
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player decides whether an air sub-group
+// orders a unit (Age of AI: refuses the order while its landing leads the sub-group or its air force has the unit)
+EE_OVERRIDABLE(ai)
 bool EECPASGAir::GiveGoal(EEComplexUnit* inUnit, EEUnitGoal* inGoal, bool inKeepCurrent, long inAction)
 {
     bool theResult = false;
@@ -918,6 +922,9 @@ void EECPASGAir::MoveToNearestTown()
 // Runs the state machine (next update in 3 s): scans or drops targets, updates units, then moves between the idle,
 // wait, launch, hold, follow, reposition and hold-territory states as their conditions change
 // (no address of its own: the same body as EECPASGSpaceFighter::Update, which ICF kept; [sib 4])
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player runs an air sub-group's states its
+// own way (Age of AI: leaves the update out while its landing leads the sub-group)
+EE_OVERRIDABLE(ai)
 void EECPASGAir::Update(long inTime)
 {
     if (this->mNextScanTime <= inTime && this->mUnits.size() > 0)

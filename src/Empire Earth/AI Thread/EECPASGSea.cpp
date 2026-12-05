@@ -69,6 +69,7 @@
 #include "ee/EECPUnitSelector.h"
 #include "ee/EECPPersonnel.h"
 #include "ee/EETown.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 // FUNCTION: EXE 0x44dc37
 // Creates a naval attack sub-group belonging to the given attack group
@@ -455,6 +456,10 @@ void EECPASGSea::SetState(long inState, long inTime)
 // Runs the state machine each tick: scans or drops targets, updates units, then moves between the idle, wait,
 // gather, split, attack, hold, follow, return and hold-territory states as their conditions change
 // (no address of its own: the same body as EECPASGSpaceship::Update, which ICF kept; [sib 36])
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player leads a sea sub group itself in
+// place of this state machine's step
+// (Age of AI: leaves the step out while its landing, its fleet or its outpost ferry leads the sub group)
+EE_OVERRIDABLE(ai)
 void EECPASGSea::Update(long inTime)
 {
     if (this->mNextScanTime <= inTime && this->mUnits.size() > 0)
