@@ -541,7 +541,7 @@ class WindowsModule(native_mod.Platform):
         code_, log = run([str(LLD_LINK), "/nologo", "/DLL", "/INCREMENTAL:NO", "/OPT:REF", "/MACHINE:X64",
                           "/NODEFAULTLIB", "/DEBUG", f"/OUT:{dll.name}", f"/MAP:{name}.map", f"/PDB:{name}.pdb",
                           "/ERRORLIMIT:0", *[str(o) for o in objs], str(implib), *lib_paths(), *SDK_LIBS,
-                          *RUNTIME_LIBS], work)
+                          *[x for x in self.options["libs.windows"] if x.lower() not in SDK_LIBS], *RUNTIME_LIBS], work)
         log = "\n".join(l for l in log.splitlines() if "ignoring section .debug$S with unrecognized magic" not in l)
         (work / "link.log").write_text(log)
         if code_ or not dll.exists():
