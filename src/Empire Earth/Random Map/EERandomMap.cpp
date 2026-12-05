@@ -779,6 +779,10 @@ void EERandomMap::SmoothHeights()
 // FUNCTION: EXE 0x68655a
 // Finds the named generator's PIM and generates the map, retrying with a new seed (11 tries at most) until the players
 // are connected; returns the PIM search status
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod makes the map of a random map type itself and returns
+// the search status
+// (Age of AI: its own map type's ground, objects, players' starts and view; the other types go to the game's text)
+EE_OVERRIDABLE(simulation)
 long EERandomMap::CreateRandomMap(EEGameOptions* inOptions, std::vector<EEPlayer*>& inPlayers, unsigned long inPlayer,
                                   const UWideString& inGenerator, unsigned long inSeed, EEMap* inMap,
                                   GE3DPoint& outLocation)

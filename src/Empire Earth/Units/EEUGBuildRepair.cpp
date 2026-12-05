@@ -939,6 +939,10 @@ bool EEUGBuildRepair::EvaluateCondition(EEComplexUnit* inUnit, unsigned long inE
 
 // FUNCTION: EXE 0x61feb2
 // Follows a building replaced by another unit, dropping the target when the new unit belongs to an enemy
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod decides how a build or repair goal follows a building
+// replaced by another unit (Age of AI: keeps the goal's building when no replacing unit is handed over, which the
+// game's text reads unchecked)
+EE_OVERRIDABLE(simulation)
 void EEUGBuildRepair::ReplaceUnit(EEComplexUnit* inOld, EEComplexUnit* inNew, EEComplexUnit*)
 {
     if (this->mTarget == NULL || this->mTarget->mComplexUnit == NULL || this->mTarget->mComplexUnit != inOld)

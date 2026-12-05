@@ -597,6 +597,10 @@ void EEUnit::SetHitPoints(long inHitPoints)
 // and influence tables, activation and the world's sort order
 // NEAR: the original calls the first GetTile out of line (0x2f85) and expands the second (inline budget)
 // and divides into reused slots; the four (EEComplexUnit*)this casts follow the EEUnitClass slot types (likely EEUnit*)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod checks or changes the tile a unit is moved to (Age of
+// AI: brings a tile outside the map, other than the off-map tile, back to the nearest tile on the map, and the unit's
+// position with it)
+EE_OVERRIDABLE(simulation)
 void EEUnit::MoveTo(long inX, long inY, bool inUpdateTiles)
 {
     long theOldX = this->mTileX;

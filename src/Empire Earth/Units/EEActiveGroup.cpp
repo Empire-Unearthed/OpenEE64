@@ -664,6 +664,9 @@ EEUnitGoal* EEComplexUnit::GetQueuedGoal(unsigned long inIndex)
 // Recomputes the group's average, minimum and maximum speeds, turn speeds and accelerations and their inverses,
 // capping each average at the world table's factor 0x31 times the slowest unit's value
 // port: theA, theB are doubles: the original keeps them on the x87 stack, unrounded
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod computes a group's speeds its own way (Age of AI: a
+// group marching together moves at its slowest unit's speed, not the capped average)
+EE_OVERRIDABLE(simulation)
 void EEActiveGroup::ComputeValues()
 {
     this->mCapFactor = gWorldTable.GetFloatValue(0x31);

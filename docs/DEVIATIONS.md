@@ -5350,6 +5350,471 @@ no line here.
   unit calls for its own transport (Art of Conquest: the paratroop plane flies in for the radio man). No general form
   carries it: Art of Conquest's slot (section 22's approved new virtual slot), which the base game never calls.
 
+### Functions opened for override for Age of AI (2026-12-05)
+
+Age of AI (Grille's mod: its own computer player, and rules of its own for movement, combat, walls, sight and map
+generation) adds to functions of the game: its code runs, and calls the function underneath (`F$next`,
+`include/ee/EEModOverride.h`), so it lies over Art of Conquest's override where both mods run. Each function below
+is one Age of AI adds to and was not marked before; the mark is the only change to its unit (the function's text is
+as it was, and with no mod running its slot holds that text: one indirect jump, and the body no longer put into
+its callers). The kinds are chosen by what the game's own text writes: a function that writes anything the
+simulation reads is marked simulation, also where Age of AI's own use of it only shows something. Where Age of AI
+acts at one call of a function that has others, it tells the call by its override of the caller, which is marked
+too (here or in the ledger above). 84 functions:
+
+- `EEAIGPGModifierLandAttackSubGroupRoutePlanner::GetCost` (`src/Empire Earth/AI
+  Thread/EEAIAStarBoundedPathGoalModifiers.cpp`, Empire Earth.exe 0x4141e8; marked ai): Age of AI takes the game's
+  step cost and, for a player it runs, adds a weight times the summed attack of the known enemy defences whose range
+  covers the step's tile, so that land attack routes go round towers. No general form carries it: the cost is this
+  class's own formula (walls, gates, influence, terrain weights), the land sub-group makes the planner itself and not
+  through a registry, and no weight slot or table names a defence's reach.
+- `EECPASGAir::GiveGoal` (`src/Empire Earth/AI Thread/EECPASGAir.cpp`, Empire Earth.exe 0x442ad8; marked ai): Age of
+  AI refuses an air sub-group's order to a unit while one of its landings leads the sub-group, or when the unit is a
+  bomber its own air force has taken; otherwise it calls the function underneath and counts the order. No general form
+  carries it: the function is the one place this class hands a unit its goal, it asks nothing but the unit's own
+  state, and a registered sub-group class would replace the base game's air sub-group, which `EECPASGAirTransport`
+  derives from.
+- `EECPASGAir::Update` (`src/Empire Earth/AI Thread/EECPASGAir.cpp`, Empire Earth.exe 0x442dba; marked ai): Age of AI
+  skips an air sub-group's update while one of its landings leads the sub-group (aircraft escorting the landing), for
+  the players it runs, and otherwise calls the function underneath. No general form carries it: the update is the
+  sub-group's state machine with no question asked before it runs, and a registered sub-group class would replace the
+  base game's air sub-group, which `EECPASGAirTransport` derives from.
+- `EECPASGLand::BuildMoveMask` (`src/Empire Earth/AI Thread/EECPASGLand.cpp`, Empire Earth.exe 0x4472a9; marked ai):
+  Age of AI takes the member records whose unit is NULL out of the sub group's `mUnits` before the game's text runs,
+  which reads `mUnits[i]->mUnit->GetUnitClass()` for every member unchecked and faulted in its games after an attack
+  was called off. No general form carries it: the members must be changed before this text's own loop reads them, and
+  no event is raised ahead of it; a NULL test in the loop itself would retire the override.
+- `EECPASGLand::RequestPath` (`src/Empire Earth/AI Thread/EECPASGLand.cpp`, Empire Earth.exe 0x44bc57; marked ai):
+  Before the game's route request runs, for a player it leads, Age of AI calls off an attack that is half citizens or
+  whose target is no longer an enemy and rewrites the destination tile (and the sub group's target location) to an
+  undefended building or a wall segment to breach; then the game's text runs with that destination. No general form
+  carries it: the goal is the caller's argument, changed between `RequestPathToTask` and the path manager's request,
+  where no event is raised, and the sub group is one the game itself made, not a registered class's.
+- `EECPASGLand::Update` (`src/Empire Earth/AI Thread/EECPASGLand.cpp`, Empire Earth.exe 0x4491dd; marked ai): Age of
+  AI returns without the game's text while its own landing leads the sub group (its soldiers are being boarded and
+  landed by the mod), for the players it runs; otherwise the game's text runs. No general form carries it: the whole
+  step of the state machine is left out per sub group and per tick, which no event or table decides, and the sub group
+  is one the game itself made, not a registered class's.
+- `EECPASGSea::Update` (`src/Empire Earth/AI Thread/EECPASGSea.cpp`, Empire Earth.exe 0x44ed11; marked ai): Age of AI
+  returns without the game's text while its landing, its fleet or its outpost ferry leads the sea sub group, for the
+  players it runs; otherwise the game's text runs. `EECPASGSubmarine` inherits this Update, so its sub groups pass
+  through the override too. No general form carries it: the whole step of the state machine is left out per sub group
+  and per tick, which no event or table decides, and the sub group is one the game itself made, not a registered
+  class's.
+- `EECPASGSeaTransport::Update` (`src/Empire Earth/AI Thread/EECPASGSeaTransport.cpp`, Empire Earth.exe 0x44fb92;
+  marked ai): Age of AI returns without the game's text while its landing or its outpost ferry leads the transport sub
+  group, or always when the mod runs the player's transports itself, for the players it runs; otherwise the game's
+  text runs. No general form carries it: the whole step of the state machine is left out per sub group and per tick,
+  which no event or table decides, and the sub group is one the game itself made, not a registered class's.
+- `EECPASGStats::Add` (`src/Empire Earth/AI Thread/EECPASGSpaceTransport.cpp`, Empire Earth.exe 0x450554; marked ai):
+  Age of AI returns for a NULL unit and otherwise calls the game's text; `EECPASGStats::Compute`, the only caller,
+  hands it every member record's unit unchecked and the text reads `inUnit->mStats` first. No general form carries it:
+  the test stands between Compute's loop and Add's first read, where nothing is raised or looked up; a NULL test in
+  the text itself would retire the override.
+- `EECPAttackCommander::TakeUnit` (`src/Empire Earth/AI Thread/EECPAttackCommander.cpp`, Empire Earth.exe 0x450e07;
+  marked ai): Age of AI answers not taken, without the game's text, while it calls its groups off and for a unit its
+  own land army, fleet or transports hold; otherwise the game's text runs and a unit taken is counted in its census.
+  No general form carries it: the refusal must come before the game's text places the unit in a group or makes a new
+  one, and both callers (EECPPersonnel.cpp:534, EECPAttackSubGroup.cpp:1019) call the member directly.
+- `EECPAttackSubGroup::BuildMoveMask` (`src/Empire Earth/AI Thread/EECPAttackSubGroup.cpp`, Empire Earth.exe
+  0x45ad2f; marked ai): Age of AI takes the member records without a unit out of the sub-group's member vector, then
+  runs the game's text, which reads `mUnits[i]->GetUnit()->mUnitClass` unchecked for every member. No general form
+  carries it: the guard must run directly before the loop inside the virtual method, which is called only as
+  `this->BuildMoveMask()` from RefreshUnits (line 1995); `EECPASGLand` has a text of its own, which this mark does
+  not reach.
+- `EECPAttackSubGroup::GiveGoal` (`src/Empire Earth/AI Thread/EECPAttackSubGroup.cpp`, Empire Earth.exe 0x45cbea;
+  marked ai): Age of AI returns false (the callers delete the goal) while its landing leads the sub-group or its
+  fleet, massing, expansion, cover or transport code holds the unit; otherwise it may redirect a march, runs the
+  game's text and counts the order. No general form carries it: the function is the one place the orders of the land
+  and sea sub-groups to their units pass (`EECPASGAir` has a text of its own), every call of it is virtual, and its
+  answer decides whether the goal is set.
+- `EECPBuildManager::BuildingAbandoned` (`src/Empire Earth/AI Thread/EECPBuildManager.cpp`, Empire Earth.exe
+  0x468218; marked ai): Age of AI checks first that the building's type's technology has a node in the player's tech
+  tree and, without one, skips the game's text and raises a notice; the game's text takes `GetTechTree()->Get(theID)`
+  and calls `theNode->GetCost` on it unchecked for the refund (lines 1415-1418). No general form carries it: the test
+  must stand before the body of this one member, which EEUGBuildRepair.cpp:603 calls directly.
+- `EECPCivilizationManager::GetFishingBoatClass` (`src/Empire Earth/AI Thread/EECPCivilizationManager.cpp`, Empire
+  Earth.exe 0x46d209; marked ai): Age of AI runs the game's text, then for its own players returns the newest fishing
+  boat type the player's tech tree has available, keeping the game's answer when there is none. No general form
+  carries it: the choice is three unit types written in the code by epoch (0x6c, 0x6d, 0xd3), read by the two callers
+  in EECPUnitManager.cpp (lines 496 and 611), not a table a mod could fill.
+- `EECPCombatManager::RespondToUnit` (`src/Empire Earth/AI Thread/EECPCombatManager.cpp`, Empire Earth.exe 0x472bc1;
+  marked ai): When a wonder is started the game's computer player defends an own or allied one or sends its groups at
+  an enemy's; Age of AI leaves that answer out for the players it runs unless its `wonder_reactions` setting is on
+  (the default is off) and logs it, and calls the game's function for the other players. No general form carries it:
+  the function's one caller is `EEComputerPlayer::WonderStarted`, and whether to defend or attack is its own test of
+  the unit's owner, which reads no setting, table or registered class.
+- `EECPPersonnel::UnloadTransport` (`src/Empire Earth/AI Thread/EECPPersonnel.cpp`, Empire Earth.exe 0x483d97; marked
+  ai): Age of AI returns at once for a transport that belongs to one of its landings in progress or to an outpost
+  ferry, so the idle-transport routine does not send it to unload; for any other transport it calls the function
+  underneath. No general form carries it: the routine asks nothing before it picks a shore (its tests are of the
+  unit's own state), there is no event to refuse it, and personnel is not a registered class.
+- `EECPPlayerInteractionManager::SendChat` (`src/Empire Earth/AI Thread/EECPPlayerInteractionManager.cpp`, Empire
+  Earth.exe 0x484eb3; marked ai): The two-argument overload, which picks one of a stock message's ten variants and
+  posts it. Where the game's computer player would say a stock line (ids 12000 to 12500) an Age of AI player that has
+  a personality line for the situation says its own and the game's is dropped (12500 dropped silently); otherwise the
+  game's line is said. No general form carries it: the line is picked inside the function from the game's string
+  resource by id and game time, and the eight calls in `EECPCombatManager` pass only a message id and a constant, so
+  no table or event names the speaker's line.
+- `EECPResourceManager::FerryGatherers` (`src/Empire Earth/AI Thread/EECPResourceManager.cpp`, Empire Earth.exe
+  0x48cc10; marked ai): Age of AI returns true without the function underneath for an outpost ferry, a transport it
+  commands itself or a landing's transport, so the resource manager's gatherer ferry orders that transport nothing;
+  for any other transport it runs the function underneath. No general form carries it: the function makes the unload
+  goal first and orders the transport from it, with no event before, and which transports are left alone is the mod's
+  own state, not a table; an override of the goal's constructor cannot refuse (the result of `new` is the caller's).
+- `EECPResourceManager::GetIdleFarms` (`src/Empire Earth/AI Thread/EECPResourceManager.cpp`, Empire Earth.exe
+  0x48bfd0; marked ai): After the game lists the built farms nobody works, Age of AI takes the ones it holds dangerous
+  out of the vector for the players it runs, before `AssignGatherers` sends idle citizens to them. No general form
+  carries it: the list is a local vector of `AssignGatherers`, filled by a test in code (built, no users) and used at
+  once; no event stands between and no data marks a farm as unsafe.
+- `EECPResourceManager::TransportIdle` (`src/Empire Earth/AI Thread/EECPResourceManager.cpp`, Empire Earth.exe
+  0x48ce8f; marked ai): for an outpost ferry or a landing's transport whose finished goal was an unload, Age of AI
+  runs the game's text (which queues the unload again at the goal's own destination for a detached transport still
+  carrying cargo) only when the mod itself is unloading within 3 tiles of that transport's point, and otherwise
+  returns without it. No general form carries it: the retry is a branch of this body that ends in
+  `EEComplexUnit::QueueGoal`, which every goal of the game passes through, and no event stands before the retry.
+- `EECPResourceManager::Update` (`src/Empire Earth/AI Thread/EECPResourceManager.cpp`, Empire Earth.exe 0x48d263;
+  marked ai): Age of AI's turn for a computer player: it assigns the personality and settings on the first turn, calls
+  the game's resource manager update, then runs every part of its own AI for that player (and its autotest tick). No
+  general form carries it: the one caller is `EECPCivilizationManager`'s update, which calls the unit, resource and
+  build managers' updates in a row with no event at this place; the `player_tick` event runs every physics tick for
+  every player, not once per AI turn here.
+- `EECPResourceManager::UpdateWantedGatherers` (`src/Empire Earth/AI Thread/EECPResourceManager.cpp`, Empire Earth.exe
+  0x48d0a2; marked ai): After the game splits the gatherers over the resources by their needs (every 5 s, from
+  `Update`), Age of AI writes its own wanted counts over the result for the players it runs and logs the state before
+  and after. No general form carries it: the split is a formula in code over the needs and the resource units found,
+  written straight into the manager's wanted counts, with no table or setting to carry another split.
+- `EECPUnitManager::FindBuilder` (`src/Empire Earth/AI Thread/EECPUnitManager.cpp`, Empire Earth.exe 0x48f463; marked
+  ai): For a player it runs (not for a Dock or Navy Yard) Age of AI picks the free or gathering citizen on the place's
+  land with the lowest distance plus the cost of the work it leaves, respecting its own claims; the game's pick is
+  used for the other players, for docks and when it finds none. No general form carries it: the pick is the nearest
+  idle citizen of a sorted list with the tests in code (path area, shore, farming), and its three callers
+  (`FindBuilderForTile`, `FindBuilderForTarget`, `EECPWallManager`) take the result as it is.
+- `EECPUnitManager::GetWantedCitizens` (`src/Empire Earth/AI Thread/EECPUnitManager.cpp`, Empire Earth.exe 0x48eddb;
+  marked ai): Age of AI orders citizens itself, so for the unit manager's request (`EECPUnitManager::Update`) it
+  answers with the count the player has and no citizens are requested; the civilization manager's opening demand keeps
+  the game's number. No general form carries it: the target is the population limit times the player's citizen
+  percentage, computed here, and the same function serves both callers, so a number in data would change the opening
+  demand too.
+- `EECPUnitManager::Update` (`src/Empire Earth/AI Thread/EECPUnitManager.cpp`, Empire Earth.exe 0x490ad6; marked ai):
+  Age of AI's override only notes that the unit manager's update is running and calls the function underneath, so that
+  its override of `GetWantedCitizens` can tell this caller's citizen request from the civilization manager's opening
+  demand. No general form carries it: `GetWantedCitizens` takes no argument that names its caller, and the citizen
+  request is a block inside this function, not a function or an event of its own.
+- `EECPWallManager::Update` (`src/Empire Earth/AI Thread/EECPWallManager.cpp`, Empire Earth.exe 0x499e20; marked
+  ai): Age of AI returns without the game's wall update for a computer player it leads while its game_walls setting is
+  off (the default), so that player plans and starts no wall of the game's; every other player gets the game's update.
+  No general form carries it: the wall planning is one body run from `EECPCivilizationManager::Update` with no switch
+  per player, and no event stands before it.
+- `EEComputerPlayer::AddResource` (`src/Empire Earth/AI Thread/EEComputerPlayer.cpp`, Empire Earth.exe 0x42f783;
+  marked ai): after the game's text Age of AI books the amount as the computer player's income: its income counters,
+  the military account's share, the epoch account and the navy account. No general form carries it: no event tells
+  of a resource added to a player, and the function is the computer player's own virtual text over
+  `EEPlayer::AddResource`.
+- `EEComputerPlayer::CatchUpEpoch` (`src/Empire Earth/AI Thread/EEComputerPlayer.cpp`, Empire Earth.exe 0x431533;
+  marked ai): Age of AI returns without the game's text for a player it leads whose epoch pacing is its timer, so a
+  human's new epoch does not pull that player's next advance forward; it also calls the function itself to give the
+  computer players the same catch-up after another computer player's epoch. No general form carries it: the catch-up
+  times are members read by one body, which draws from the game's random generator and has no switch to leave it out.
+- `EEComputerPlayer::ChooseUnitsToKill` (`src/Empire Earth/AI Thread/EEComputerPlayer.cpp`, Empire Earth.exe
+  0x430d40; marked ai): while its fleet leads a player's warships Age of AI returns 0 without the game's text for the
+  call the naval maintenance makes, so no unit of the player is queued to be killed to make room for ships; the other
+  callers get the game's choice. No general form carries it: the scorer classes are made on the callers' stacks, not
+  by a registry, and no event stands before a unit is queued to be killed.
+- `EEComputerPlayer::Pay` (`src/Empire Earth/AI Thread/EEComputerPlayer.cpp`, Empire Earth.exe 0x43f53d; marked ai):
+  Age of AI copies the player's stock, runs the payment, then counts it (to learn how many units a training queued),
+  sums what was spent per resource, logs an overdraft and books what the gold and iron bought. No general form
+  carries it: the payment question of `EEPlayer::Pay` is asked before the money is taken and never for an epoch,
+  which this function makes free without calling `EEPlayer::Pay`, so no event gives the stock before and after every
+  call.
+- `EEComputerPlayer::Update` (`src/Empire Earth/AI Thread/EEComputerPlayer.cpp`, Empire Earth.exe 0x43f91a; marked
+  ai): for a player it leads Age of AI plays the whole turn with its own computer player and does not run the game's;
+  otherwise it clears the game options' scenario flag for the duration of the game's turn and restores it after, so
+  the computer player plans in a scenario as in a skirmish. No general form carries it: the turn is one body called
+  from the round robin of `gArtificialIntelligence`, the computer player is not made by a registry, and no event
+  stands around the turn.
+- `EEComputerPlayer::WorkOutPopulation` (`src/Empire Earth/AI Thread/EEComputerPlayer.cpp`, Empire Earth.exe
+  0x42f7a5; marked ai): after the game has set the cap from the largest human population, Age of AI sets
+  `mPopulationCap` of a player it leads to the game's unit limit when that player's difficulty has pop_follow_human
+  off. No general form carries it: the weights are the `gCPBehaviors` numbers shared by all computer players, with no
+  value per player, and the body has no switch that leaves the humans' count out for one player.
+- `EECivilizationManager::ApplyUpgrade` (`src/Empire Earth/Civilization Builder/EECivilizationManager.cpp`, Empire
+  Earth.exe 0x669ade; marked simulation): in a game without civilization powers Age of AI returns true for an
+  attribute whose id is 38 to 60 without applying it, and leaves every other attribute to the function underneath. No
+  general form carries it: the event list has none that asks whether one upgrade applies, and the powers' levels are
+  applied by the category another mod registers (`mApplyLevel`), which this mod cannot refuse from outside.
+- `EESendGroupCommand` (`src/Empire Earth/Communications/EEClient.cpp`, Empire Earth.exe 0x4b12a2; marked simulation):
+  Age of AI spreads the transports of an unload order to their own tiles, then lets the game show the order's command
+  markers. No general form carries it: the event list has none for a group order or its markers, and the function is a
+  free function the group's and the messages' texts call directly (the unload command 0xbb at
+  `EEActiveGroup.cpp`:634), so no registered class stands there.
+- `EEMGameSpeed::Execute` (`src/Empire Earth/Communications/EEMessage.cpp`, Empire Earth.exe 0x4b6bd4; marked
+  simulation): Age of AI turns a requested speed above 2.5 into 2.5 and a step multiplier of its own (it rewrites the
+  message's `mSpeed`), runs the function underneath and shows the speed in a chat line. No general form carries it:
+  the function is the one call `gWorld.SetGameSpeed(mSpeed)`, no table holds a speed limit there and the event list
+  has none for a speed change.
+- `EEMHaltSelectedGroup::Execute` (`src/Empire Earth/Communications/EEMessage.cpp`, Empire Earth.exe 0x4b73c9; marked
+  simulation): before the game's halt clears the goals of the sender's selected units, Age of AI takes them out of
+  their formation marches. No general form carries it: the event list has none for a halt order
+  (`unit_action_changing` comes per unit and does not name the order).
+- `EEMInGameChat::Execute` (`src/Empire Earth/Communications/EEMessage.cpp`, Empire Earth.exe 0x4b78c7; marked
+  simulation): Age of AI finds the human sender; a local line that starts with '>' goes to its test console, the words
+  "sieg" or "victory" claim the victory over the sender's vassals on every machine, the local player's other lines go
+  to its language model, and a refused claim adds a line naming who still holds out; the game's text runs on every
+  path. No general form carries it: the event list has none for a chat line, and the line is shown and stored as the
+  scenario's last chat text inside this one function.
+- `EEMPayTribute::Execute` (`src/Empire Earth/Communications/EEMessage.cpp`, Empire Earth.exe 0x4ba6be; marked
+  simulation): Age of AI reads the message's five amounts, receiver and sender, lets the game pay the tribute, then
+  records it in its history and raises its receiving computer player's opinion of the giver, with a line of thanks and
+  a peace offer asked again. No general form carries it: the event list has none for a tribute, and the payment
+  (AddResource, AddTribute) is this one function's text.
+- `EEMResign::Execute` (`src/Empire Earth/Communications/EEMessage.cpp`, Empire Earth.exe 0x4bb906; marked
+  simulation): when a human resigns while every other player still in the game has submitted to him, Age of AI gives
+  him the victory (their vassals resign) and does not run the game's resignation; otherwise the function underneath
+  runs. No general form carries it: the event list has none for a resignation, and an event could not keep the game's
+  text from removing the player.
+- `EEMStopActiveGroup::Execute` (`src/Empire Earth/Communications/EEMessage.cpp`, Empire Earth.exe 0x4bf2d7; marked
+  simulation): before the game's stop runs, Age of AI takes every unit of the sender's selection out of its formation
+  march and drops its queued marches, so that the march does not walk the unit back to its spot. No general form
+  carries it: the event list has none for a stop order (`unit_action_changing` comes per unit and does not name the
+  order).
+- `EEMUnloadTransport::Execute` (`src/Empire Earth/Communications/EEMessage.cpp`, Empire Earth.exe 0x4bf756; marked
+  simulation): Age of AI remembers the message while the game's unload order runs, so that its work at the command
+  markers knows the order, and if no marker call came during it spreads the selected loaded transports to their own
+  unload tiles afterwards. No general form carries it: the event list has none for an unload order (`cargo_unloaded`
+  comes when cargo leaves), and the order's steps are this one function's text.
+- `EEToHitTable::GetAttackFactor` (`src/Empire Earth/Database/EETerrainTypeTable.cpp`, Empire Earth.exe 0x4d5f2c;
+  marked simulation): Age of AI answers the factor itself: the game's early outs (a class that cannot be attacked, a
+  missing player), then the plain table's entry (`gU4E8708`) times a factor from its settings per difficulty, in
+  place of the game's choice among its three tables by difficulty and by which side is human. No general form
+  carries it: the choice of table is code inside the function, read by every caller (hits, the computer player's
+  estimates, the target searches), and an event on damage dealt sees direct hits only.
+- `EEGameOptions::GetMapDimensions` (`src/Empire Earth/Empire Earth/EEGameOptions.cpp`, Empire Earth.exe 0x524e1f;
+  marked simulation): Age of AI answers the map's width and height itself for its three extra map sizes (6: 300, 7:
+  400, 8: 500 tiles) and leaves every other size to the game's function. No general form carries it: the sizes are
+  the cases of a switch in the function (0 x 0 for an unknown size), not rows of a table a mod could add to.
+- `EEFormation::Arrange` (`src/Empire Earth/Formations/EEFormation.cpp`, Empire Earth.exe 0x4d7e0b; marked
+  simulation): after the game has filled the group's slots, Age of AI lays the whole formation out again from each
+  unit's own size and rank and rewrites every slot's position and heading, and keeps the slots and the group for its
+  march in formation. No general form carries it: the formation kinds are created by a switch in
+  `EEFormation::Create` and give only `Place`, which does not receive the group; the layout over the whole group is
+  this one function.
+- `EEEffectManager::CreateEffect` (`src/Empire Earth/Graphics Thread/EEEffectManager.cpp`, Empire Earth.exe
+  0x4fb6d4; marked simulation): Age of AI lets the game make the effect and remembers the command confirmation effect
+  of a right click (its handle, which the manager gives the effect as it adds it), so that it can put its own circles
+  per transport in its place. No general form carries it: the registered effect classes (`gPointEffectClasses`) make
+  an effect of a kind but are not told which call asked for it, and the handle is given only after they return.
+- `EERenderObject::FillUnit` (`src/Empire Earth/Graphics Thread/EERenderObject.cpp`, Empire Earth.exe 0x502622;
+  marked presentation): after the game fills a unit's render record, Age of AI shears a farm's transformation onto
+  the ground's slope and notes the models of ambient objects, resource sites and wall pieces to bend or cut where
+  they are drawn. No general form carries it: the record is filled and filed in the render lists inside this
+  function, once per drawn unit on the graphics thread, with no table or class between the fill and the lists.
+- `EEMiniMap::TellTileVisibility` (`src/Empire Earth/Map/EEMiniMap.cpp`, Empire Earth.exe 0x514a8a; marked
+  presentation): after the game counts a tile's sight into its mini map cell (the low byte of the tile's count, less
+  one), Age of AI adds the rest of the 16-bit count with the game's own cell count, so the cell's count matches the
+  tile's. No general form carries it: the loop's bound is the byte `EETile::GetVisibility` returns, read inside the
+  function, and the cell counts are the mini map's own array.
+- `SaveGame` (`src/Empire Earth/Persistent/EESaveLoad.cpp`, Empire Earth.exe 0x540aca; marked simulation): Age of AI
+  copies the file and folder names, switches the local player back from its god mode to the computer's own player for
+  the time of the save, calls the game's save and, when it returned 0, writes its own state file (the save's name with
+  .ageofai) beside it and tells the editor's test play. No general form carries it: no event of kModEvents announces a
+  save's start or end, and the callers (`EEMLoadOrSaveGame::LoadOrSave`, `EEConvertGameFile`,
+  `EEUserInterface::SaveAndTestScenario`) call the function directly.
+- `EEPMNaval::Step1` (`src/Empire Earth/Physics Thread/EEPMNaval.cpp`, Empire Earth.exe 0x54ee13; marked simulation):
+  Age of AI leaves a ship that has no goal standing for that step and logs it, and calls the game's step for every
+  other ship: the game's text reads the goal location through `mGoalState` with no test when the ship neither attacks
+  nor heals. No general form carries it: the read is inside the step's own text, no event stands before a model's
+  step, and a class registered in `gPhysicsModelClasses` takes the ships' slot whole, the game's model deleted, for
+  one test.
+- `EEPhysics::UpdateWeather` (`src/Empire Earth/Physics Thread/EEPhysics.cpp`, Empire Earth.exe 0x547b6b; marked
+  simulation): at the first step of a new random map game Age of AI sets the start hour and switches the day/night
+  clock on from its settings, then calls the game's day and wind step; set before the game starts, the hour is put
+  back by the game's start. No general form carries it: no event announces a game's first step; `player_tick` is
+  announced just before the call in `EEPhysics::Tick`, but once for every player.
+- `EEPhysicsModel::Accelerate` (`src/Empire Earth/Physics Thread/EEPhysicsModel.cpp`, Empire Earth.exe 0x54858e;
+  marked simulation): Age of AI takes the game's new speed and gives a land unit or hovercraft of a formation march
+  the march's speed with catch-up instead; for a ship it first lengthens the distance by the way beyond a leg's end
+  that passes on to a queued move, so the ship does not brake there, and gives a ship sliding to its spot its bow-ward
+  speed. No general form carries it: the land, hovercraft, ship and submarine models have no `Accelerate` of their
+  own, the speed rule is code with no number or event in it, and a registered model class takes a slot whole.
+- `EEPhysicsModel::AfterStep` (`src/Empire Earth/Physics Thread/EEPhysicsModel.cpp`, Empire Earth.exe 0x549e61; marked
+  simulation): for a moving ship, submarine or land unit Age of AI replaces the game's contact step by its own
+  hull-against-hull separation (friendly units slip past, ships drift) and applies the push through the model's
+  `Move`; a unit at rest and every other model get the game's text. No general form carries it: the land, ship,
+  submarine and helicopter models' own `AfterStep` only call this one function (the sea animal's calls the
+  submarine's), so a class registered in `gPhysicsModelClasses` would be needed for each slot and each would take its
+  slot whole; contact resolution has no event.
+- `EEPhysicsModel::SpeedMode` (`src/Empire Earth/Physics Thread/EEPhysicsModel.cpp`, Empire Earth.exe 0x548645; marked
+  simulation): Age of AI takes the game's decision (2 hold, 3 accelerate, 4 brake) and, for a ship or submarine whose
+  waypoint lies more than 45 degrees off the bow while its route goes on, answers so that the ship keeps the speed of
+  the widest free turning circle that reaches the point; other models' units get the game's answer. No general form
+  carries it: the ship and submarine models inherit the base function, whose sharp-turn test (0.7853982 either way)
+  and braking rule are constants and tests in its text, not data a mod could set.
+- `EEPhysicsModel::TurnToward` (`src/Empire Earth/Physics Thread/EEPhysicsModel.cpp`, Empire Earth.exe 0x5484d9;
+  marked simulation): Age of AI changes the point a land unit, hovercraft, ship or submarine is turned toward (its
+  formation point on a march, a point sliding ahead along its route so it rounds corners in arcs, the goal's facing
+  for a ship sliding sideways to its spot), then calls the game's turn with that point; on a formation march it
+  overwrites a ship's turn rate and heading after. No general form carries it: those four models inherit the one base
+  function (the airplane, air animal and sea animal models define their own), the target point is an argument of the
+  call, and no event or table stands between the model's step and its turn.
+- `EEPlayer::RefreshTerrainVisibility` (`src/Empire Earth/Player/EEPlayer.cpp`, Empire Earth.exe 0x55bc4e; marked
+  presentation): after the game has copied the viewed player's visibility of every tile into the terrain mesh's sight
+  counts (the low byte of the tile's entry), Age of AI writes each tile's whole 16-bit count there. No general form
+  carries it: the copy is a loop over the map in code with four direct callers (the units' restart and refresh, a
+  player's move to another slot, a change of stance), and no event stands after it.
+- `EERandomMap::CreateRandomMap` (`src/Empire Earth/Random Map/EERandomMap.cpp`, Empire Earth.exe 0x66d402; marked
+  simulation; the static one of seven parameters, not the member of the same name): when the map type's name is Age of
+  AI's own it makes the whole map itself (ground, objects, each player's capitol and citizens, the view's start) and
+  returns 0 without the game's generator, plug-in or script; any other type goes to the function underneath. No
+  general form carries it: a generator here is a row of the generators' list run by the game's own plug-in and script,
+  and no registered class makes a map in their place.
+- `EEUIEDSOpen::ProcessEvent` (`src/Empire Earth/UI Events/EEUIEDiplomacyEvents.cpp`, Empire Earth.exe 0x5c3a3a;
+  marked presentation): after the game has filled the diplomacy form Age of AI rewrites the civilization label of each
+  vassal's row to the civilization and its vassal text. No general form carries it: the form's open event is this
+  class, set by the game's text, and no event follows the fill; the rows' labels are filled in code, not from a table.
+- `EEUIELEActivateMultiPlayerClient::ProcessEvent` (`src/Empire Earth/UI Events/EEUIELobbyEvents.cpp`, Empire
+  Earth.exe 0x5ceb65; marked presentation): Age of AI notes that this PC joined a multiplayer game, so that its
+  options button stays hidden, and forgets an earlier lobby's host options, runs the game's set-up of the lobby, then
+  brings the button up to date. No general form carries it: the lobby's opening is three event classes of the game and
+  no event names which of them ran.
+- `EEUIELEActivateMultiPlayerServer::ProcessEvent` (`src/Empire Earth/UI Events/EEUIELobbyEvents.cpp`, Empire
+  Earth.exe 0x5ce4bd; marked presentation): Age of AI notes that this PC hosts and forgets an earlier lobby's host
+  options, runs the game's set-up of the lobby, then brings its options button up to date. No general form carries it:
+  the lobby's opening is three event classes of the game (host, client, single player) and no event names which of
+  them ran.
+- `EEUIELEActivateSinglePlayer::ProcessEvent` (`src/Empire Earth/UI Events/EEUIELobbyEvents.cpp`, Empire Earth.exe
+  0x5cecd9; marked presentation): Age of AI notes a single-player set-up and forgets an earlier lobby's host options,
+  runs the game's set-up of the lobby, then brings its options button up to date. No general form carries it: the
+  lobby's opening is three event classes of the game and no event names which of them ran.
+- `EEUIELEGameMapType::ProcessEvent` (`src/Empire Earth/UI Events/EEUIELobbyEvents.cpp`, Empire Earth.exe 0x5cfb5b;
+  marked simulation: the game's text writes and sends the map type): after the game has handled a change of the map
+  type box Age of AI shows its options button beside the list when its own map type is chosen, else hides it and gives
+  the list its width back. No general form carries it: the box's event is this class, set by the game's text, and no
+  event follows a change of a lobby box.
+- `EEUIELEGameType::ProcessEvent` (`src/Empire Earth/UI Events/EEUIELobbyEvents.cpp`, Empire Earth.exe 0x5cf2e5;
+  marked simulation: the game's text writes and sends the options' load type): after the game has handled a change
+  of the game type box (random map, saved game, scenario) Age of AI refits the map type list's width and shows or
+  hides its options button. No general form carries it: the box's event is this class, set by the game's text, and no
+  event follows a change of a lobby box.
+- `LobbyCheckStart` (`src/Empire Earth/UI Events/EEUIELobbyEvents.cpp`, Empire Earth.exe 0x5c9d54; marked
+  presentation): Age of AI runs the game's check and, when it passes on a multiplayer host with its own map type and
+  more than one human, sends the host's map options to every PC before the game's start-loading message. No general
+  form carries it: the check is a free function with one caller, `EEUIELEStart::ProcessEvent`, which sends start
+  loading directly after it; no event stands between the two.
+- `LobbyUpdateForm` (`src/Empire Earth/UI Events/EEUIELobbyEvents.cpp`, Empire Earth.exe 0x5cacb8; marked
+  presentation): after the game has brought the visible lobby up to date Age of AI makes its options button when the
+  form has none, then fits the map type list and the button to what is chosen. No general form carries it: the refresh
+  is a free function called from two places in code, and no event tells a mod that the lobby was refreshed or rebuilt.
+- `EEUIEMGChangeGameSpeed::ProcessEvent` (`src/Empire Earth/UI Events/EEUIEMainGameEvents.cpp`, Empire Earth.exe
+  0x64a2a3; marked simulation): Age of AI gives the two speed keys its own ladder (0.25 to 2.5, then 5, 10, 20 and
+  40), so that a key press sends the next speed of it; the locked-speed test stays. No general form carries it:
+  the game's text adds one step (world table value 0x2c) within two limits (value 0x2b), three numbers that cannot
+  say a ladder of uneven steps, and the event is made by the main game form, not by a registry.
+- `EEActiveGroup::ComputeValues` (`src/Empire Earth/Units/EEActiveGroup.cpp`, Empire Earth.exe 0x5dce49; marked
+  simulation): after the game's text has recomputed the group's speeds, Age of AI sets the speed of a group it has
+  put on the march together to the slowest unit's (`mMinSpeed`) instead of the average capped at world table value
+  0x31 times the slowest. No general form carries it: the cap factor is one number for every group and cannot name
+  the groups that march, and no event is announced after the recomputation.
+- `EEComplexUnit::LastDereference` (`src/Empire Earth/Units/EEComplexUnit.cpp`, Empire Earth.exe 0x5ed71e; marked
+  simulation): Age of AI skips and logs the release of a unit that is already released (`mIsNodeFreed` set and no
+  tile node) or still valid (`mIsValid`), so that the pool never hands one block to two units; otherwise the game's
+  release runs. No general form carries it: the text is three statements (`FreeNode`, the count to 0,
+  `sMemoryPool.Delete`) with no test and no event, reached only through the virtual table from the inline
+  `Dereference` of `ee/EEUnit.h`.
+- `EEComplexUnit::SetGoal` (`src/Empire Earth/Units/EEComplexUnit.cpp`, Empire Earth.exe 0x5f05bd; marked
+  simulation): when a goal is set with the current one kept on a queue that is not empty, the game reads
+  `mCommand->mType` unchecked; Age of AI first puts a unit that has no command into the idle action, then lets the
+  game's text run. No general form carries it: the read is a statement in the middle of the function with no event
+  before it, and a unit's command is no table's entry.
+- `EEComplexUnit::StepAside` (`src/Empire Earth/Units/EEComplexUnit.cpp`, Empire Earth.exe 0x5ed8c3; marked
+  simulation): Age of AI answers false without the function underneath when the unit's action is
+  `kActionWaitForOpenPosition` and its goal is not an `EEUGGather`; the game's text calls `FindGatherSpot` on the
+  `dynamic_cast`'s result unchecked there. In every other case it runs the function underneath. No general form
+  carries it: the cast and the call on its result are in the function's own text with no event between them, and the
+  callee `EEUGGather::FindGatherSpot` could only be guarded by a call with a NULL object.
+- `EEBuildWallGhosts` (`src/Empire Earth/Units/EEGhostUnit.cpp`, Empire Earth.exe 0x5f4a1c; marked presentation):
+  Age of AI replaces the caller's tiles by the ones the wall will really be built on before the game's text makes
+  the ghosts, then joins the ghosts and fits them to the ground; only the picture of the wall being placed. No
+  general form carries it: the tiles and corners come as arguments from its one caller
+  (`EEFOFindNewTargetNearOldTarget.cpp`:584) and the ghosts are made in the loop with no event after it.
+- `EEGroup::RequestPath` (`src/Empire Earth/Units/EEGroup.cpp`, Empire Earth.exe 0x5f670a; marked simulation): with
+  its ship routes on, Age of AI reads the cluster's units (`EEGroupCluster::mUnits`) and, when every one is a unit it
+  routes itself, asks no shared path for the cluster, so that each ship asks for its own whole route; a mixed or other
+  cluster goes to the function underneath. No general form carries it: the function asks the path manager for the path
+  itself, with no event before it, and whether a cluster gets a shared path is a test of its units, not a number or a
+  table (one caller, `EEActiveGroup::RequestPaths`).
+- `EEUCBasicCitizen::FindNextResource` (`src/Empire Earth/Units/EEUCBasicCitizen.cpp`, Empire Earth.exe 0x5ff50c;
+  marked simulation): Age of AI runs the function underneath and, for a hunter of a player it plays whose pick is a
+  living wild animal, gives NULL instead when the animal already has 4 hunters or when its herd is to be kept (before
+  farms); the citizen then waits for the mod's next look. No general form carries it: both callers (`EEUGGather.cpp`)
+  hand the result straight to `EEUGGather::SetResource`, so no event stands between the pick and its use, and the
+  refusal is a test of the animal's hunters and the mod's own state, not a table.
+- `EEUGBuildRepair::ReplaceUnit` (`src/Empire Earth/Units/EEUGBuildRepair.cpp`, Empire Earth.exe 0x60d759; marked
+  simulation): Age of AI returns without the function underneath when the replacing unit is NULL (citizens working on
+  a gate: `RetargetGatePart` passes `EEGetAttackPart`'s result in unchecked), so the goal keeps its building; the
+  game's text reads `inNew->mPlayer` unchecked. No general form carries it: the read is in the function's own text, a
+  virtual method of the goal with no event before it; a NULL test in the source would change the original code.
+- `EEUnit::MoveTo` (`src/Empire Earth/Units/EEUnit.cpp`, Empire Earth.exe 0x616f9d; marked simulation): Age of AI
+  brings a tile outside the map's square, other than the game's own (-10000, -10000) of an off-map unit, back to the
+  nearest tile on the map, moves the unit's position there too, then runs the function underneath. No general form
+  carries it: the function has no bounds test and no event before it writes the tile, region and influence tables and
+  calls `gWorld.ResortUnit`, and the tile must be changed before that text runs.
+- `EEUnitAction::Evaluate` (`src/Empire Earth/Units/EEUnitAction.cpp`, Empire Earth.exe 0x619ff5; marked simulation):
+  Age of AI guards the two calls of a unit's AI step: when the unit's action is NULL at the second call (after its
+  finished goals were dropped), or the answer is 1 with no next action, it puts the unit into the idle action and
+  answers 0 instead of running the game's text. No general form carries it: `unit_action_changing` is announced after
+  both calls, and no table or registered class stands between `EEComplexUnit::AIStep` and its action.
+- `EEComplexUnit::GetInverseMaxVelocity` (`src/Empire Earth/Units/EEUnitClass.cpp`, Empire Earth.exe 0x626391; marked
+  simulation): Age of AI returns one over the unit's speed when speed times the game's answer is above 1 (a ship its
+  formation speeds up past its top speed), so `EEUnitClass::UpdateRipples` never makes ripples faster than at top
+  speed. No general form carries it: the rate is computed in code from the unit's stats or its active group, no event
+  is announced there and no table holds it; the result steers the saved `mWakeTimer`, hence simulation.
+- `EEMakeBuilding` (`src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp`, Empire Earth.exe
+  0x62ef8a; marked simulation): after the game's text has created the site and taken its price, Age of AI stands a
+  leaning unit type onto the ground (the unit's matrix) and, for a tower, notes its tiles so that wall ends in line
+  with it become pieces into it. No general form carries it: `unit_placed` is another moment (announced from
+  `EEPlayer::UnitPlaced`, only while the game screen is up and no saved game loads), and the site is made in code by
+  its three callers, with no table or registered class between.
+- `EEMakeWallJunctions` (`src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp`, Empire Earth.exe
+  0x62e73b; marked simulation): after the game's text has turned the pieces with three or more wall neighbours into
+  plain pieces, Age of AI refits every piece of this layout and the older wall pieces around them onto the ground,
+  empties its list of the layout and notes the area for its joins pass. No general form carries it: no event marks the
+  end of a wall layout (the two callers are `EEPlanWall` and `EERandomMap::PlaceWall`), and the pieces' matrices are
+  written in code.
+- `EEShapeWall` (`src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp`, Empire Earth.exe
+  0x638628; marked simulation): after the game's text has set a wall piece's frame set and matrix, Age of AI fits the
+  piece onto the ground (it rewrites the unit's matrix) and keeps it in its list of the layout under way, for the refit
+  at the layout's last step. No general form carries it: no event is announced as a wall piece is shaped (its three
+  callers are `EEPlanWall` twice and `EERandomMap::PlaceWall`), and the shape is computed in code, not read from a
+  table.
+- `RTSMap::ExploreUnseen` (`src/RTS Engine/Map/RTSMap.cpp`, Empire Earth.exe 0x5190ae; marked simulation): Age of AI
+  does nothing here when the call comes from the first update of one of its own computer players (it knows the call by
+  being inside its override of `EEComputerPlayer::Update`), so that player starts with the map unexplored; the cheat's
+  and `EEWorld`'s calls run the game's text. No general form carries it: the reveal is an unconditional call in
+  `EEComputerPlayer::Update`'s start-up, with no setting, event or table to turn it off.
+- `RTSMiniMap::Ping` (`src/RTS Engine/Map/RTSMiniMap.cpp`, Empire Earth.exe 0x519bc1; marked presentation): Age of AI
+  leaves out the battle flag of the mini map when the hit that asks for it came from the local player's own unit (it
+  remembers the attacking player's number while `EEUnit::TakeHit` runs underneath its own override); the damage stays.
+  No general form carries it: Ping receives only the map point, the `unit_damaged` event is a notification that cannot
+  hold the flag back, and a question event in TakeHit would be silent under Art of Conquest, whose own TakeHit text
+  calls Ping too.
+- `RTSTile::AddSight` (`src/RTS Engine/Map/RTSTile.cpp`, Empire Earth.exe 0x519f4f; marked simulation): Age of AI
+  replaces the add of one viewer to a tile's count for a player: it keeps the count in the player's whole 16 bits and
+  writes it so that the low byte still reads 0, 1 or 2 and above, where the game's text stores 2 again whenever the
+  low byte reads 0 (a tile with 256 viewers). No general form carries it: the count is arithmetic on the tile's
+  visibility word inside this function, read through the inline `GetVisibility` (& 0xff); no event, table or
+  registered class stands between the callers and the word. Goes with `RTSTile::RemoveSight`.
+- `RTSTile::RemoveSight` (`src/RTS Engine/Map/RTSTile.cpp`, Empire Earth.exe 0x519e26; marked simulation): Age of AI
+  replaces the removal of one viewer from a tile's count for a player: the whole 16-bit count less one while it is
+  above 1, written so that the low byte reads as before, where the game's text tests the low byte only. No general
+  form carries it: the count is arithmetic on the tile's visibility word inside this function; no event, table or
+  registered class stands between the callers and the word. Goes with `RTSTile::AddSight`.
+- `RTSUnit::FreeNode` (`src/RTS Engine/Units/RTSUnit.cpp`, Empire Earth.exe 0x628bc6; marked simulation): Age of AI
+  runs a guard before the game's text: when the unit's tile node is set and still has a next or previous link, it
+  takes the unit out of its tile's chain with the game's own `RTSUnit::Unlink`, then lets the node be deleted as
+  before, so a node freed while linked leaves no dangling link in the chain. No general form carries it: the delete of
+  the node is a statement of this function with no event before it, and no table or registered class decides it.
+
 ### The Art of Conquest module carries Art of Conquest's text of the marked functions
 
 - **Code:** the declarations of the game's variables that those texts use, marked `EE_DATA` (and the include of

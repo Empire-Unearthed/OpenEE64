@@ -798,6 +798,9 @@ void EECPAttackSubGroup::UpdateAreaEffect()
 // FUNCTION: EXE 0x45c925
 // Rebuilds the move mask from the units' terrain flags and stamps the player ID; the mask is ANDed with itself, so
 // the last unit read (index 0) decides it
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod prepares a sub-group's members before its move mask
+// is rebuilt, or builds the mask its own way (Age of AI: takes the member records that hold no unit out first)
+EE_OVERRIDABLE(ai)
 void EECPAttackSubGroup::BuildMoveMask()
 {
     memset(this->mFlags.mFlags, 1, sizeof(this->mFlags.mFlags));
@@ -1659,6 +1662,10 @@ void EECPAttackSubGroup::PickByUpgrade(std::vector<EECPAttackSubGroupUnit*>& out
 
 // FUNCTION: EXE 0x45e7f9
 // Gives a living, placed, enabled unit the goal and starts the action, counting the update; returns false otherwise
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player refuses or changes an order a
+// sub-group gives one of its units (Age of AI: refuses it while its own landing, fleet, massing, expansion, cover or
+// transport code holds the unit, may redirect a march, and counts the orders given)
+EE_OVERRIDABLE(ai)
 bool EECPAttackSubGroup::GiveGoal(EEComplexUnit* inUnit, EEUnitGoal* inGoal, bool inKeepCurrent, long inAction)
 {
     bool theResult = false;

@@ -920,6 +920,9 @@ void EECPResourceManager::GetUnfinishedFarms(long inMax, std::vector<EEComplexUn
 
 // FUNCTION: EXE 0x490a63
 // Collects up to a count of the player's built farms that nobody works
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player chooses which idle farms may take
+// gatherers (Age of AI: takes the farms it holds dangerous out of the list for its players)
+EE_OVERRIDABLE(ai)
 void EECPResourceManager::GetIdleFarms(long inMax, std::vector<EEComplexUnit*>& outUnits)
 {
     std::deque<EEComplexUnit*>::iterator it;
@@ -1341,6 +1344,10 @@ long EECPResourceManager::Save(unsigned long inMajorVersion, unsigned long inMin
 // FUNCTION: EXE 0x4916e6
 // Loads as many gatherers as fit on a transport and ships them to a resource to gather it; returns true even
 // when the transport cannot unload there
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player ferries its gatherers to a resource
+// its own way, or not at all (Age of AI: leaves the game's ferry out for an outpost ferry, a transport it commands
+// itself or a landing's transport)
+EE_OVERRIDABLE(ai)
 bool EECPResourceManager::FerryGatherers(std::vector<EEComplexUnit*>& inUnits, EEComplexUnit* inTransport, EEUnit* inResource)
 {
     std::vector<EEComplexUnit*> theUnits;
@@ -1380,6 +1387,10 @@ bool EECPResourceManager::FerryGatherers(std::vector<EEComplexUnit*>& inUnits, E
 // FUNCTION: EXE 0x491965
 // Handles an idle transport: idles its loading citizens and unloads its cargo at the rendezvous, or re-queues a
 // detached transport's unload
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player decides what a transport whose goal
+// is done does next (Age of AI: lets a ferry's or a landing's transport repeat its unload only where the mod itself
+// is unloading)
+EE_OVERRIDABLE(ai)
 void EECPResourceManager::TransportIdle(EEComplexUnit* inUnit)
 {
     std::vector<EEComplexUnit*> theUnits;
@@ -1441,6 +1452,9 @@ void EECPResourceManager::RemoveCosts(EETechTreeNode* inNode, long inCount)
 // Splits the gatherers over the resources by their needs, capped by the resource units available; returns true
 // if any wanted count changed
 // DEVIATION (AoC as a mod): Art of Conquest's text, in both games (Empire Earth.exe 0x48d0a2)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player sets the wanted gatherers per
+// resource its own way (Age of AI: writes its own targets over the game's for its players)
+EE_OVERRIDABLE(ai)
 bool EECPResourceManager::UpdateWantedGatherers()
 {
     long theTotal = 0;
@@ -1502,6 +1516,10 @@ bool EECPResourceManager::UpdateWantedGatherers()
 // FUNCTION: EXE 0x491d34
 // Periodically recomputes the wanted gatherers, reassigns gatherers and prunes depleted animals and fish;
 // initialises the drop site classes and timers on the first call
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player does its own work at this place of
+// the AI turn, between the unit manager's and the build manager's updates (Age of AI: sets a player up on its first
+// turn, runs the game's update, then its own turn for that player)
+EE_OVERRIDABLE(ai)
 void EECPResourceManager::Update(unsigned long inTime)
 {
     EEComputerPlayer* thePlayer = this->mManager->mPlayer;

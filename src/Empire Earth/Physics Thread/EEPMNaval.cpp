@@ -34,6 +34,7 @@
 #include "ee/EEEffectManager.h"
 #include "ee/EEPhysicsModel.h"
 #include "ee/EEMathInline.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 static const float kPMFiveDegrees = 0.08726647f;   // 0x4428fc (unit-local const: PushMoving's heading test; provisional name)
 static const float kPMContactWindow = 0.25f;   // 0x442900 (unit-local const: PushMoving's contact-time tests; provisional name)
@@ -121,6 +122,10 @@ void EEPMNaval::ApplyBob(EEComplexUnit* inUnit)
 // Turns the ship toward the unit it attacks or heals (or its goal location) while braking to a stop,
 // and bobs it; a ship with model parts only spins its turn down
 // port: theSpeed is a double: the original keeps it on the x87 stack, unrounded
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod steps a ship that stops and turns toward its target
+// its own way, or leaves the ship as it is for the step
+// (Age of AI: leaves a ship whose goal is gone standing for the step, where the game's text reads through the goal)
+EE_OVERRIDABLE(simulation)
 void EEPMNaval::Step1(EEComplexUnit* inUnit)
 {
     GETransformation theTransformation(inUnit->mPhysicalModel.GetLocation());

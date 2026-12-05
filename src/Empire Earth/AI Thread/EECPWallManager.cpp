@@ -70,6 +70,7 @@
 #include "ee/EECPUnitManager.h"
 #include "ee/EECPResourceCenter.h"
 #include "ee/EECPWallManager.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 // The area utilities this unit calls (cdecl; outside its range; argument meanings inferred) (provisional names)
 // 0x24b794: the tiles on the line inFrom..inTo
@@ -1047,6 +1048,10 @@ void EECPWallManager::UnitLost(EEComplexUnit* inUnit, bool inSwapped)
 // FUNCTION: EXE 0x49f244
 // Fills the wall size table once; from the Copper age on turns a finished path request into a wall (larger
 // size on failure), or every 30 s starts the next planned wall once the last gate stands
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player plans and starts its walls its own
+// way, or builds none (Age of AI: leaves the game's wall building out for the players it leads unless its setting
+// asks for the game's walls)
+EE_OVERRIDABLE(ai)
 void EECPWallManager::Update(unsigned long inTime)
 {
     std::vector<EEUnit*> theUnits;

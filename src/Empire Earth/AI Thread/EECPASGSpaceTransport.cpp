@@ -54,6 +54,7 @@
 #include "ee/EECPAttackFormation.h"
 #include "ee/EEUGLocation.h"
 #include "ee/EEUGUnloadTransport.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 // FUNCTION: EXE 0x450e0d
 // Moves the sub-group to a random tile within 5 tiles of its current position
@@ -110,6 +111,10 @@ void EECPASGStats::Compute(std::vector<EECPAttackSubGroupUnit*>& inUnits)
 // Adds one unit: attackers, influence, attack, hit points, range and speed totals, calamity casters, priests
 // (the family priest), citizens and prophets
 // DEVIATION (AoC as a mod): one text, in both games (Empire Earth.exe 0x450554)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod decides which members count in a sub group's
+// statistics
+// (Age of AI: leaves a member record without a unit out of the sums, which this text reads unchecked)
+EE_OVERRIDABLE(ai)
 void EECPASGStats::Add(EEComplexUnit* inUnit)
 {
     EEUnitClassUpgrade* theStats = inUnit->mStats;

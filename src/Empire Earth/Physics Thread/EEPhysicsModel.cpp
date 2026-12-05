@@ -273,6 +273,11 @@ void EEPhysicsModel::TurnTowardAngle(EEComplexUnit* inUnit, float inCurrent, flo
 // FUNCTION: EXE 0x554a25
 // Turns the unit from its current heading toward the bearing from inFrom to inTo (as TurnTowardAngle)
 // port: theHeading is a double: the original keeps it on the x87 stack, unrounded
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod turns a unit toward a point of its own choosing in
+// place of the one the model asked for
+// (Age of AI: aims land units and ships at their formation point or at a point ahead on the route, so they round
+// corners in arcs)
+EE_OVERRIDABLE(simulation)
 void EEPhysicsModel::TurnToward(EEComplexUnit* inUnit, const GE3DPoint& inFrom, const GE3DPoint& inTo, float* outA, float* outB, float* outC, bool inUseFacingOffset)
 {
     GEVector theForward(0.0f, 1.0f, 0.0f);
@@ -325,6 +330,11 @@ void EEPhysicsModel::SteadyTurn(EEComplexUnit* inUnit, float* outA, float* outB,
 // port: theResult is a double and is returned as one: the original computes it on the x87 stack and returns it there,
 // unrounded
 // port: theSpeed is a double: the original keeps it on the x87 stack, unrounded
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod gives a unit's new speed by its own rule, or changes
+// the distance and the speed the game's rule works with
+// (Age of AI: a unit of a march takes the march's speed with catch-up; a ship passing on to a queued move is given
+// the way beyond the leg's end)
+EE_OVERRIDABLE(simulation)
 double EEPhysicsModel::Accelerate(EEComplexUnit* inUnit, float inDistance, float inTurn)
 {
     double theSpeed = inUnit->GetVelocity();
@@ -369,6 +379,11 @@ float EEComplexUnit::GetAcceleration()
 // Returns the unit's speed mode: 3 accelerate, 2 hold, 4 brake (a sharp turn, within braking distance of the
 // path's end, or faster than the slope allows)
 // port: theSpeed, theDecel, theSlide are doubles: the original keeps them on the x87 stack, unrounded
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod decides by its own rule whether a unit speeds up,
+// holds or brakes
+// (Age of AI: a ship whose waypoint lies more than 45 degrees off the bow keeps the speed of the widest turning
+// circle that reaches it)
+EE_OVERRIDABLE(simulation)
 long EEPhysicsModel::SpeedMode(EEComplexUnit* inUnit, float inDistance, float inTurn)
 {
     float theStep = gPhysics->mTickSeconds;
@@ -1016,6 +1031,11 @@ void EEPhysicsModel::Move(EEComplexUnit* inUnit)
 // push; a resting or non-collidable unit gets its collision timer cleared
 // DEVIATION (AoC as a mod): Art of Conquest's text, in both games (Empire Earth.exe 0x549e61)
 // port: theRoll is a double: the original keeps it on the x87 stack, unrounded
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod resolves a unit's contacts with other units after its
+// step its own way
+// (Age of AI: separates moving ships, submarines and land units hull against hull and pushes them by the model's
+// Move; the rest take the game's)
+EE_OVERRIDABLE(simulation)
 void EEPhysicsModel::AfterStep(EEComplexUnit* inUnit)
 {
     // DEVIATION (AoC as a mod): a roll levels toward zero (Art of Conquest's member, written by Art of Conquest's code

@@ -201,6 +201,9 @@ EEComputerPlayer::~EEComputerPlayer()
 
 // FUNCTION: EXE 0x42d1a5
 // Adds a resource amount to the player and records it as spent with the AI's resource manager
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod keeps its own account of what a computer player earns
+// (Age of AI: after the game's text, books the income to its own accounts)
+EE_OVERRIDABLE(ai)
 void EEComputerPlayer::AddResource(long inIndex, long inAmount)
 {
     EEPlayer::AddResource(inIndex, inAmount);
@@ -210,6 +213,9 @@ void EEComputerPlayer::AddResource(long inIndex, long inAmount)
 // FUNCTION: EXE 0x42d1c7
 // Sets the AI's population cap: its own limit if another team is winning by wonders or in deathmatch,
 // else a weighted average of its own limit and the largest human population, scaled by difficulty
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player sets its population cap by its own
+// rule (Age of AI: gives a player whose difficulty does not follow the humans the game's plain limit)
+EE_OVERRIDABLE(ai)
 void EEComputerPlayer::WorkOutPopulation()
 {
     float theOtherWeight = gCPBehaviors[kCPBehaviorPopulationCapOtherWeight].mFloatValue;
@@ -688,6 +694,10 @@ void EEComputerPlayer::FlagGroup()
 // FUNCTION: EXE 0x42e851
 // Kills or queues the AI's highest-scoring units until the scorer's population count is met, within the
 // citizen and transport quotas; returns the number of units chosen
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player chooses which of its own units it
+// gives up to make room, or gives up none (Age of AI: keeps the naval maintenance from giving up units while its
+// fleet leads the warships)
+EE_OVERRIDABLE(ai)
 long EEComputerPlayer::ChooseUnitsToKill(EEAIFOUnitsToKillScoringBase& inScorer, bool inKill)
 {
     std::multimap<long, EEComplexUnit*, std::greater<long> > theScores;
@@ -1058,6 +1068,9 @@ bool EEComputerPlayer::CanAfford(EETechnology* inTechnology, long inUnitType, lo
 
 // FUNCTION: EXE 0x42f064
 // When another player is in a later epoch, pulls the AI's next epoch advance forward to a random catch-up time
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod's computer player answers another player's new epoch
+// its own way (Age of AI: leaves the catch-up out for a player it paces by its own timer)
+EE_OVERRIDABLE(ai)
 void EEComputerPlayer::CatchUpEpoch(EEPlayer* inPlayer)
 {
     unsigned long theNext = this->mCivilizationManager->mNextEpochAdvanceTime;
@@ -5025,6 +5038,9 @@ void EEComputerPlayer::TakeResource(long inIndex, long inAmount)
 
 // FUNCTION: EXE 0x43ed98
 // Pays for a technology, except epoch advances, which are free for the computer player
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod keeps its own account of what a computer player pays
+// (Age of AI: compares the stock before and after each payment, counts the payments and sums what was spent)
+EE_OVERRIDABLE(ai)
 void EEComputerPlayer::Pay(EETechnology* inTechnology, long inUnitType, float inFraction)
 {
     if (inTechnology->mData->mID < kTechEpochPrehistoric || inTechnology->mData->mID >= gEpochCount)
@@ -5150,6 +5166,10 @@ void EEComputerPlayer::EpochMediaUnloaded(long inEpoch)
 // FUNCTION: EXE 0x43f175
 // Runs the AI tick: one-time start-up on the first call, then the enable, attack-state, population and
 // expansion timers and the manager updates; finally kills the units queued as stranded
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod plays a computer player's whole turn its own way, or
+// prepares the game's (Age of AI: plays the turn of the players it leads itself; for the others clears the scenario
+// flag while the game's turn runs, so that they plan in a scenario as in a skirmish)
+EE_OVERRIDABLE(ai)
 void EEComputerPlayer::Update(unsigned long inTime)
 {
     UWideString theUnused1;

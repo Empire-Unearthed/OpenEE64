@@ -304,6 +304,7 @@ UString GetDateText()
 #include "ee/EEStringIDs.h"
 #include "ee/RTSGraphics.h"
 #include "ee/EEGraphics.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 class EEGameState;
 extern EEGameState gGameState;
 long MuteForSaveLoad(bool inLoading, bool inQuiet);                  // 0x14d195 (mutes the sound before a save/load)
@@ -363,6 +364,11 @@ long EELoadSavedGameFile(const UString& inFileName, bool inFlag1, bool inFlag2, 
 // FUNCTION: EXE 0x54d066
 // Saves the game to a file in a directory with the sound muted; returns the first error
 // the original reads the physics CT count into a local it never uses (0x14d080; a discarded getter call is elided)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod does its own work around a save of the game, before
+// the game writes it and after
+// (Age of AI: copies the file and folder names, puts the local player back as the computer's own player for the save,
+// and after a save that succeeded writes its own state file beside it)
+EE_OVERRIDABLE(simulation)
 long SaveGame(const UString& inFileName, unsigned long inTime, bool inFlag, UString inDescription)
 {
     FSFileSpec theFile;

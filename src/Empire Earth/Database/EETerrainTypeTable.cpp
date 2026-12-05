@@ -101,10 +101,14 @@ void EETerrainTypeTable::Unload()
 #include "ee/RTSWorld.h"
 #include "ee/EEWorld.h"
 #include "ee/EEGlobalConstants.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 // FUNCTION: EXE 0x4dbe44
 // Returns the damage factor of an attack kind against a unit class (its family row), 0 when it cannot be attacked or a
 // player is missing; the base table unless exactly one player (player 0 aside) is human, then a twin by difficulty
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod gives an attack kind's damage factor against a unit
+// class by its own rule (Age of AI: the plain table's entry times its factor for the difficulty, whoever hits whom)
+EE_OVERRIDABLE(simulation)
 float EEToHitTable::GetAttackFactor(long inKind, EEUnitClass* inClass, unsigned long inPlayer, unsigned long inTargetPlayer)
 {
     long theRow = inClass->mFamily;

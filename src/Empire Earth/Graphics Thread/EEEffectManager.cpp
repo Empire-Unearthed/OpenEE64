@@ -102,6 +102,7 @@
 #include "ee/EEE3DRain.h"
 #include "ee/EEE3DPulseCannonBall.h"
 #include "ee/EEE3DParticle.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 // SYNTHETIC: EXE 0x5054ec
 // SYNTHETIC: EXE 0x5054f6
@@ -569,6 +570,9 @@ static EEEffect* EEMakePoint3DPulseCannonBall(EEUnit* inUnit, GE3DPoint& inLocat
 // Creates, sets up and registers a unit-to-point effect (muzzle blast, projectile, tracer beam,
 // command confirmation, pulse cannon ball); returns 10 for other kinds or a missing unit, else SetUp's result
 // DEVIATION (AoC as a mod): one text, in both games (Empire Earth.exe 0x4fb6d4)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod sees or replaces a unit-to-point effect as it is
+// made (Age of AI: notes the command confirmation effect of a click, to show its own circles per transport instead)
+EE_OVERRIDABLE(simulation)
 long EEEffectManager::CreateEffect(EEUnit* inUnit, GE3DPoint& inLocation, EEGraphicEffect* inEffect,
                                    EEEffectHandle* outHandle, long inUnknown)
 {

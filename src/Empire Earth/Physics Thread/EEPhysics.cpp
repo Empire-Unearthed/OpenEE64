@@ -1255,6 +1255,10 @@ static const float kWindDrift = 0.005f;   // 0x442370 (unit-local const: the win
 // Advances the day/night clock (when it runs) and the wind direction's random walk, then ticks the environment
 // EEEnvironmentManager::Tick is an out-of-line member defined at the end of this file (0x55439f)
 // port: theTime, theTimeOfDay, theElapsed are doubles: the original keeps them on the x87 stack, unrounded
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod sets the hour and the day/night clock before the
+// game's day and wind step, or steps them its own way
+// (Age of AI: at the first step of a random map game sets its start hour and switches the day/night clock on)
+EE_OVERRIDABLE(simulation)
 void EEPhysics::UpdateWeather()
 {
     GETransformation theTransformation;

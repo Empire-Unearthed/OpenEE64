@@ -92,6 +92,7 @@
 #include "ee/EEStartingResources.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EETechTreeTechID.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 static unsigned long sStartTime;           // 0x562fd0: the lobby's Start time (provisional name)
 static long sPlayerTypeMenus[16];        // 0x562f90: the menu each slot's type box holds (provisional name)
 // .data 0x4c6474..0x4c64b0: the string ids of the lobby's difficulty, (unused) 0x4c6480, speed and game type lists
@@ -412,6 +413,10 @@ long EEUIELEStart::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 // FUNCTION: EXE 0x5da876
 // Checks whether the game may start (load file opens and matches; two players and a human; unique human colours; not
 // all one team; everyone ready; no file transfers left), showing the reason when not
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod adds to the check that lets the host start the game
+// from the lobby
+// (Age of AI: when the check passes for its map type with several humans, sends the host's map options first)
+EE_OVERRIDABLE(presentation)
 bool LobbyCheckStart()
 {
     EEGameOptions theOptions;
@@ -810,6 +815,10 @@ long EEUIELEChangeVictory::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 // FUNCTION: EXE 0x5db6ec
 // Refreshes the visible lobby: trims the end-epoch list, selects the end epoch, hooks up the local slots' (and the
 // host's option) events and enables the form
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod adds controls of its own to the lobby each time the
+// game refreshes it
+// (Age of AI: makes its options button when the form has none, then fits the map type list and the button)
+EE_OVERRIDABLE(presentation)
 void LobbyUpdateForm()
 {
     UIForm* theForm = gUIManager->GetFormByID(kFormLobby);
@@ -2055,6 +2064,10 @@ void LobbyShowTransferProgress(const unsigned char& inSlot, const unsigned char&
 
 // FUNCTION: EXE 0x5df1cc
 // Opens the lobby as a multiplayer host: fills the boxes, hooks up Cancel, Start and chat, shows Start, starts pinging
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod does its own set-up as the lobby opens for a
+// multiplayer host
+// (Age of AI: notes that this PC hosts and forgets an earlier lobby's host options, then refits its options button)
+EE_OVERRIDABLE(presentation)
 long EEUIELEActivateMultiPlayerServer::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 {
     inForm->GetEntityGroup(1)->Disable();
@@ -2177,6 +2190,10 @@ void LobbyOpen(UIForm* inForm)
 
 // FUNCTION: EXE 0x5df874
 // Opens the lobby as a multiplayer client: fills the boxes, hooks up Cancel and chat, hides Start, leaves the WON room
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod does its own set-up as the lobby opens for a
+// multiplayer client
+// (Age of AI: notes that this PC joined, so its options button stays hidden, and forgets an earlier lobby's options)
+EE_OVERRIDABLE(presentation)
 long EEUIELEActivateMultiPlayerClient::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 {
     inForm->GetEntityGroup(1)->Disable();
@@ -2207,6 +2224,11 @@ long EEUIELEActivateMultiPlayerClient::ProcessEvent(UIForm* inForm, UIEntity* in
 
 // FUNCTION: EXE 0x5df9e8
 // Opens the lobby for single player: fills the boxes, hooks up Cancel and Start and hides the chat, ready and ping
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod does its own set-up as the lobby opens for single
+// player
+// (Age of AI: notes a single-player set-up and forgets an earlier lobby's host options, then refits its options
+// button)
+EE_OVERRIDABLE(presentation)
 long EEUIELEActivateSinglePlayer::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 {
     inForm->GetEntityGroup(1)->Disable();
@@ -2342,6 +2364,10 @@ long EEUIELEGameMapSize::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 // FUNCTION: EXE 0x5dfff4
 // Handles the game type box: scenario or saved game opens the load screen, random map clears the loaded game, sends
 // it and redraws the lobby
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod follows a change of the lobby's game type box with
+// its own controls
+// (Age of AI: refits the map type list's width and shows or hides its options button)
+EE_OVERRIDABLE(simulation)
 long EEUIELEGameType::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 {
     EEGameOptionsPlayer thePlayer;
@@ -2561,6 +2587,11 @@ long EEUIELEGameResources::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 
 // FUNCTION: EXE 0x5e0831
 // Sets the random map type from its box and sends the change
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod follows a change of the lobby's map type box with its
+// own controls
+// (Age of AI: shows its options button beside the list when its map type is chosen, else gives the list its width
+// back)
+EE_OVERRIDABLE(simulation)
 long EEUIELEGameMapType::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 {
     UWideString theName;

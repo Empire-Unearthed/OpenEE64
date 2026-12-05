@@ -25,6 +25,7 @@
 #include "ee/EEDoppelgangerManager.h"
 #include "ee/EEGlobalConstants.h"
 #include "ee/EEAIKindIDs.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 // unit-local constants (.rdata next to RTSMap's vtable 0x441d94: 0x441d8c before it, 0x441dbc after it)
 const float kFlatSlope = 0.7f;              // 0x441d8c (IsTileFlat)
 const float kNegativeHeightEpsilon = -0.01f;   // 0x441dbc (SmoothVertex)
@@ -729,6 +730,9 @@ void RTSMap::FogSeen(EEPlayer* inPlayer)
 
 // FUNCTION: EXE 0x52377f
 // Marks every unexplored tile as explored for the player (reveals the map)
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod decides which players have the unexplored map shown
+// to them (Age of AI: leaves the map unexplored for its own computer players at their first update)
+EE_OVERRIDABLE(simulation)
 void RTSMap::ExploreUnseen(EEPlayer* inPlayer)
 {
     for (long theX = 0; theX < this->mSize; theX++) {

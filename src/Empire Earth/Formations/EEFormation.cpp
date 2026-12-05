@@ -59,6 +59,7 @@
 #include "ee/EEFWedge.h"
 #include "ee/EEFDeepWedge.h"
 #include "ee/EEFShallowWedge.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 // FUNCTION: EXE 0x4ddcc6
 // Creates the formation of a type: 0-3 short, long, loose, staggered line; 4-5 deep, shallow wedge;
@@ -97,6 +98,9 @@ EEFormation* EEFormation::Create(long inType)
 
 // FUNCTION: EXE 0x4dddd5
 // Collects the group's units and places them into formation slots
+// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod places a group's units in their formation its own
+// way (Age of AI: lays the filled slots out again by each unit's size and rank, and sets their places and headings)
+EE_OVERRIDABLE(simulation)
 void EEFormation::Arrange(EEGroup* inGroup, std::vector<EEFormationSlot>& outSlots)
 {
     std::vector<EEComplexUnit*> theUnits;
