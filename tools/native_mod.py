@@ -25,10 +25,10 @@ import ee
 import override_entry
 import override_texts
 
-# A native module's units, by suffix (a C or other C++ unit is refused, not left out unbuilt), and what of a mod's
-# folder is the module's source and so not copied into the built mod
-NATIVE_UNIT_SUFFIXES = (".cpp",)
-NATIVE_OTHER_UNIT_SUFFIXES = (".c", ".cc", ".cxx", ".c++", ".cp", ".m", ".mm")
+# A native module's units, by suffix: C++ and C (another language's unit is refused, not left out unbuilt), and what
+# of a mod's folder is the module's source and so not copied into the built mod
+NATIVE_UNIT_SUFFIXES = (".cpp", ".c")
+NATIVE_OTHER_UNIT_SUFFIXES = (".cc", ".cxx", ".c++", ".cp", ".m", ".mm")
 NATIVE_SOURCE_SUFFIXES = (*NATIVE_UNIT_SUFFIXES, ".h", ".hpp", ".hxx", ".hh", ".inl", ".obj", ".o", ".lib", ".pdb",
                           ".exp", ".build")
 # A native module's build description, in its mod's folder (not copied into the built mod either): its line
@@ -39,7 +39,13 @@ NATIVE_SOURCE_SUFFIXES = (*NATIVE_UNIT_SUFFIXES, ".h", ".hpp", ".hxx", ".hh", ".
 # would write what the other half cannot read). A function is its qualified name, or its decorated name where the
 # qualified one names overloads (Microsoft's: on Linux and macOS the Itanium name of the same overload is taken,
 # marked_name); its line Same = <functions, with commas> names callees one text for their callers and its line
-# Required = <functions, with commas> the functions the module must carry: one not carried fails the build
+# Required = <functions, with commas> the functions the module must carry: one not carried fails the build.
+# How the module's own units are compiled (unit_options): its line Access = all compiles its C++ units with every
+# member of the game's classes reachable, private and protected too (a module that reads the game's objects as they
+# are); Include = <folders, with commas>, relative to the mod's folder, are searched for its units' headers after
+# the mod's folder; CFlags = <flags> are given to its C units after the platform's own, in clang's spelling (a C
+# unit is compiled as standard C with the platform's C compiler and the game's float model, none of the game's C++
+# dialect)
 NATIVE_DESCRIPTION = "module.build"
 
 
@@ -65,7 +71,7 @@ def mod_ini_value(path, key):
 
 
 def native_units(folder):
-    """The native module of the mod folder `folder` -> its mod.ini's [Mod] Native and its units (every .cpp below
+    """The native module of the mod folder `folder` -> its mod.ini's [Mod] Native and its units (every .cpp and .c below
     the folder); exits when it has no Native or a unit of another language."""
     folder = pathlib.Path(folder)
     name = mod_ini_value(folder / "mod.ini", "Native") if (folder / "mod.ini").exists() else None
@@ -73,7 +79,7 @@ def native_units(folder):
         sys.exit(f"{folder / 'mod.ini'}: no [Mod] Native = <name>")
     other = sorted(f for f in folder.rglob("*") if f.is_file() and f.suffix.lower() in NATIVE_OTHER_UNIT_SUFFIXES)
     if other:
-        sys.exit(f"{folder}: a native module's units are {', '.join(NATIVE_UNIT_SUFFIXES)} files; not built: "
+        sys.exit(f"{folder}: a native module's units are {' and '.join(NATIVE_UNIT_SUFFIXES)} files; not built: "
                  + ", ".join(str(f.relative_to(folder)) for f in other))
     return name, sorted(f for f in folder.rglob("*") if f.is_file() and f.suffix.lower() in NATIVE_UNIT_SUFFIXES)
 
@@ -90,6 +96,26 @@ def native_description(folder):
             if line and line[0] not in ";#" and eq:
                 out[k.strip().lower()] = v.strip()
     return out
+
+
+def unit_options(folder):
+    """How the native module of the mod folder `folder` compiles its own units, from its build description ->
+    {"access": its C++ units reach every member, "include": its include folders (absolute), "cflags": its C units'
+    own flags}; exits on an Access other than all."""
+    folder = pathlib.Path(folder)
+    description = native_description(folder)
+    access = description.get("access", "").lower()
+    if access not in ("", "all"):
+        sys.exit(f"{folder / NATIVE_DESCRIPTION}: Access = {description['access']}: the one value is all")
+    return {"access": access == "all",
+            "include": [str((folder / d.strip()).resolve()) for d in description.get("include", "").split(",")
+                        if d.strip()],
+            "cflags": description.get("cflags", "").split()}
+
+
+def is_c_unit(src):
+    """Whether a native module's unit is C (else C++)"""
+    return pathlib.Path(src).suffix.lower() == ".c"
 
 
 def native_view(rel):

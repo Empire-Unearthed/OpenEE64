@@ -1327,7 +1327,9 @@ def posix_module(t, out, folder, game_inc, opt, state=None):
     game = [i for i in game_inc if pathlib.Path(i) not in eex]
 
     import build as records
-    steps_state = None if state is None else records.digest(state, [str(o) for o in opt], str(folder))
+    options = native_mod.unit_options(folder)
+    steps_state = None if state is None else records.digest(state, [str(o) for o in opt], str(folder),
+                                                            json.dumps(options, sort_keys=True))
 
     class PosixModule(native_mod.Platform):
         itanium = True
@@ -1341,15 +1343,22 @@ def posix_module(t, out, folder, game_inc, opt, state=None):
         marked = json.loads((out / "overridable.json").read_text())
 
         def head(self, src, view, includes, ir_input=False):
-            flags = " ".join(f for f in ee.MODULE_FLAGS[view].split() if f != "-DEE_STATIC") + " -DEE_MOD_NATIVE"
-            defs = ["-D" + d[2:] for d in verify.unit_flags(src, flags).split() if d.startswith(("-D", "/D"))]
+            folders = [f"-I{i}" for i in [pathlib.Path(src).parent, *eex, folder, *includes, *options["include"],
+                                          *game]]
             model = list(clang_build.FLOAT_MODEL)
             if t.os == "linux":
-                model += ["-D_GLIBCXX_BITS_SPECFUN_H=1", "-fPIC"]
+                model += ["-fPIC"]
+            if native_mod.is_c_unit(src):   # standard C with the game's float model and the module's CFlags
+                return [t.clang(cxx=False), *t.base_flags(), "-x", "c", "-std=gnu17", *opt, "-g", "-w", "-fwrapv",
+                        *model, "-DNDEBUG", "-DEE_MOD_NATIVE", *folders, *options["cflags"]]
+            flags = " ".join(f for f in ee.MODULE_FLAGS[view].split() if f != "-DEE_STATIC") + " -DEE_MOD_NATIVE"
+            defs = ["-D" + d[2:] for d in verify.unit_flags(src, flags).split() if d.startswith(("-D", "/D"))]
+            if t.os == "linux":
+                model += ["-D_GLIBCXX_BITS_SPECFUN_H=1"]
             lang = ["-x", "ir"] if ir_input else ["-x", "c++", "-std=c++17"]
             return [t.clang(cxx=True), *t.base_flags(), *lang, *opt, "-g", "-w", "-fno-strict-aliasing", "-fwrapv",
-                    *model, "-U__OPTIMIZE__", "-DNDEBUG", *game_dialect_flags(t, True), *defs,
-                    f"-I{pathlib.Path(src).parent}", *[f"-I{i}" for i in [*eex, folder, *includes, *game]]]
+                    *model, "-U__OPTIMIZE__", "-DNDEBUG", *game_dialect_flags(t, True), *defs, *folders,
+                    *(["-fno-access-control"] if options["access"] else [])]
 
         def step(self, cmd, src=None, listed=None):
             """listed: the files the step included (the compiler's dependency file), written there as a JSON list;
