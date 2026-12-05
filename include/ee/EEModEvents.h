@@ -57,7 +57,12 @@
 // objects.
 //
 // No notification is announced while a saved game loads (gLoadingSavedGame), so its handler never meets a half-loaded
-// game. A question is asked during the load too: its answer is part of the value the game computes, and the value has
+// game. The game sets the flag while a scenario or a campaign's scenario loads too (players_created is not heard for
+// one). What a mod hears around a load is the game's flow: game_started or game_loaded, exactly one of the two for
+// every game that begins, where its load is over and the flag false again; game_saving before a game is written;
+// tick_end after each tick.
+//
+// A question is asked during the load too: its answer is part of the value the game computes, and the value has
 // to be the mod's whenever the game computes it. That the load never computes a tech's cost (EETechTreeNode::GetCost,
 // tech_cost) or a hit's damage (EEUnitClass::ApplyHit, damage_dealt) cannot be shown: GetCost is asked by the AI,
 // the interface and the payments, and the load runs the world's start and its tech trees' research under the flag.
@@ -119,6 +124,10 @@ enum EEModEventID {
     kModEventEditorGamePageLoaded,
     kModEventEditorGamePageSaved,
     kModEventEditorGamePageClosed,
+    kModEventGameStarted,
+    kModEventGameLoaded,
+    kModEventGameSaving,
+    kModEventTickEnd,
     kModEventCount
 };
 
@@ -161,9 +170,9 @@ bool EEModIsInScenarioEditor();
 // interface asks them as well (tech_cost, can_afford, can_convert)
 bool EEModIsAskedBySimulationToo(const char* inName);
 
-// Announces an event its handlers are given nothing for (lobby_key_needed, players_created): the running mods'
-// handlers of it are called -> how many were called; 0 for an event that has arguments. A handler that fails is
-// logged (Mods\mods.log) and the rest still run.
+// Announces an event its handlers are given nothing for (lobby_key_needed, players_created, the game's flow:
+// game_started, game_loaded, game_saving, tick_end): the running mods' handlers of it are called -> how many were
+// called; 0 for an event that has arguments. A handler that fails is logged (Mods\mods.log) and the rest still run.
 unsigned long EEModFireEvent(const char* inName);
 
 // The native module's function of each event (what EEModHandler::mFunction is, cast back) and the game's call that
@@ -213,6 +222,11 @@ typedef void (*EEModUnitActionChangingFunction)(EEComplexUnit* inUnit, long inAc
 typedef void (*EEModEditorGamePageMadeFunction)(EESEGamePage* inPage, UIForm* inForm, unsigned long& ioIndex,
                                                 GE2DPoint& ioPlace);
 typedef void (*EEModEditorGamePageFunction)(EESEGamePage* inPage);
+// The game's flow: each is given nothing (the world is gWorld, the tick's time gPhysics->mGameTime)
+typedef void (*EEModGameStartedFunction)();
+typedef void (*EEModGameLoadedFunction)();
+typedef void (*EEModGameSavingFunction)();
+typedef void (*EEModTickEndFunction)();
 
 void EEModAnnounceUnitPlaced(EEUnit* inUnit);
 void EEModAnnounceUnitCompleted(EEComplexUnit* inUnit);
@@ -253,6 +267,22 @@ void EEModAnnounceEditorGamePageMade(EESEGamePage* inPage, UIForm* inForm, unsig
 void EEModAnnounceEditorGamePageLoaded(EESEGamePage* inPage);
 void EEModAnnounceEditorGamePageSaved(EESEGamePage* inPage);
 void EEModAnnounceEditorGamePageClosed(EESEGamePage* inPage);
+// The game's flow. game_started and game_loaded: exactly one of the two for every game that begins (a saved game:
+// game_loaded; a random map, a scenario, a campaign's scenario, the scenario editor's test: game_started), announced
+// where the game's load is over: gLoadingSavedGame, which the game sets for a scenario and a campaign too, is false
+// again there, so neither tests it, and what the mods saved with a game is with its parts (ee/EEModSaveBlock.h:
+// EEModKeepSavedState). Neither is announced for a world the scenario editor opens or loads to edit: no game runs
+// there. By the thread that made the game ready (the data pre-loader's, or the interface's for the editor's test),
+// before the simulation's next tick, and under the world's write lock, as a tick's events are: inLocked says that
+// the caller holds it (as EEWorld::StartGame is told), else it is taken while the handlers run.
+void EEModAnnounceGameStarted(bool inLocked);
+void EEModAnnounceGameLoaded(bool inLocked);
+// before the game's bytes are made, by the thread that saves: the simulation's, between two ticks, for a game's save,
+// quick save and autosave (on every player's machine); the interface's for the scenario editor's saves of its
+// scenario, which are announced too. No test of gLoadingSavedGame: nothing is saved while a game loads
+void EEModAnnounceGameSaving();
+// after the world's flush at the tick's end; not while a saved game loads, as player_tick
+void EEModAnnounceTickEnd();
 
 // The lobby's CD key a running mod keeps for this player ([Lobby] CDKey in its Mods\<folder>.ini, the stored key's
 // bytes as hex digits; the last running mod that has one) -> false when none has. With one, the lobby uses it in

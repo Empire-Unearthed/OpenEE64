@@ -34,6 +34,7 @@ UWideString gLoadSaveErrorMessage;
 #include "ee/EEModSaveBlock.h"   // DEVIATION: the mods of a saved game
 #include "ee/EEModProperties.h"   // DEVIATION (AoC as a mod): the saved property store
 #include "ee/EEModSaveLayout.h"   // DEVIATION (AoC as a mod): the save layout of a running mod
+#include "ee/EEModEvents.h"   // DEVIATION (Age of AI, 2026-12-05): the mods' events
 #include "ee/EESaveGameFiles.h"
 
 // FUNCTION: EXE 0x54c741
@@ -271,6 +272,9 @@ long WriteSaveGame(const UString& inName, unsigned long inTime, FSFile& inFile, 
 {
     EEPSaveGameHeader theHeader;
     std::vector<FSPersistent*> theList;
+    // DEVIATION (Age of AI, 2026-12-05): the hook game_saving (ee/EEModEvents.h), before the game's bytes are made
+    if (gModHandlers[kModEventGameSaving] != NULL)
+        EEModAnnounceGameSaving();
     BuildSaveGameChunks(theList);
     FillSaveGameHeader(inName, theHeader, theList);
     theHeader.mChecksum = inTime;
@@ -463,6 +467,10 @@ long LoadIntoGame(FSFileSpec& inFile, bool inArg, EEGameState& ioState)
     if (theResult != kErrorOK)
         ESVERIFY_AT(::gResource->GetString(keeslSaveGameInvalid, ::gLoadSaveErrorMessage) == keseOK, 669);
     gLoadingSavedGame = false;
+    // DEVIATION (Age of AI, 2026-12-05): the hook game_loaded (ee/EEModEvents.h): the file's game is the world's now
+    // (under the world's lock, which a reload's caller holds: ReloadSavedGame)
+    if (inArg && theResult == kErrorOK && gModHandlers[kModEventGameLoaded] != NULL)
+        EEModAnnounceGameLoaded(true);
     return theResult;
 }
 

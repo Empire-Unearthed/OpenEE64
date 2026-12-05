@@ -18,6 +18,10 @@
 //   (g) the host's mDeclareProperty (ee/EEModProperties.h) refuses a field of this mod, a cosmetic one, from EEModMain,
 //       and any field from the handler of players_created (outside EEModMain); mGetProperty and mSetProperty refuse a
 //       field that is not the mod's. (A simulation mod's fields are the script probe's: tests/props_probe.)
+//   (h) the host's mKeepSavedState (ee/EEModSavedState.h) refuses the writer and the reader of this mod, a cosmetic
+//       one. (A simulation mod's saved state is the state probe's: tests/state_probe.)
+//   (i) the game's flow (ee/EEModEvents.h): the module's handlers of game_started and tick_end each say so the first
+//       time the game calls them, tick_end's also that game_started came before the first tick's end.
 #include <windows.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -26,6 +30,7 @@
 
 #include <new>
 #include <string>
+#include <vector>
 
 #include "lle/LowLevelEngine.h"
 #include "lle/UIEvent.h"
@@ -188,12 +193,47 @@ static void ProbePlayersCreated()
         "mSetProperty and mGetProperty of no field refused");
 }
 
+// (i) the module's handlers of game_started and tick_end: one line each, the first time
+static bool sGameStarted;
+static bool sTickEnded;
+
+static void ProbeGameStarted()
+{
+    if (!sGameStarted)
+        Say(!sTickEnded, "(i) the game called the module's handler of game_started, %s", sTickEnded ?
+            "AFTER a tick's end" : "before any tick's end");
+    sGameStarted = true;
+}
+
+static void ProbeTickEnd()
+{
+    if (!sTickEnded)
+        Say(sGameStarted, "(i) the game called the module's handler of tick_end, game_started %s before the first "
+            "tick's end", sGameStarted ? "heard" : "NOT heard");
+    sTickEnded = true;
+}
+
 static void ProbeEvents()
 {
     bool theRefused = !sHost->mOn(*sMod, "no_such_event", (EEModFunction)&ProbePlayersCreated);
     bool theTaken = sHost->mOn(*sMod, "players_created", (EEModFunction)&ProbePlayersCreated);
     Say(theRefused && theTaken, "(f) the host's mOn: an event there is not %s, players_created %s",
         theRefused ? "refused" : "taken", theTaken ? "taken" : "refused");
+    bool theStartTaken = sHost->mOn(*sMod, "game_started", (EEModFunction)&ProbeGameStarted);
+    bool theTickTaken = sHost->mOn(*sMod, "tick_end", (EEModFunction)&ProbeTickEnd);
+    Say(theStartTaken && theTickTaken, "(i) the host's mOn: game_started %s, tick_end %s",
+        theStartTaken ? "taken" : "refused", theTickTaken ? "taken" : "refused");
+}
+
+// (h) a writer and a reader of a saved state, which the host refuses a cosmetic mod: neither is ever called
+static void ProbeWriteState(std::vector<unsigned char>& outState)
+{
+    Say(false, "(h) the game called the writer of a cosmetic mod's saved state");
+}
+
+static void ProbeReadState(const unsigned char* inState, unsigned long inSize)
+{
+    Say(false, "(h) the game called the reader of a cosmetic mod's saved state");
 }
 
 static void ProbeVariables()
@@ -227,6 +267,8 @@ EE_MOD_EXPORT long EEModMain(const EEModHost* inHost, const EEMod& inMod)
     ProbeEvents();
     Say(ProbeRefusedProperty() == 3, "(g) from EEModMain of a cosmetic mod: mDeclareProperty refused, then mSetProperty "
         "and mGetProperty of no field refused");
+    Say(!inHost->mKeepSavedState(inMod, &ProbeWriteState, &ProbeReadState), "(h) from EEModMain of a cosmetic mod: "
+        "mKeepSavedState refused");
     char theSetting[64];
     inHost->mGetSetting(inMod, "unused", theSetting, sizeof(theSetting));
     Say(sFailures == 0, "%lu of the probes failed", sFailures);

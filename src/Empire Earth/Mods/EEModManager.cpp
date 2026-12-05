@@ -19,6 +19,7 @@
 #include "ee/EEModOverride.h"
 #include "ee/EEModProperties.h"
 #include "ee/EEModSaveLayout.h"
+#include "ee/EEModSavedState.h"
 
 EEModManager gModManager;
 
@@ -516,6 +517,7 @@ void EEModDropRegistrations(const std::string& inModID)
     EEModDropProperties(inModID);        // its fields of the saved property store, its script's and its module's
     EEModDropCivilizations(inModID);     // its script's civilization tags and traits
     EEModDropSaveLayout(inModID);        // its native module's save layout: the game writes its own again
+    EEModDropOwnState(inModID);          // its native module's writer and reader of its own saved state
     EEModDropOverrides(inModID);         // its native module's overrides: the game's own texts again (ee/EEModOverride.h)
 }
 
