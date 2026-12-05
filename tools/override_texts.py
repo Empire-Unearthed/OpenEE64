@@ -78,6 +78,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import game_switch
+import ee
 from ee import ROOT
 
 # A diagnostic of the compiler: file(line,col): error: text (and its notes)
@@ -146,6 +147,8 @@ def itanium_demangled(name):
     else:
         import subprocess
         tool = shutil.which("llvm-cxxfilt") or shutil.which("c++filt")
+        if tool is None and (ee.LLVM / "llvm-cxxfilt.exe").exists():   # (a Windows machine building for Linux)
+            tool = str(ee.LLVM / "llvm-cxxfilt.exe")
         if tool:
             r = subprocess.run([tool], input=name + "\n", capture_output=True, text=True)
             text = r.stdout.strip()

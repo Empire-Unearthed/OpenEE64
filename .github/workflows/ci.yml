@@ -102,6 +102,11 @@ jobs:
           restore-keys: build-windows-
       - name: Game
         run: python -I build.py --game ee -j 4
+      # which of the game's marked functions the module carries and which it leaves to the game, each with its
+      # reason (there when this run built the module): the three systems' lists should agree
+      - name: What the Art of Conquest module carries
+        shell: bash
+        run: python -I tools/override_texts.py list build/clang-ee || true
       # (without the module's work folder: its build starts that one anew whenever it runs)
       - name: The module's work folder left out (develop)
         if: github.ref == 'refs/heads/develop'
@@ -186,6 +191,11 @@ jobs:
           restore-keys: build-macos-
       - name: Game
         run: python3 -I tools/xbuild.py game --game ee -j 4 --incremental
+      # which of the game's marked functions the module carries and which it leaves to the game, each with its
+      # reason (there when this run built the module): the three systems' lists should agree
+      - name: What the Art of Conquest module carries
+        shell: bash
+        run: python3 -I tools/override_texts.py list build/xbuild/macos-arm64/game || true
       # (without the module's work folder: its build starts that one anew whenever it runs)
       - name: The module's work folder left out (develop)
         if: github.ref == 'refs/heads/develop'
@@ -287,6 +297,11 @@ jobs:
           restore-keys: build-linux-
       - name: Game
         run: python3 -I tools/xbuild.py game --game ee -j 4 --incremental
+      # which of the game's marked functions the module carries and which it leaves to the game, each with its
+      # reason (there when this run built the module): the three systems' lists should agree
+      - name: What the Art of Conquest module carries
+        shell: bash
+        run: python3 -I tools/override_texts.py list build/xbuild/linux-x86_64/game || true
       # (without the module's work folder: its build starts that one anew whenever it runs)
       - name: The module's work folder left out (develop)
         if: github.ref == 'refs/heads/develop'

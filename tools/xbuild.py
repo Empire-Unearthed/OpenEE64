@@ -867,6 +867,12 @@ def game_dialect_flags(t, cxx_game):
         # compat <windows.h> first get it first, units that start with <string> did not, and the two halves of a call
         # did not link (GUIStringData::GetString). Every game unit sees <string.h> first.
         f += ["-include", "string.h"]
+        # Linux: clang makes a constructor's complete-object form (C1) a second name of its base form (C2) when the
+        # two are one text, where macOS makes two functions. A mark then names C2 alone while callers name C1, and a
+        # native module's build (tools/override_texts.py) took every such constructor for one it does not carry:
+        # the Art of Conquest module left 172 of the game's marked functions out. Two functions, as on macOS.
+        # (the compiler's own switch: its driver passes over -mno-constructor-aliases)
+        f += ["-Xclang", "-mno-constructor-aliases"]
     return f
 
 
@@ -1235,7 +1241,7 @@ def native_exported(t, exe):
     if t.os == "macos":
         r = subprocess.run(["nm", "-gUj", str(exe)], capture_output=True, text=True)
         return {n[1:] if n.startswith("_") else n for n in r.stdout.split()}
-    nm = shutil.which("llvm-nm") or shutil.which("nm")
+    nm = str(ee.LLVM_NM) if IS_WINDOWS else shutil.which("llvm-nm") or shutil.which("nm")
     r = subprocess.run([nm, "-D", "--defined-only", "--format=just-symbols", str(exe)], capture_output=True, text=True)
     return {n.split("@")[0] for n in r.stdout.split()}
 
