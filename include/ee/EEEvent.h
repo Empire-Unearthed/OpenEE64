@@ -6,6 +6,7 @@
 #include <stdint.h>   // int32_t/uint32_t: the on-disk fields' fixed widths
 #include <vector>
 #include "ee/EEModOwnNumbers.h"   // DEVIATION (AoC as a mod): an effect's run-on-load, a mod's data
+#include "ee/EEModData.h"   // DEVIATION (AoC as a mod): EE_DATA, for the variables a native mod reads
 
 class EEPlayer;
 class EEComplexUnit;
@@ -62,7 +63,7 @@ struct EEEventEffect {
 static_assert(sizeof(EEEventEffect) == EE_AOC_VALUE(68, 88), "on-disk record: 68 | 88 bytes on every target");
 // DEVIATION: the table grows to what the data holds (the original: gEventEffects[2000]; DEVIATIONS.md, "The event
 // and effect tables grow")
-extern std::vector<EEEventEffect> gEventEffects;   // 0x531ff8 (provisional name)
+extern EE_DATA std::vector<EEEventEffect> gEventEffects;   // 0x531ff8 (provisional name)
 extern bool gEventsEnabled;                 // 0x4c5a84 (= true; EETechTree 0x1ccf5d clears it while it changes the
                                             // epoch; 0x1ca7cf reads it; provisional name)
 
@@ -94,7 +95,7 @@ public:
         return inID >= 0 && inID < (long)EEEvent::sEvents.size() && inID != kEventTechAvailable && inID != kEventEpochAvailable;
     }
     static EEEvent* Get(long inID) { return EEEvent::IsTableEvent(inID) ? &EEEvent::sEvents[inID] : NULL; }
-    static std::vector<EEEvent> sEvents;
+    static EE_DATA std::vector<EEEvent> sEvents;
     // the other event's list becomes this one's (LoadEvents, as the table grows)
     void TakeFrom(EEEvent& ioOther)
     {
