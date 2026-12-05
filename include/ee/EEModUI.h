@@ -1,0 +1,80 @@
+// What a mod adds to the game's screens from its script (ee.ui; Mods/EEModUI.cpp). A screen is a form of the UI tables
+// and its controls are their rows, as the game's own: a script makes them as it makes any row (form "X" { based_on =
+// ... }, control "Y" { based_on = ... }) and ee.ui.form / ee.ui.control give the new rows what the game needs to tell
+// them apart: a form its own id and its source's backgrounds, a control its own id and a free place on its form.
+//
+// What a control or a form does is a handler of the script's (ee.ui.on). The game binds a control's events to C++ by an
+// event id, through the control event factories of the UI manager (UIManager::CreateControlEvent); the mods' handlers
+// are one more factory, after the game's, which answers only the ids from kModUIEventFirst. ee.ui.on writes the rows of
+// dbuicontrolevents / dbuiformevents that give the control or the form such an id, once every script has run
+// (EEModUIWriteEvents).
+//
+// A handler is the interface's, never the simulation's: it runs on the interface's thread, on this machine alone, and
+// changes nothing of the game (EEModIsOutsideSimulation). What it may change is what is on the screen (the functions
+// below), and they are taken from such a handler alone: from the simulation's handlers the screens are another
+// thread's.
+#ifndef EE_EEMODUI_H
+#define EE_EEMODUI_H
+
+#include <string>
+
+class UIManager;
+
+// The first event id the mods' handlers take (one each, in the order ee.ui.on was called); the game's own ids end far
+// below (dbuicontrolevents' and dbuiformevents' highest is 255)
+const long kModUIEventFirst = 0x10000000;
+
+// A handler of ee.ui.on: whose it is, and what it is on
+struct EEModUIHandler {
+    std::string mModID;                     // the mod that asked
+    void* mState;                           // its script state (Mods/EEModScript.cpp)
+    int mReference;                         // its function in that state's registry
+    std::string mTarget;                    // the control's label, or the form's
+    std::string mWhat;                      // the event's word: "click", "open", ...
+    bool mIsForm;                           // on a form, not a control
+    unsigned long mTrigger;                 // the control's trigger (UIControlTrigger) or the form's event type
+};
+
+// ---- while the scripts first run
+
+// The event word inWhat on a control (inIsForm false) or a form -> its trigger or event type in outTrigger; false
+// with the words there are in outError
+bool EEModUIFindTrigger(const std::string& inWhat, bool inIsForm, unsigned long& outTrigger, std::string& outError);
+// A handler kept -> its place, from which its event id is kModUIEventFirst + the place
+unsigned long EEModUIAddHandler(const EEModUIHandler& inHandler);
+// Every handler forgotten (the scripts' states close: EEModCloseScripts)
+void EEModUIClearHandlers();
+// The control inControl given its own id and the next free place on the form inForm ("": the form it is on) -> false
+// with outError
+bool EEModUIPlaceControl(const std::string& inControl, const std::string& inForm, std::string& outError);
+// The form inForm, a copy of inSource's row, given its own id, and copies of inSource's backgrounds -> false with
+// outError
+bool EEModUIMakeForm(const std::string& inForm, const std::string& inSource, std::string& outError);
+// The handlers' event rows written, each on the control or form its label names as the tables end: after every script
+// has run, before the game reads the UI tables (EEModDatabase::RunScripts). A handler of a mod whose script failed,
+// or whose label names nothing, is logged and left out
+void EEModUIWriteEvents();
+
+// ---- the game's side
+
+// The mods' factories added to the game's (EEUIManager's constructor)
+void EEModUIRegisterFactories(UIManager* inManager);
+
+// ---- from a handler of ee.ui.on (each -> false with outError)
+
+// The form inForm shown over the screens open now (as the game shows its diplomacy screen)
+bool EEModUIOpen(const std::string& inForm, std::string& outError);
+// The form inForm closed, when it is the one in front
+bool EEModUIClose(const std::string& inForm, std::string& outError);
+// A control's text (a label's, a button's), shown or hidden, blinking or not (a blinking button). A control of a form
+// not open has none to change: false with no error (its form's "open" handler sets it)
+bool EEModUISetText(const std::string& inControl, const std::string& inText, std::string& outError);
+bool EEModUIShow(const std::string& inControl, bool inShown, std::string& outError);
+bool EEModUIBlink(const std::string& inControl, bool inBlinking, std::string& outError);
+// The number of the player this machine watches -> -1 when no game is in play
+long EEModUIWatchingPlayer();
+
+// The handler of the place inIndex run (Mods/EEModScript.cpp): its mod's script state locked, outside the simulation
+void EEModCallUIHandler(const EEModUIHandler& inHandler);
+
+#endif

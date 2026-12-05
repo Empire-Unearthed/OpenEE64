@@ -194,6 +194,16 @@ bool EEModIsOutsideSimulation()
     return tOutsideSimulation != 0;
 }
 
+void EEModEnterOutsideSimulation()
+{
+    tOutsideSimulation++;
+}
+
+void EEModLeaveOutsideSimulation()
+{
+    tOutsideSimulation--;
+}
+
 bool EEModIsInScenarioEditor()
 {
     return gUIManager != NULL && gUIManager->GetInScenarioEditor();

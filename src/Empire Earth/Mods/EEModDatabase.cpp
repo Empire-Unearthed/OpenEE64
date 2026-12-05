@@ -32,6 +32,7 @@
 #include "lle/UWideString.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EETechTreeTechID.h"
+#include "ee/EEModUI.h"
 
 extern UResourceFile* gResource;   // the game's strings (ee/EmpireEarth.h)
 extern UWideString gGameVersion;   // the version a client presents to a host (ee/EmpireEarth.h)
@@ -432,6 +433,8 @@ void EEModDatabase::RunScripts()
     }
     // the rows' own numbers the scripts gave (EEModGetOwnNumber), once, before any game asks
     this->ReadOwnNumbers();
+    // the events of ee.ui.on's handlers, on the controls and forms as the scripts left them (ee/EEModUI.h)
+    EEModUIWriteEvents();
     // the Game Settings screen's Mods page, at places of the screen the mods' controls do not take
     EEModSettingsAddControls(*this);
     for (std::map<std::string, EEModTable*>::iterator it = this->mTables.begin(); it != this->mTables.end(); ++it) {

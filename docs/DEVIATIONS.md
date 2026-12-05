@@ -880,6 +880,9 @@ is not listed (it goes back to the original's behaviour).
     players: the host's settings, a refusal that names the mods, the registry of message kinds", under "## Art of
     Conquest as a mod"). Retail players are matched by the retail identity alone ("The join check of a retail
     install").
+  - `EEUIManager::EEUIManager` (`User Interface Thread/EEUIManager.cpp`): the mods' interface events (`ee.ui.on`)
+    are one more control event factory and one more form event factory, after the game's; they answer only event ids
+    from 0x10000000 (`Mods/EEModUI.cpp`).
   - the Game Settings screen (`UI Events/EEUIEGameSettingsEvents.cpp`): its open, its three tab events, OK (in and
     out of a game), Cancel and Reset Defaults each call the Mods page (`Mods/EEModSettingsPage.h`).
   - `WinMain` and the POSIX `main` (`Empire Earth.cpp`): `EEModWaitForRestart` first. A copy of the game the Mods

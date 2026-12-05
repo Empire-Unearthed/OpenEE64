@@ -251,6 +251,7 @@
 #include "ee/EEModManager.h"
 #include "ee/EEModPlayers.h"
 #include "ee/EEModProperties.h"
+#include "ee/EEModUI.h"
 #include "ee/EEUnitRoles.h"
 
 #include "lua.h"
@@ -1989,6 +1990,217 @@ void EEModCallScript(const EEModHandler& inHandler, const char* inName, EEModScr
     lua_settop(theState, theTop);
 }
 
+// ---- ee.ui: what a mod adds to the game's screens (ee/EEModUI.h)
+//
+// While the scripts first run: ee.ui.form and ee.ui.control make a form and a control as the kinds' blocks do, and
+// give them what tells them apart; ee.ui.on keeps a handler. From a handler of ee.ui.on alone: ee.ui.open, close,
+// text, show, blink and player, which change or read what is on this machine's screen.
+
+// The name ee.ui's handlers run under (sRunningEvent): what tells their calls from every other handler's
+static const char* const kUIHandlerName = "ee.ui";
+
+// What changes a screen (inWhat): a Lua error but from a handler of ee.ui.on. The screens are the interface's, on its
+// own thread; a handler of the simulation's runs on the physics thread
+static void EEModCheckUIHandler(lua_State* inState, const char* inWhat)
+{
+    if (sRunningEvent != kUIHandlerName)
+        luaL_error(inState, "%s: only from a handler of ee.ui.on (a screen is the interface's, on its own thread)",
+                   inWhat);
+}
+
+// A handler of ee.ui.on counted outside the simulation while it is in scope (left the same way when it throws)
+struct EEModUIOutside {
+    EEModUIOutside() { EEModEnterOutsideSimulation(); }
+    ~EEModUIOutside() { EEModLeaveOutsideSimulation(); }
+};
+
+void EEModCallUIHandler(const EEModUIHandler& inHandler)
+{
+    const EEMod* theMod = gModManager.FindActive(inHandler.mModID);
+    if (theMod == NULL)
+        return;
+    EEModUIOutside theOutside;
+    EEModScriptRun theRun(theMod, kUIHandlerName);
+    lua_State* theState = (lua_State*)inHandler.mState;
+    const int theTop = lua_gettop(theState);
+    lua_rawgeti(theState, LUA_REGISTRYINDEX, inHandler.mReference);
+    lua_pushstring(theState, inHandler.mTarget.c_str());
+    lua_pushstring(theState, inHandler.mWhat.c_str());
+    if (lua_pcall(theState, 2, 0, 0) != LUA_OK) {
+        const char* theProblem = lua_tostring(theState, -1);
+        gModManager.Log("%s: its handler of ee.ui.on(\"%s\", \"%s\") failed: %s", theMod->mFolder.c_str(),
+                        inHandler.mTarget.c_str(), inHandler.mWhat.c_str(), theProblem != NULL ? theProblem : "?");
+    }
+    lua_settop(theState, theTop);
+}
+
+// kind "Name" (block): the kind's block (the argument inBlock) on the thing of that name, as the script's own line
+// would be (inKind: the kind's word)
+static void EEModUIKindBlock(lua_State* inState, const char* inKind, const char* inName, int inBlock)
+{
+    lua_getglobal(inState, inKind);
+    lua_pushstring(inState, inName);
+    lua_call(inState, 1, 1);
+    lua_pushvalue(inState, inBlock);
+    lua_call(inState, 1, 1);
+    lua_pop(inState, 1);
+}
+
+// ee.ui.form("Name", { based_on = "Form", ... }): a new form, a copy of another with its own id, no controls and
+// copies of the other's backgrounds
+static int EEModScript_UIForm(lua_State* inState)
+{
+    const char* theName = luaL_checkstring(inState, 1);
+    luaL_checktype(inState, 2, LUA_TTABLE);
+    EEModCheckFirstRun(inState, "ee.ui.form");
+    lua_getfield(inState, 2, kBasedOn);
+    if (lua_type(inState, -1) != LUA_TSTRING)
+        return luaL_error(inState, "ee.ui.form(\"%s\"): %s names the form it is a copy of", theName, kBasedOn);
+    const std::string theSource = lua_tostring(inState, -1);
+    lua_pop(inState, 1);
+    EEModUIKindBlock(inState, "form", theName, 2);
+    std::string theError;
+    if (!EEModUIMakeForm(theName, theSource, theError))
+        return luaL_error(inState, "ee.ui.form(\"%s\"): %s", theName, theError.c_str());
+    gModManager.Log("%s: ee.ui.form(\"%s\"), a copy of \"%s\"", sRunningMod->mFolder.c_str(), theName,
+                    theSource.c_str());
+    return 0;
+}
+
+// ee.ui.control("Name", { based_on = "Control", form = "Form", ... }): a new control, a copy of another, on the form
+// named (else its source's), at a free place of it and with an id of its own. form is where it goes, not a field
+static int EEModScript_UIControl(lua_State* inState)
+{
+    const char* theName = luaL_checkstring(inState, 1);
+    luaL_checktype(inState, 2, LUA_TTABLE);
+    EEModCheckFirstRun(inState, "ee.ui.control");
+    std::string theForm;
+    lua_newtable(inState);
+    const int theBlock = lua_gettop(inState);
+    lua_pushnil(inState);
+    while (lua_next(inState, 2) != 0) {
+        if (lua_type(inState, -2) == LUA_TSTRING && strcmp(lua_tostring(inState, -2), "form") == 0) {
+            if (lua_type(inState, -1) != LUA_TSTRING)
+                return luaL_error(inState, "ee.ui.control(\"%s\"): form is a form's name", theName);
+            theForm = lua_tostring(inState, -1);
+            lua_pop(inState, 1);
+            continue;
+        }
+        lua_pushvalue(inState, -2);
+        lua_insert(inState, -2);
+        lua_settable(inState, theBlock);
+    }
+    EEModUIKindBlock(inState, "control", theName, theBlock);
+    std::string theError;
+    if (!EEModUIPlaceControl(theName, theForm, theError))
+        return luaL_error(inState, "ee.ui.control(\"%s\"): %s", theName, theError.c_str());
+    return 0;
+}
+
+// ee.ui.on("Control or form", "click", function(name, what) ... end): a handler of a control's event or a form's
+// ("open", "close"), run on this machine's interface when it comes. Its event is written once every script has run, so
+// the control or form may be made after it
+static int EEModScript_UIOn(lua_State* inState)
+{
+    const char* theTarget = luaL_checkstring(inState, 1);
+    const char* theWhat = luaL_checkstring(inState, 2);
+    luaL_checktype(inState, 3, LUA_TFUNCTION);
+    if (!EEModScriptIsFirstRun())
+        return luaL_error(inState, "ee.ui.on(\"%s\", \"%s\") from a handler: a mod asks for its events while its "
+                          "scripts first run", theTarget, theWhat);
+    EEModUIHandler theHandler;
+    theHandler.mIsForm = strcmp(theWhat, "open") == 0 || strcmp(theWhat, "close") == 0;
+    std::string theError;
+    if (!EEModUIFindTrigger(theWhat, theHandler.mIsForm, theHandler.mTrigger, theError))
+        return luaL_error(inState, "ee.ui.on(\"%s\"): %s", theTarget, theError.c_str());
+    theHandler.mModID = sRunningMod->mID;
+    theHandler.mState = inState;
+    theHandler.mTarget = theTarget;
+    theHandler.mWhat = theWhat;
+    lua_pushvalue(inState, 3);
+    theHandler.mReference = luaL_ref(inState, LUA_REGISTRYINDEX);
+    EEModUIAddHandler(theHandler);
+    return 0;
+}
+
+static int EEModScript_UIOpen(lua_State* inState)
+{
+    const char* theForm = luaL_checkstring(inState, 1);
+    EEModCheckUIHandler(inState, "ee.ui.open");
+    std::string theError;
+    if (!EEModUIOpen(theForm, theError))
+        return luaL_error(inState, "ee.ui.open(\"%s\"): %s", theForm, theError.c_str());
+    return 0;
+}
+
+static int EEModScript_UIClose(lua_State* inState)
+{
+    const char* theForm = luaL_checkstring(inState, 1);
+    EEModCheckUIHandler(inState, "ee.ui.close");
+    std::string theError;
+    if (!EEModUIClose(theForm, theError))
+        return luaL_error(inState, "ee.ui.close(\"%s\"): %s", theForm, theError.c_str());
+    return 0;
+}
+
+// ee.ui.text / show / blink -> true when the control was changed, false when its form is not open
+static int EEModScript_UISet(lua_State* inState, const char* inWhat, int inKind)
+{
+    const char* theControl = luaL_checkstring(inState, 1);
+    EEModCheckUIHandler(inState, inWhat);
+    std::string theError;
+    bool theDone;
+    if (inKind == 0)
+        theDone = EEModUISetText(theControl, luaL_checkstring(inState, 2), theError);
+    else if (inKind == 1)
+        theDone = EEModUIShow(theControl, lua_toboolean(inState, 2) != 0, theError);
+    else
+        theDone = EEModUIBlink(theControl, lua_toboolean(inState, 2) != 0, theError);
+    if (!theDone && !theError.empty())
+        return luaL_error(inState, "%s(\"%s\"): %s", inWhat, theControl, theError.c_str());
+    lua_pushboolean(inState, theDone);
+    return 1;
+}
+
+static int EEModScript_UIText(lua_State* inState)
+{
+    return EEModScript_UISet(inState, "ee.ui.text", 0);
+}
+
+static int EEModScript_UIShow(lua_State* inState)
+{
+    return EEModScript_UISet(inState, "ee.ui.show", 1);
+}
+
+static int EEModScript_UIBlink(lua_State* inState)
+{
+    return EEModScript_UISet(inState, "ee.ui.blink", 2);
+}
+
+// ee.ui.player(): the number of the player this machine watches, nil when no game is in play
+static int EEModScript_UIPlayer(lua_State* inState)
+{
+    EEModCheckUIHandler(inState, "ee.ui.player");
+    const long thePlayer = EEModUIWatchingPlayer();
+    if (thePlayer < 0)
+        lua_pushnil(inState);
+    else
+        lua_pushinteger(inState, thePlayer);
+    return 1;
+}
+
+static const luaL_Reg kUIFunctions[] = {
+    {"form", EEModScript_UIForm},
+    {"control", EEModScript_UIControl},
+    {"on", EEModScript_UIOn},
+    {"open", EEModScript_UIOpen},
+    {"close", EEModScript_UIClose},
+    {"text", EEModScript_UIText},
+    {"show", EEModScript_UIShow},
+    {"blink", EEModScript_UIBlink},
+    {"player", EEModScript_UIPlayer},
+    {NULL, NULL}};
+
 // ---- the saved property store: ee.properties (ee/EEModProperties.h)
 //
 // ee.properties.game, .player and .unit stand for what a field is on (EEModPropertyOn). Called with a block they
@@ -3586,6 +3798,8 @@ static lua_State* EEModNewState(const EEMod& inMod)
     lua_pushcfunction(theState, EEModScript_CivBuilderCategory);
     lua_setfield(theState, -2, "category");
     lua_setfield(theState, -2, "civ_builder");
+    luaL_newlib(theState, kUIFunctions);
+    lua_setfield(theState, -2, "ui");
     lua_setglobal(theState, "ee");
     lua_pushglobaltable(theState);
     lua_newtable(theState);
@@ -3651,6 +3865,7 @@ void EEModCloseScripts()
         lua_close(it->second);
     sStates.clear();
     sRoleRows.clear();   // (the roles go with the scripts: EEModClearUnitRoles)
+    EEModUIClearHandlers();   // (ee.ui's handlers are functions of the states)
     EEModDropScriptProperties();   // (the saved properties the scripts declared, with their values)
     EEModDropScriptCivilizations();   // (the civilization tags and traits the scripts declared)
     EEModDropUpgradeLines();   // (whose lines the mods made)
