@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <mutex>
 
 #include "lle/LowLevelEngine.h"
 #include "lle/GEColor.h"
@@ -63,7 +64,8 @@
 #include "lle/GETerrainMesh.h"
 #include "lle/GE3DLine.h"
 #include "lle/GEVector.h"
-#include "ee/EEMap.h"   // DEVIATION: GetGrabScroll
+#include "ee/EEMap.h"   // DEVIATION: the grab scroll that holds the ground
+#include "ee/EEGraphics.h"
 #include "ee/EEUIEKeyboardScroll.h"
 #include "ee/EEUIEHotKeyZoom.h"
 
@@ -72,55 +74,167 @@ static const float kGrabScrollFactor = 0.07f;
 static const float kZoomStepMinimum = 0.0035f;
 static const float kZoomStepScale = 0.00649999967f;
 
-// DEVIATION: not in the original. The grab scroll's camera move for a move of the mouse, in pixels: the ground is
-// held where the pointer stands, so the ground that was the mouse's move away from the pointer comes under it, and
-// what is seen moves as far as the mouse did. Gives EECameraControl::Scroll's arguments for that: Scroll moves the
-// focus over the ground by its arguments' length, along the ground direction its view gives them, so they are that
-// direction's screen delta, as long as the two ground points are apart. False when the pointer is not over the map
-// (the caller scrolls by the original's factors then)
-static bool GetGrabScroll(float inMoveX, float inMoveY, float& outDX, float& outDY)
+// DEVIATION: not in the original. The grab scroll that holds the ground (config.ini's "Grab Scroll Holds Ground"):
+// the ground point under the pointer when the button went down stays under the pointer, which is left free, while
+// the button is held. The renderer scrolls the camera for it at each frame, before the frame reads its view
+// (EEScrollGrabGround), by the pointer's place then, and the frame draws the game's own pointer at that place
+// (RTSMouseDrawOwnPointer): the ground and the pointer of one frame are of one moment. (Scrolled at the mouse's
+// moves under the system's pointer, the pointer was on the screen the frames waiting to be shown before the ground.)
+// The view when the grab began is kept (sGrabView), with the point (sGrabGround): the camera only slides over the
+// ground during a grab, so the ground a screen point shows is the ground it showed in that view, on the level of
+// the held point, plus the way the camera has gone since (sGrabGone, summed from the camera's own focus at each
+// scroll). A zoom or a mode change during the grab begins it anew at the pointer. sGrabLock: the interface thread
+// begins and ends a grab, the graphics thread scrolls it.
+static std::mutex sGrabLock;
+static bool sGrabHoldsGround;
+static GEViewport sGrabView;
+static bool sGrabOrthographic;
+static GE3DPoint sGrabGround;
+static float sGrabGoneX;
+static float sGrabGoneY;
+static float sGrabZoom;
+static long sGrabMode;
+
+// The ground a screen point showed in the grab's view, on the level of inZ (EEMap::GetScreenLine's line, in that view)
+static bool GetGrabViewGround(const GE2DPoint& inPoint, float inZ, GE3DPoint& outGround)
+{
+    GE3DPoint theNear;
+    GE3DPoint theFar;
+    GE3DLine theLine;
+    float theT;
+    double theScale = 1.0f / sGrabView.GetHalfWidth();
+    GE3DPoint thePoint((inPoint.GetX() - sGrabView.GetXCenter()) * theScale,
+                       -((inPoint.GetY() - sGrabView.GetYCenter()) * theScale), 0.0f);
+    GE3DPoint theFarPoint(thePoint.GetX(), thePoint.GetY(), 1.0f);
+    if (!sGrabOrthographic) {
+        sGrabView.DenormalizePerspectivePoint(thePoint, sGrabView.GetFrontClippingDistance(), theNear);
+        sGrabView.DenormalizePerspectivePoint(theFarPoint, sGrabView.GetRearClippingDistance(), theFar);
+    } else {
+        sGrabView.DenormalizeOrthographicPoint(thePoint, theNear);
+        sGrabView.DenormalizeOrthographicPoint(theFarPoint, theFar);
+    }
+    theLine.Define(theNear, theFar);
+    return theLine.SolveForZ(inZ, theT, outGround);
+}
+
+// The grab begun at inPointer: false when it is not over the map (the grab is the original's then). Under sGrabLock
+static bool BeginGrabGround(const GE2DPoint& inPointer)
 {
     EEMap* theMap = gWorld.mMap;
     GE3DLine theLine;
-    GE3DPoint theHeld;
-    GE3DPoint theComing;
+    sGrabHoldsGround = false;
+    if (theMap == NULL || gWorld.mCameraControl.mLocked)
+        return false;
+    theMap->GetScreenLine(inPointer, theLine);
+    if (theMap->GetLocationOnLine(theLine, sGrabGround, true) == NULL)
+        return false;
+    sGrabView = gViewport;
+    sGrabOrthographic = gOrthographicView;
+    sGrabGoneX = 0.0f;
+    sGrabGoneY = 0.0f;
+    sGrabZoom = gWorld.mCameraControl.GetZoom();
+    sGrabMode = gWorld.mCameraControl.mMode;
+    sGrabHoldsGround = true;
+    return true;
+}
+
+// The camera scrolled so that the held ground is under inPointer (under sGrabLock). EECameraControl::Scroll moves the
+// focus over the ground by its arguments' length, along the ground direction its view gives them, so they are that
+// direction's screen delta with the ground way's length
+static void ScrollGrabGround(const GE2DPoint& inPointer)
+{
+    EECameraControl& theCamera = gWorld.mCameraControl;
+    GE3DPoint theShown;
     GEVector theAcross;
     GEVector theUp;
-    if (theMap == NULL)
-        return false;
-    theMap->GetScreenLine(gMouse->mPosition, theLine);
-    if (theMap->GetLocationOnLine(theLine, theHeld, true) == NULL)
-        return false;
-    theMap->GetScreenLine(GE2DPoint(gMouse->mPosition.GetX() - inMoveX, gMouse->mPosition.GetY() - inMoveY), theLine);
-    if (theMap->GetLocationOnLine(theLine, theComing, true) == NULL)
-        return false;
-    float theGroundX = theComing.GetX() - theHeld.GetX();
-    float theGroundY = theComing.GetY() - theHeld.GetY();
+    // (a zoom or another mode: another view; the grab goes on from what the pointer is over now)
+    if (theCamera.GetZoom() != sGrabZoom || theCamera.mMode != sGrabMode ||
+        (theCamera.mFraction < 1.0f && theCamera.mStartOffset.DistanceTo(theCamera.mEndOffset) > 0.001f)) {
+        BeginGrabGround(inPointer);
+        return;
+    }
+    if (!GetGrabViewGround(inPointer, sGrabGround.GetZ(), theShown))
+        return;
+    // the way the camera has yet to go: the held ground, less what the pointer shows now
+    float theGroundX = sGrabGround.GetX() - (theShown.GetX() + sGrabGoneX);
+    float theGroundY = sGrabGround.GetY() - (theShown.GetY() + sGrabGoneY);
     float theLength = (float)sqrt(theGroundX * theGroundX + theGroundY * theGroundY);
-    gWorld.mCameraControl.mView.Apply(GEVector(1.0f, 0.0f, 0.0f), theAcross);
-    gWorld.mCameraControl.mView.Apply(GEVector(0.0f, 1.0f, 0.0f), theUp);
+    theCamera.mView.Apply(GEVector(1.0f, 0.0f, 0.0f), theAcross);
+    theCamera.mView.Apply(GEVector(0.0f, 1.0f, 0.0f), theUp);
     float theDeterminant = theAcross.GetX() * theUp.GetY() - theUp.GetX() * theAcross.GetY();
     if (theDeterminant > -0.000001f && theDeterminant < 0.000001f)
-        return false;
+        return;
     float theX = (theGroundX * theUp.GetY() - theUp.GetX() * theGroundY) / theDeterminant;
     float theY = (theAcross.GetX() * theGroundY - theGroundX * theAcross.GetY()) / theDeterminant;
     float theScreenLength = (float)sqrt(theX * theX + theY * theY);
-    if (theScreenLength <= 0.0f) {
-        outDX = 0.0f;
-        outDY = 0.0f;
-    } else {
-        outDX = theX / theScreenLength * theLength;
-        outDY = theY / theScreenLength * theLength;
+    if (theScreenLength <= 0.0f || theLength <= 0.0f)
+        return;
+    float theWasX = theCamera.mEndFocus.GetX();
+    float theWasY = theCamera.mEndFocus.GetY();
+    theCamera.Scroll(theX / theScreenLength * theLength, theY / theScreenLength * theLength);
+    // (what the camera did go: the map's edges stop it)
+    sGrabGoneX += theCamera.mEndFocus.GetX() - theWasX;
+    sGrabGoneY += theCamera.mEndFocus.GetY() - theWasY;
+}
+
+// DEVIATION: not in the original. Whether a grab scroll that holds the ground is going on: the pointer is free
+// then, and the screen's edges do not scroll (EEAScroll::Update)
+bool EEGrabScrollHoldsGround()
+{
+    ISEntity* theButton = NULL;
+    if (!sGrabHoldsGround || gISMouse == NULL)
+        return false;
+    gISMouse->GetEntity(kMouseMiddleButton, theButton);
+    return theButton != NULL && theButton->GetValue() != 0;
+}
+
+// DEVIATION: not in the original. The grab scroll that holds the ground, by the renderer at each frame before the
+// frame reads its view (EEGraphics::FrameStarting): the camera scrolled by the pointer's place now, and that place
+// given to the frame's own pointer.
+// The frames take the pointer over from the system at the first move of the mouse after the button went down, and
+// give it back at the first move after the button was let go: the two pointers reach the screen by different ways,
+// so for a frame or two of a change both or neither draw the picture's half-clear edge, which shows on a pointer
+// at rest and not on one that moves. A pointer at rest is never changed.
+void EEScrollGrabGround()
+{
+    static bool sDrawsPointer = false;   // (the graphics thread's, as the two below)
+    static bool sWasRead = false;
+    static float sWasX = 0.0f, sWasY = 0.0f;
+    bool theGrabbing = EEGrabScrollHoldsGround();
+    if (!theGrabbing && !sDrawsPointer) {
+        sWasRead = false;
+        return;
     }
-    return true;
+    // the pointer's place now, read from the system for this frame (the interface's is a pass old)
+    float theX, theY;
+    float theWidth = (float)gGameWindow->GetWidth();
+    float theHeight = (float)gGameWindow->GetHeight();
+    if (!gISMouse->GetPointer(theX, theY)) {
+        theX = theWidth > 0.0f ? gMouse->mPosition.GetX() / theWidth : 0.0f;
+        theY = theHeight > 0.0f ? gMouse->mPosition.GetY() / theHeight : 0.0f;
+    }
+    bool theMoved = sWasRead && (theX != sWasX || theY != sWasY);
+    sWasRead = true;
+    sWasX = theX;
+    sWasY = theY;
+    {
+        std::lock_guard<std::mutex> theLock(sGrabLock);
+        theGrabbing = theGrabbing && sGrabHoldsGround;
+        if (theGrabbing)
+            ScrollGrabGround(GE2DPoint(theWidth * theX, theHeight * theY));
+    }
+    if (theMoved)
+        sDrawsPointer = theGrabbing;
+    RTSMouseDrawOwnPointer(sDrawsPointer, theX, theY);
 }
 
 // FUNCTION: EXE 0x5d99ff
 // Middle-button grab scroll: while held, scrolls the camera by the mouse motion (scaled by zoom and grab speed)
 // and takes over mouse-move events with the cursor frozen; release restores them
-// DEVIATION: the camera is scrolled so that the ground moves under the pointer as far as the mouse moved
-// (GetGrabScroll; was the mouse's motion times the zoom and the "Grab Scroll Speed" setting, in the same direction
-// as the motion: the camera went the mouse's way and the ground the other, at a speed of its own)
+// DEVIATION: with config.ini's "Grab Scroll Holds Ground" the ground under the pointer when the button goes down
+// stays under the pointer, which is left free (ScrollGrabGround). Without it, the default, the scroll is the
+// original's: the pointer stands still and the camera goes the mouse's way, by the mouse's motion times the zoom and
+// the "Grab Scroll Speed" setting
 long EEUIEGrabScroll::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 {
     ISEntity* theX;
@@ -137,9 +251,8 @@ long EEUIEGrabScroll::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
         float theDX = theX->GetValue() * (theZoom + 0.5f) * (theSpeed + 0.5f) * kGrabScrollFactor;
         float theDY = -(theY->GetValue() * (gGamePreferences.mSettings.GetGrabScrollSpeed() + 0.5f)
                         * (gWorld.mCameraControl.GetZoom() + 0.5f) * kGrabScrollFactor);
-        if (theX->GetValue() != 0 || theY->GetValue() != 0)   // DEVIATION: the ground held under the pointer
-            GetGrabScroll((float)theX->GetValue(), (float)theY->GetValue(), theDX, theDY);
-        if (theDX != 0.0f || theDY != 0.0f)
+        // DEVIATION: not while the ground is held under the pointer (the renderer scrolls: EEScrollGrabGround)
+        if (!sGrabHoldsGround && (theDX != 0.0f || theDY != 0.0f))
             gWorld.mCameraControl.Scroll(theDX, theDY);
         if (theButton->GetValue() == 0) {
             this->mIsGrabbing = false;
@@ -149,6 +262,10 @@ long EEUIEGrabScroll::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
                 this->mSavedMouseMoveEvent = NULL;
             }
             gMouse->mIsFrozen = false;
+            {
+                std::lock_guard<std::mutex> theLock(sGrabLock);   // DEVIATION: the held ground let go
+                sGrabHoldsGround = false;
+            }
         }
     } else if (theButton->GetValue() == 1) {
         this->mIsGrabbing = true;
@@ -156,7 +273,12 @@ long EEUIEGrabScroll::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
         if (this->mSavedMouseMoveEvent)
             this->mSavedMouseMoveEvent->Reference();
         inForm->SetMouseMoveEvent(this);
-        gMouse->mIsFrozen = true;
+        // DEVIATION: the pointer is left free where the grab holds the ground (was always frozen)
+        {
+            std::lock_guard<std::mutex> theLock(sGrabLock);
+            gMouse->mIsFrozen =
+                !(gGamePreferences.mSettings.mGrabScrollHoldsGround != 0 && BeginGrabGround(gMouse->mPosition));
+        }
     }
     return kErrorOK;
 }

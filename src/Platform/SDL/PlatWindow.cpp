@@ -1325,18 +1325,21 @@ extern "C" void PlatCursorDestroy(void* inCursor)
         SDL_DestroyCursor(static_cast<SDL_Cursor*>(inCursor));
 }
 
-extern "C" void* PlatCursorCreateScaled(const uint32_t* inBGRA, int inWidth, int inHeight, int inHotX, int inHotY,
-                                        float inScale)
+extern "C" void PlatCursorScaledSize(int inWidth, int inHeight, float inScale, int* outWidth, int* outHeight)
 {
-    if (!inBGRA || inWidth <= 0 || inHeight <= 0)
-        return NULL;
-    int theWidth = std::max(1, (int)(inWidth * inScale + 0.5f));
-    int theHeight = std::max(1, (int)(inHeight * inScale + 0.5f));
-    int theHotX = (int)(inHotX * inScale + 0.5f), theHotY = (int)(inHotY * inScale + 0.5f);
-    if (theWidth == inWidth && theHeight == inHeight)
-        return PlatCursorCreate(inBGRA, inWidth, inHeight, inHotX, inHotY);
+    *outWidth = std::max(1, (int)(inWidth * inScale + 0.5f));
+    *outHeight = std::max(1, (int)(inHeight * inScale + 0.5f));
+}
+
+extern "C" void PlatCursorScale(const uint32_t* inBGRA, int inWidth, int inHeight, float inScale, uint32_t* outBGRA)
+{
+    int theWidth = 0, theHeight = 0;
+    PlatCursorScaledSize(inWidth, inHeight, inScale, &theWidth, &theHeight);
+    if (theWidth == inWidth && theHeight == inHeight) {
+        memcpy(outBGRA, inBGRA, (size_t)inWidth * inHeight * sizeof(uint32_t));
+        return;
+    }
     // each pixel is its colours times its alpha while it is smoothed: a clear pixel gives no colour
-    std::vector<uint32_t> thePixels((size_t)theWidth * theHeight);
     double theStepX = (double)inWidth / theWidth, theStepY = (double)inHeight / theHeight;
     for (int j = 0; j < theHeight; j++) {
         double theV = (j + 0.5) * theStepY - 0.5;
@@ -1364,9 +1367,23 @@ extern "C" void* PlatCursorCreateScaled(const uint32_t* inBGRA, int inWidth, int
                 for (int c = 0; c < 3; c++)
                     theOut |= (uint32_t)std::min(255, (int)(theSum[c] / theSum[3] + 0.5)) << (c * 8);
             }
-            thePixels[(size_t)j * theWidth + i] = theOut;
+            outBGRA[(size_t)j * theWidth + i] = theOut;
         }
     }
+}
+
+extern "C" void* PlatCursorCreateScaled(const uint32_t* inBGRA, int inWidth, int inHeight, int inHotX, int inHotY,
+                                        float inScale)
+{
+    if (!inBGRA || inWidth <= 0 || inHeight <= 0)
+        return NULL;
+    int theWidth = 0, theHeight = 0;
+    PlatCursorScaledSize(inWidth, inHeight, inScale, &theWidth, &theHeight);
+    int theHotX = (int)(inHotX * inScale + 0.5f), theHotY = (int)(inHotY * inScale + 0.5f);
+    if (theWidth == inWidth && theHeight == inHeight)
+        return PlatCursorCreate(inBGRA, inWidth, inHeight, inHotX, inHotY);
+    std::vector<uint32_t> thePixels((size_t)theWidth * theHeight);
+    PlatCursorScale(inBGRA, inWidth, inHeight, inScale, thePixels.data());
     return PlatCursorCreate(thePixels.data(), theWidth, theHeight, theHotX, theHotY);
 }
 

@@ -346,6 +346,16 @@ unsigned long GXGetActiveAdapter();
 // "WebGPU (Metal)"); "WebGPU" when the GPU side does not start or does not say
 const char* GXGetRendererName();
 
+// The pointer's picture drawn over every frame as it goes to the window, pixel for pixel in the window's pixels
+// (not the frame's: a frame stretched to its window does not stretch it), its corner at a place of the frame given
+// in fractions of the frame's width and height (0 at its first pixel, 1 at its last: as the window system places
+// its own pointer). inBGRA: 0xAARRGGBB a pixel, not multiplied by its alpha; NULL: none. inSolidOnly: only its
+// wholly opaque pixels (while the window system's own pointer with the same picture is still shown over it, so that
+// a half-clear edge is not drawn twice). GXPointerOverlayFrames: the frames that went to the window with it since
+// it was last absent. The thread that presents.
+void GXSetPointerOverlay(const uint32_t* inBGRA, int inWidth, int inHeight, float inX, float inY, bool inSolidOnly);
+unsigned long GXPointerOverlayFrames();
+
 // A DirectDraw surface: primary (the window), back buffer, offscreen plain, texture (+ mip levels), Z buffer
 class GXSurface {
 public:

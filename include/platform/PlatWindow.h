@@ -200,6 +200,10 @@ void PlatCursorSetSystem(PlatSystemCursor inCursor);
 void* PlatCursorCreate(const uint32_t* inBGRA, int inWidth, int inHeight, int inHotX, int inHotY);
 void PlatCursorSet(void* inCursor);
 void PlatCursorDestroy(void* inCursor);
+// A cursor picture's size at a scale, and the picture at that size (outBGRA: that many pixels), as
+// PlatCursorCreateScaled makes it: whoever draws the picture itself draws the cursor's own pixels
+void PlatCursorScaledSize(int inWidth, int inHeight, float inScale, int* outWidth, int* outHeight);
+void PlatCursorScale(const uint32_t* inBGRA, int inWidth, int inHeight, float inScale, uint32_t* outBGRA);
 void* PlatCursorCreateScaled(const uint32_t* inBGRA, int inWidth, int inHeight, int inHotX, int inHotY, float inScale);
 int PlatCursorIsShown(void);
 void* PlatCursorGetCurrent(void);

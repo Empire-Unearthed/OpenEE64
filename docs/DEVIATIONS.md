@@ -259,7 +259,8 @@ is not listed (it goes back to the original's behaviour).
   (`src/Empire Earth/Physics Thread/EEPhysics.cpp`, and Art of Conquest's version in its mod);
   `EEUIEKeyboardScroll::ProcessEvent` and `EEScrollHeldKeys`
   (`src/Empire Earth/UI Events/EEUIEScrollZoomEvents.cpp`), `UIHotKey::GetKey` (`include/lle/UIHotKey.h`);
-  `EEAScroll::Update` and `EEScrollEdges` (`src/Empire Earth/Actions/EEAScroll.cpp`).
+  `EEAScroll::Update` and `EEScrollEdges` (`src/Empire Earth/Actions/EEAScroll.cpp`, and Art of Conquest's texts of
+  both in its mod, `src/Art of Conquest/Empire Earth/Actions/EEAScroll.cpp`).
 - **The original's behaviour:** the simulation's thread moved the camera (`EECameraControl::Update`) once a pass, by
   the tick's seconds: about 45 times a second here. A held arrow key scrolled one step a pass of the interface thread
   (its speed was the passes' rate: about 470 a second on a 1 ms sleep, another on another machine), and the screen
@@ -3979,6 +3980,11 @@ no line here.
   front-end fix list (an unmodded player would notice), no data holds it.
 - `EEAScroll::Update` (`src/Empire Earth/Actions/EEAScroll.cpp`, Empire Earth.exe 0x4051a0; marked presentation): the
   posted step is the real elapsed time and the velocities reset on a stop; not carried: as Virtual4.
+- `EEScrollEdges` (`src/Empire Earth/Actions/EEAScroll.cpp`, ours: the edges' scroll at each frame; marked
+  presentation): Art of Conquest's is its accelerating scroll (`Virtual4`'s step) for the frame's seconds, by the
+  edges its `Update` found, and resets the velocities on a stop. Without it the mod's edges scrolled from the
+  interface's thread once a 10 ms poll, between the frames, and the view moved in steps while the arrow keys' did
+  not; not carried: as Virtual4.
 - `EEAScroll::EEAScroll` (`src/Empire Earth/Actions/EEAScroll.cpp`, Empire Earth.exe 0x40509d; marked presentation): Art
   of Conquest's edge-scroll action polls every 10 ms (base 25 ms), the step its accelerating scroll (`Virtual4`,
   `Update`, above) is made for; presentation: the text writes the action alone. Not carried: the scroll feel is not on
@@ -8760,20 +8766,37 @@ nothing else and are gone.
   the pieces go icon by icon as in the original.
 - **Off switch:** none.
 
-### The grab scroll holds the ground (the owner's authorship, 2026-11-24)
+### The grab scroll holds the ground (the owner's authorship, 2026-11-24; a setting, off at first, 2026-12-04)
 
-- **Code:** `EEUIEGrabScroll::ProcessEvent`, `GetGrabScroll` (ours) (`EEUIEScrollZoomEvents.cpp`);
-  `EEUserInterface::RunPass` (`EEUserInterface.cpp`); `ISMouse::HoldPointer`.
+- **Code:** `EEUIEGrabScroll::ProcessEvent`, `BeginGrabGround`, `ScrollGrabGround`, `EEGrabScrollHoldsGround`,
+  `EEScrollGrabGround` (ours) (`EEUIEScrollZoomEvents.cpp`); `EEGraphics::FrameStarting`;
+  `RTSMouse::UpdateSystemPointer`, `RTSMakeSystemPointer`, `RTSMouseDrawOwnPointer` (ours) (`RTSMouse.cpp`);
+  `EEAScroll::Update` (both games' texts); `EEGameSettings::mGrabScrollHoldsGround`
+  (`EEPreferences.cpp`); `EEUserInterface::RunPass` (`EEUserInterface.cpp`); `ISMouse::HoldPointer`.
 - **The original's behaviour:** with the middle button held the pointer stands still and the camera is scrolled by
   the mouse's motion times the zoom and the "Grab Scroll Speed" setting, in the motion's direction.
-- **What we do:** the camera is scrolled so that the ground moves under the pointer as far as the mouse moved: the
-  ground that was the mouse's move away from the pointer comes under it (the two ground points are picked, and
-  `EECameraControl::Scroll` is given the screen delta of the way between them). The setting is not read while the
-  pointer is over the map. The interface thread's pass takes up to 100 of the window's waiting events (it took
-  one): the mouse's raw motion, which comes more often than the passes, waited, and the camera went on moving after
-  the button was let go. When the button is let go the system's pointer is put back where the game's stood.
-- **Consequences:** none in play: the camera is the player's own. "Grab Scroll Speed" has no effect over the map.
-- **Off switch:** none.
+- **What we do:** the scroll is the original's unless config.ini's `[Game]` `Grab Scroll Holds Ground` is 1 (0 at
+  first; config.ini only). With it the ground point under the pointer when the button goes down (picked on the
+  terrain) stays under the pointer while the button is held. The pointer is left free. The renderer, at the start
+  of each frame, reads the pointer's place and scrolls the camera by the way between the held point and the ground
+  the pointer shows there, on the held point's level (`EEScrollGrabGround`). The ground the pointer shows is worked
+  out in the view the grab began in plus the way the camera has gone since; a zoom or a mode change begins the grab
+  anew at the pointer. "Grab Scroll Speed" is not read, and the screen's edges do not scroll during it. A grab
+  begun off the map is the original's.
+  During the grab the pointer on the screen is the frames' own: the system's pointer moves as the mouse does, the
+  frames waiting to be shown ahead of the ground, so the frame carries the pointer at the place it scrolled by
+  (`RTSMouseDrawOwnPointer`; the renderer draws it over the frame as it goes to the window, GX's
+  `GXSetPointerOverlay`) and the system's is hidden. It is the system pointer's own scaled picture, pixel for pixel
+  at the window's pixels (`PlatCursorScale`, kept by `RTSMakeSystemPointer`). The system's pointer is hidden once
+  two such frames have gone to the window and shown again as soon as they stop: one of the two is on the screen at
+  every moment. The frames take the pointer over at the first move of the mouse after the button went down and
+  give it back at the first move after it was let go: for a frame or two of a change both or neither draw the
+  picture's half-clear edge, which shows on a pointer at rest and not on one that moves.
+  In both, the interface thread's pass takes up to 100 of the window's waiting events (it took one): the mouse's
+  raw motion, which comes more often than the passes, waited, and the camera went on moving after the button was
+  let go; and when a grab that held the pointer ends, the system's pointer is put back where the game's stood.
+- **Consequences:** none in play: the camera is the player's own.
+- **Off switch:** `Grab Scroll Holds Ground = 0`, the default, for the grab itself; none for the rest.
 
 ## A full-screen background can be one whole picture
 

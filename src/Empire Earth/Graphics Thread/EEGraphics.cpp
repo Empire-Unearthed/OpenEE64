@@ -46,6 +46,7 @@
 #include "ee/RTSGraphics.h"
 #include "ee/EEGraphics.h"
 #include "ee/EEUIEKeyboardScroll.h"   // DEVIATION: EEScrollHeldKeys
+#include "ee/EEUIEGrabScroll.h"   // DEVIATION: EEScrollGrabGround
 #include "lle/GERectangle.h"
 #include "lle/TMPoll.h"
 #include "ee/EEAction.h"
@@ -178,6 +179,7 @@ void EEGraphics::FrameStarting()
     if (gWorld.mMap != NULL) {
         EEScrollHeldKeys(theElapsed);
         EEScrollEdges(theElapsed);
+        EEScrollGrabGround();
         if (!gFreeCamera)
             gWorld.mCameraControl.Update(theElapsed);
     }

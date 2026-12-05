@@ -106,6 +106,13 @@ float RTSGetPointerScale(float inHeight);
 // DEVIATION: whether the system's pointer shows the game's (RTSMouse::UpdateSystemPointer): the game draws its own
 // only while it does not (RTSGraphics::Render, the mouse-pointer thread). Any thread
 bool RTSMouseOnSystemPointer();
+// DEVIATION: not in the original. While inOwn every frame carries the game's own pointer as it goes to the window
+// (gx/GX.h GXSetPointerOverlay), at a place of the picture (fractions, as ISMouse::GetPointer's), and the system's
+// pointer is hidden: a frame that moves its view by the pointer's place (the grab scroll that holds the ground)
+// shows the pointer at the place it moved it by, where the system's pointer would be the frames waiting to be shown
+// ahead of it. It is the system pointer's own picture, pixel for pixel, and one of the two is on the screen at every
+// moment. The graphics thread, at each frame while it lasts
+void RTSMouseDrawOwnPointer(bool inOwn, float inX, float inY);
 // DEVIATION: a pointer picture as pixels for a system pointer (0xAARRGGBB, the key colour clear) -> false when the
 // surface cannot be read. The caller keeps the graphics thread off the surface (the render lock)
 bool RTSGetPointerPixels(GESurface* inSurface, std::vector<uint32_t>& outPixels, int& outWidth, int& outHeight);

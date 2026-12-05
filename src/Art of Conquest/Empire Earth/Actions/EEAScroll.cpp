@@ -1,6 +1,8 @@
 // Art of Conquest's functions of Empire Earth/Actions/EEAScroll.cpp (tools/game_switch.py): the edge scroll's
 // acceleration
 #include <windows.h>
+#include <atomic>
+#include <chrono>
 
 #include "lle/LowLevelEngine.h"
 #include "lle/GE2DPoint.h"
@@ -19,6 +21,7 @@
 #include "ee/EEUserInterface.h"
 #include "ee/EEAction.h"
 #include "ee/EEAScroll.h"
+#include "ee/EEUIEGrabScroll.h"   // DEVIATION: EEGrabScrollHoldsGround
 // the camera's scroll velocity, kept between the actions (0x4e5be4 / 0x4e5be0; provisional names)
 static float sVelocityX;
 static float sVelocityY;
@@ -84,6 +87,75 @@ void EEAScroll::Virtual4()
         ::gWorld.mCameraControl.Scroll(theDX, theDY);
 }
 
+// DEVIATION: not in the original. The edges the interface last found the pointer on (EEAScroll::Update), with
+// whether the scroll accelerates, and when: the renderer scrolls by them while they are fresh (as Empire Earth's
+// text: src/Empire Earth/Actions/EEAScroll.cpp)
+static const unsigned long kEdgeLeft = 1, kEdgeRight = 2, kEdgeUp = 4, kEdgeDown = 8, kEdgeAccelerate = 16;
+static std::atomic<unsigned long> sEdges;
+static std::atomic<long long> sEdgeSeen;
+static const long long kEdgeScrollFresh = 100000;   // microseconds
+
+static long long EdgeNow()
+{
+    return std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// DEVIATION: not in the original. Virtual4's step, by the renderer at each frame for the seconds since the frame
+// before (EEGraphics::FrameStarting; ee/EEAScroll.h): the milliseconds Virtual4 took from the action's poll are the
+// frame's. The original stepped the camera from the interface's thread once a 10 ms poll, between the frames: the
+// view moved in steps. The velocities are reset here once no edge scrolls (Update did it)
+void EEScrollEdges(float inSeconds)
+{
+    unsigned long theEdges = sEdges.load(std::memory_order_relaxed);
+    if ((theEdges & (kEdgeLeft | kEdgeRight | kEdgeUp | kEdgeDown)) == 0 ||
+        EdgeNow() - sEdgeSeen.load(std::memory_order_relaxed) > kEdgeScrollFresh) {
+        sVelocityY = 0.0f;
+        sVelocityX = 0.0f;
+        return;
+    }
+    float theElapsed = inSeconds * 1000.0f;
+    float theMaxSpeed = gGamePreferences.mSettings.GetSideScrollSpeed() + 0.5f;
+    float theMinSpeed = kMinimumSpeedFactor * theMaxSpeed;
+    float theScale = (::gWorld.mCameraControl.mZoom + 0.5f) * theElapsed * kScaleFactor;
+    float theAcceleration =
+        (theEdges & kEdgeAccelerate) ? theElapsed * kAccelerationFactor * theMaxSpeed : theMaxSpeed + theMaxSpeed;
+    float theDX = 0.0f;
+    float theDY = 0.0f;
+    if (theEdges & kEdgeLeft) {
+        if (sVelocityX > -theMinSpeed)
+            sVelocityX = -theMinSpeed;
+        sVelocityX -= theAcceleration;
+        if (sVelocityX < -theMaxSpeed)
+            sVelocityX = -theMaxSpeed;
+        theDX = sVelocityX * theScale;
+    } else if (theEdges & kEdgeRight) {
+        if (sVelocityX < theMinSpeed)
+            sVelocityX = theMinSpeed;
+        sVelocityX += theAcceleration;
+        if (sVelocityX > theMaxSpeed)
+            sVelocityX = theMaxSpeed;
+        theDX = sVelocityX * theScale;
+    }
+    if (theEdges & kEdgeDown) {
+        if (sVelocityY > -theMinSpeed)
+            sVelocityY = -theMinSpeed;
+        sVelocityY -= theAcceleration;
+        if (sVelocityY < -theMaxSpeed)
+            sVelocityY = -theMaxSpeed;
+        theDY = sVelocityY * theScale;
+    } else if (theEdges & kEdgeUp) {
+        if (sVelocityY < theMinSpeed)
+            sVelocityY = theMinSpeed;
+        sVelocityY += theAcceleration;
+        if (sVelocityY > theMaxSpeed)
+            sVelocityY = theMaxSpeed;
+        theDY = sVelocityY * theScale;
+    }
+    if (theDX != 0.0f || theDY != 0.0f)
+        ::gWorld.mCameraControl.Scroll(theDX, theDY);
+}
+
 // FUNCTION: EXE 0x404935
 // Updates which screen edges the mouse touches and the elapsed time; returns whether any edge scrolls
 bool EEAScroll::Update(const GE2DPoint& inPoint)
@@ -94,7 +166,8 @@ bool EEAScroll::Update(const GE2DPoint& inPoint)
         theElapsed = this->mPoll.Poll();
     // DEVIATION: the edges scroll in full screen only. In a window the pointer leaves by them, to the window's frame
     // and the desktop (windowed mode)
-    if (!gMouse->mIsFrozen && gGamePreferences.mSettings.GetFullScreen()) {
+    // DEVIATION: nor during a grab scroll that holds the ground, whose pointer is free (EEGrabScrollHoldsGround)
+    if (!gMouse->mIsFrozen && !EEGrabScrollHoldsGround() && gGamePreferences.mSettings.GetFullScreen()) {
         if (inPoint.GetX() <= this->mEdges.GetLeft()) {
             theScrolling = true;
             this->mScrollLeft = true;
@@ -120,17 +193,21 @@ bool EEAScroll::Update(const GE2DPoint& inPoint)
             this->mScrollDown = false;
         }
     }
+    // DEVIATION: the edges scroll at each frame (EEScrollEdges): their flags go to the renderer, which also resets
+    // the velocities on a stop, and the action is not posted (the original posted it once a 10 ms poll, and Virtual4
+    // stepped the camera)
+    sEdges.store((this->mScrollLeft ? kEdgeLeft : 0) | (this->mScrollRight ? kEdgeRight : 0) |
+                     (this->mScrollUp ? kEdgeUp : 0) | (this->mScrollDown ? kEdgeDown : 0) |
+                     (this->mAccelerate ? kEdgeAccelerate : 0),
+                 std::memory_order_relaxed);
+    sEdgeSeen.store(EdgeNow(), std::memory_order_relaxed);
     if (theScrolling) {
-        if (theElapsed > 0) {
+        if (theElapsed > 0)
             this->mElapsed = theElapsed;
-            gUserInterface->PostAction(this);
-        }
         if (!this->mPoll.GetIsRunning())
             this->mPoll.Start();
     } else if (this->mPoll.GetIsRunning()) {
         this->mPoll.Stop();
-        sVelocityY = 0.0f;
-        sVelocityX = 0.0f;
     }
     return theScrolling;
 }

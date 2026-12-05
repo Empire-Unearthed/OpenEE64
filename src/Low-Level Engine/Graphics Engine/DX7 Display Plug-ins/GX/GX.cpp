@@ -1,5 +1,6 @@
 // GX core (include/gx/GX.h): the wgpu device, the command stream, pixel formats, surfaces with their CPU and GPU
 // copies, the blits, presentation and the display object. The 3D device is GXDevice.cpp.
+#include <atomic>
 #include <stdarg.h>
 #include "platform/PlatMessage.h"
 #include "platform/PlatTime.h"
@@ -1346,6 +1347,89 @@ extern "C" long GXTestReadFrame(GXSurface* inFrame, void* outPixels, unsigned lo
     return 0;
 }
 
+// The pointer's picture over the presented frame (gx/GX.h GXSetPointerOverlay): its pixels multiplied by their
+// alpha (the blit's blend), the surface that holds them (made again when the picture changes), its place, and the
+// frames presented with it
+static std::vector<uint32_t> sPointerPixels;
+static int sPointerWidth = 0, sPointerHeight = 0;
+static bool sPointerChanged = false;
+static GXSurface* sPointerSurface = NULL;
+static float sPointerX = 0.0f, sPointerY = 0.0f;
+static std::atomic<unsigned long> sPointerFrames(0);
+
+void GXSetPointerOverlay(const uint32_t* inBGRA, int inWidth, int inHeight, float inX, float inY, bool inSolidOnly)
+{
+    GX_GUARD;
+    if (!inBGRA || inWidth <= 0 || inHeight <= 0) {
+        sPointerWidth = sPointerHeight = 0;
+        sPointerPixels.clear();
+        sPointerFrames = 0;
+        return;
+    }
+    std::vector<uint32_t> thePixels((size_t)inWidth * inHeight);
+    for (size_t i = 0; i < thePixels.size(); i++) {
+        uint32_t theAlpha = inBGRA[i] >> 24;
+        if (inSolidOnly && theAlpha != 255)
+            theAlpha = 0;
+        uint32_t theOut = theAlpha << 24;
+        for (int c = 0; c < 3; c++)
+            theOut |= ((((inBGRA[i] >> (c * 8)) & 0xff) * theAlpha + 127) / 255) << (c * 8);
+        thePixels[i] = theOut;
+    }
+    if (inWidth != sPointerWidth || inHeight != sPointerHeight || thePixels != sPointerPixels) {
+        sPointerPixels.swap(thePixels);
+        sPointerWidth = inWidth;
+        sPointerHeight = inHeight;
+        sPointerChanged = true;
+    }
+    sPointerX = inX;
+    sPointerY = inY;
+}
+
+unsigned long GXPointerOverlayFrames()
+{
+    return sPointerFrames;
+}
+
+// The pointer's surface with its picture, ready to be read by the pass -> NULL when there is none
+static GXSurfaceData* PointerOverlaySurface()
+{
+    if (sPointerWidth <= 0 || sPointerHeight <= 0)
+        return NULL;
+    GXSurfaceData* theData = sPointerSurface ? sPointerSurface->mData : NULL;
+    if (theData && ((int)theData->mWidth != sPointerWidth || (int)theData->mHeight != sPointerHeight)) {
+        sPointerSurface->Release();
+        sPointerSurface = NULL;
+        theData = NULL;
+    }
+    if (!theData) {
+        sPointerSurface = GXSurfaceData::NewSurface();
+        theData = sPointerSurface->mData;
+        theData->mWidth = sPointerWidth;
+        theData->mHeight = sPointerHeight;
+        GXPIXELFORMAT theFormat = {sizeof(GXPIXELFORMAT), GXPF_RGB | GXPF_ALPHAPIXELS, 0, 32, 0xff0000, 0xff00, 0xff,
+                                   0xff000000};
+        theData->mPixelFormat = theFormat;
+        theData->mFormat.Set(theFormat);
+        if (!theData->AllocateMemory()) {
+            sPointerSurface->Release();
+            sPointerSurface = NULL;
+            return NULL;
+        }
+        sPointerChanged = true;
+    }
+    if (sPointerChanged) {
+        for (int y = 0; y < sPointerHeight; y++)
+            memcpy(theData->mMemory + (size_t)y * theData->mPitch, &sPointerPixels[(size_t)y * sPointerWidth],
+                   (size_t)sPointerWidth * 4);
+        theData->mCPUValid = true;
+        theData->mGPUValid = false;
+        sPointerChanged = false;
+    }
+    theData->Upload();
+    return theData->mTexture ? theData : NULL;
+}
+
 void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
 {
     GXCore& theCore = GXGetCore();
@@ -1481,8 +1565,21 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
     PlatWindowGetPictureArea(this->mWindow, &theLeft, &theTop, &theWidth, &theHeight);
     RECT theAll = {theLeft, theTop, theLeft + theWidth, theTop + theHeight};
     bool theLinear = (unsigned long)theWidth != inSource->mWidth || (unsigned long)theHeight != inSource->mHeight;
+    // the pointer's picture over it (GXSetPointerOverlay): its own pixels at the window's, where the window system
+    // puts its pointer for that place of the picture (its upload first: it may submit, and the uniforms follow)
+    GXSurfaceData* thePointer = theWidth >= 2 && theHeight >= 2 ? PointerOverlaySurface() : NULL;
     unsigned long theOffset = BlitUniform(this->mSwapWidth, this->mSwapHeight, theAll, inSource, NULL, kGXBlitCopy, NULL,
                                           0.0f, true);
+    RECT thePointerAt = {};
+    unsigned long thePointerOffset = 0;
+    if (thePointer) {
+        thePointerAt.left = theLeft + (long)(sPointerX * (float)(theWidth - 1) + 0.5f);
+        thePointerAt.top = theTop + (long)(sPointerY * (float)(theHeight - 1) + 0.5f);
+        thePointerAt.right = thePointerAt.left + (long)thePointer->mWidth;
+        thePointerAt.bottom = thePointerAt.top + (long)thePointer->mHeight;
+        thePointerOffset = BlitUniform(this->mSwapWidth, this->mSwapHeight, thePointerAt, thePointer, NULL,
+                                       kGXBlitPremultiplied, NULL, 0.0f);
+    }
     theCore.EndPass();
     if (!theCore.mEncoder)
         theCore.mEncoder = wgpuDeviceCreateCommandEncoder(theCore.mDevice, NULL);
@@ -1499,6 +1596,11 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
     theCore.mPass = wgpuCommandEncoderBeginRenderPass(theCore.mEncoder, &thePass);
     DrawBlit(this->mSwapFormat, this->mSwapWidth, this->mSwapHeight, theAll, inSource, NULL, kGXBlitCopy, NULL, 0.0f,
              theLinear, theOffset);
+    if (thePointer) {
+        DrawBlit(this->mSwapFormat, this->mSwapWidth, this->mSwapHeight, thePointerAt, thePointer, NULL,
+                 kGXBlitPremultiplied, NULL, 0.0f, false, thePointerOffset);
+        sPointerFrames++;
+    }
     theCore.Submit();
     double thePresentStart = FramesOn() ? FrameNow() : 0.0;
     wgpuSurfacePresent(this->mSwapChain);

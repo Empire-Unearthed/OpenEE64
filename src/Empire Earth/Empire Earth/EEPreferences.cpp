@@ -113,6 +113,7 @@ EEGameSettings::EEGameSettings()
     this->mCursorScale = 0;
     this->mMaxZoom = 50;   // (0: Classic, the original's camera)
     this->mSkipIntroMovies = 0;
+    this->mGrabScrollHoldsGround = 0;   // (0: the original's grab scroll)
     this->mB5C4 = false;
     this->mTrilinearFilter = true;
     this->mB5D6 = false;
@@ -301,6 +302,14 @@ long EEGamePreferences::Load()
         this->mSettings.mSkipIntroMovies = EEGamePreferences::sDefaultSettings.mSkipIntroMovies;
         theValue = this->mSettings.mSkipIntroMovies;
         this->mConfig.SetValue(kEEGameSection, "Skip Intro Movies", theValue);
+    }
+    theResult = this->mConfig.GetValue(kEEGameSection, "Grab Scroll Holds Ground", theValue);   // DEVIATION: ours
+    if (theResult == 0) {
+        this->mSettings.mGrabScrollHoldsGround = theValue;
+    } else {
+        this->mSettings.mGrabScrollHoldsGround = EEGamePreferences::sDefaultSettings.mGrabScrollHoldsGround;
+        theValue = this->mSettings.mGrabScrollHoldsGround;
+        this->mConfig.SetValue(kEEGameSection, "Grab Scroll Holds Ground", theValue);
     }
     {
         extern unsigned long gMouseScale;   // ee/EEMouse.h
@@ -945,6 +954,8 @@ long EEGamePreferences::Save()
     this->mConfig.SetValue(kEEGameSection, "Max Zoom", theValue);
     theValue = this->mSettings.mSkipIntroMovies;
     this->mConfig.SetValue(kEEGameSection, "Skip Intro Movies", theValue);
+    theValue = this->mSettings.mGrabScrollHoldsGround;
+    this->mConfig.SetValue(kEEGameSection, "Grab Scroll Holds Ground", theValue);
     theValue = this->mSettings.mScreenID;
     this->mConfig.SetValue(kEEGameSection, "Screen ID", theValue);
     theValue = this->mSettings.mTextureBitDepth;

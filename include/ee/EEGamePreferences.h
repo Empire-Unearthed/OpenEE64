@@ -140,6 +140,10 @@ public:
     // DEVIATION: not in the original. Whether the game starts without its intro movies (config.ini only, off at
     // first). "Skip Intro Movies"
     unsigned long mSkipIntroMovies;
+    // DEVIATION: not in the original. Whether the middle button's grab scroll holds the ground under the pointer
+    // (EEUIEGrabScroll::ProcessEvent); 0, the default, is the original's scroll: the camera goes the mouse's way at
+    // the "Grab Scroll Speed" (config.ini only). "Grab Scroll Holds Ground"
+    unsigned long mGrabScrollHoldsGround;
 };
 
 class EEGamePreferences {

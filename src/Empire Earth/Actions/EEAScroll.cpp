@@ -23,6 +23,7 @@
 #include "ee/EEAction.h"
 #include "ee/EEAScroll.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEUIEGrabScroll.h"   // DEVIATION: EEGrabScrollHoldsGround
 
 #ifndef EE_AOC   // Art of Conquest: Empire Earth/Actions/EEAScroll.cpp
 // FUNCTION: EE 0x40509d
@@ -92,7 +93,11 @@ static long long EdgeNow()
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+#ifndef EE_AOC   // Art of Conquest: Empire Earth/Actions/EEAScroll.cpp
 // DEVIATION: not in the original. Virtual4's step for the seconds given, at a step each kEdgeScrollPoll seconds
+// DEVIATION (AoC as a mod): opened for override: an expansion's edge scroll (its own speed and acceleration, which no
+// data carries) is the renderer's at each frame too
+EE_OVERRIDABLE(presentation)
 void EEScrollEdges(float inSeconds)
 {
     unsigned long theEdges = sEdges.load(std::memory_order_relaxed);
@@ -113,6 +118,7 @@ void EEScrollEdges(float inSeconds)
     if (theDX != 0.0f || theDY != 0.0f)
         ::gWorld.mCameraControl.Scroll(theDX, theDY);
 }
+#endif   // EE_AOC
 
 #ifndef EE_AOC   // Art of Conquest: Empire Earth/Actions/EEAScroll.cpp
 // FUNCTION: EE 0x4051a0
@@ -128,7 +134,8 @@ bool EEAScroll::Update(const GE2DPoint& inPoint)
         theElapsed = this->mPoll.Poll();
     // DEVIATION: the edges scroll in full screen only. In a window the pointer leaves by them, to the window's frame
     // and the desktop (windowed mode)
-    if (!gMouse->mIsFrozen && gGamePreferences.mSettings.GetFullScreen()) {
+    // DEVIATION: nor during a grab scroll that holds the ground, whose pointer is free (EEGrabScrollHoldsGround)
+    if (!gMouse->mIsFrozen && !EEGrabScrollHoldsGround() && gGamePreferences.mSettings.GetFullScreen()) {
         if (inPoint.GetX() <= this->mEdges.GetLeft()) {
             theScrolling = true;
             this->mScrollLeft = true;

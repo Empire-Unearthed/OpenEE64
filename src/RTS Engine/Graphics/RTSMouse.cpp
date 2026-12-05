@@ -25,6 +25,9 @@
 #include "lle/ISMouse.h"
 #include "lle/ISEntity.h"
 
+#include <memory>
+#include <mutex>
+#include "gx/GX.h"   // DEVIATION: GXSetPointerOverlay
 #include "ee/EEMouse.h"
 #include "lle/GERenderState.h"
 // 0x4be9f8: the pointer textures, by pointer index (Virtual0C); the last slot repeats the blank pointer
@@ -76,6 +79,21 @@ static float GetPointerScale()
 // and the grab scroll freeze the game's pointer while the mouse moves), while the mouse is suspended (the lobby has
 // the pointer), and for a picture no system pointer could be made of.
 static std::atomic<bool> sOnSystemPointer(false);
+// DEVIATION: not in the original. The game's own pointer over the frames (RTSMouseDrawOwnPointer): the picture of
+// each system pointer as it was made (the very pixels), the one now shown (the interface's thread sets it, the
+// graphics thread takes it), and whether the system's pointer is hidden for it yet
+struct RTSPointerPicture {
+    std::vector<uint32_t> mPixels;
+    int mWidth, mHeight;
+};
+static std::map<unsigned long, std::shared_ptr<RTSPointerPicture> > sSystemPictures;   // by RTSSystemPointerKey
+static std::mutex sShownPictureLock;
+static std::shared_ptr<RTSPointerPicture> sShownPicture;
+static std::atomic<bool> sOwnPointer(false);
+static std::atomic<bool> sSystemPointerHidden(false);
+// the frames that have gone to the window with the game's own pointer before the system's is hidden: the first of
+// them is on the screen by then, so there is no moment with neither
+static const unsigned long kOwnPointerShown = 2;
 static std::map<unsigned long, void*> sSystemPointers;     // by RTSSystemPointerKey; NULL: none could be made
 static float sSystemPointerScale = 0.0f;                    // the scale they were made at
 static std::atomic<unsigned long> sPointerGeneration(0);    // Load counts: new pictures
@@ -120,6 +138,24 @@ bool RTSMouseOnSystemPointer()
     return sOnSystemPointer;
 }
 
+void RTSMouseDrawOwnPointer(bool inOwn, float inX, float inY)
+{
+    std::shared_ptr<RTSPointerPicture> thePicture;
+    if (inOwn) {
+        std::lock_guard<std::mutex> theLock(sShownPictureLock);
+        thePicture = sShownPicture;
+    }
+    if (thePicture) {
+        // (while the system's pointer is still shown over it, only the picture's opaque pixels: gx/GX.h)
+        GXSetPointerOverlay(thePicture->mPixels.data(), thePicture->mWidth, thePicture->mHeight, inX, inY,
+                            !sSystemPointerHidden);
+        sOwnPointer = true;
+    } else {
+        sOwnPointer = false;
+        GXSetPointerOverlay(NULL, 0, 0, 0.0f, 0.0f, false);
+    }
+}
+
 // The system's pointer for a picture (shift mode: the overlay over it, as BeginFrame composes it) at the frame's
 // scale -> NULL when it cannot be made. Under the render lock: the graphics thread draws from these surfaces
 static void* RTSMakeSystemPointer(RTSMouse* inMouse, unsigned long inPointer, bool inShiftMode, float inScale)
@@ -137,8 +173,14 @@ static void* RTSMakeSystemPointer(RTSMouse* inMouse, unsigned long inPointer, bo
     for (size_t i = 0; i < theOverlay.size(); i++)
         if (theOverlay[i] != 0)
             thePixels[i] = theOverlay[i];
-    // (the picture's corner is where the game draws it: the pointer's position)
-    return PlatCursorCreateScaled(thePixels.data(), theWidth, theHeight, 0, 0, inScale);
+    // (the picture's corner is where the game draws it: the pointer's position). The scaled picture is kept: the
+    // game's own pointer over a frame is these pixels (RTSMouseDrawOwnPointer)
+    std::shared_ptr<RTSPointerPicture> thePicture(new RTSPointerPicture);
+    PlatCursorScaledSize(theWidth, theHeight, inScale, &thePicture->mWidth, &thePicture->mHeight);
+    thePicture->mPixels.resize((size_t)thePicture->mWidth * thePicture->mHeight);
+    PlatCursorScale(thePixels.data(), theWidth, theHeight, inScale, thePicture->mPixels.data());
+    sSystemPictures[RTSSystemPointerKey(inPointer, inShiftMode)] = thePicture;
+    return PlatCursorCreate(thePicture->mPixels.data(), thePicture->mWidth, thePicture->mHeight, 0, 0);
 }
 
 static void RTSDropSystemPointers()
@@ -151,6 +193,7 @@ static void RTSDropSystemPointers()
         PlatCursorDestroy(i->second);
     }
     sSystemPointers.clear();
+    sSystemPictures.clear();
 }
 
 void RTSMouse::UpdateSystemPointer()
@@ -174,11 +217,25 @@ void RTSMouse::UpdateSystemPointer()
                                                                                             theScale))).first;
         theCursor = theFound->second;
     }
+    {
+        // DEVIATION: the picture now shown, for the game's own pointer (RTSMouseDrawOwnPointer)
+        std::map<unsigned long, std::shared_ptr<RTSPointerPicture> >::iterator thePicture =
+            sSystemPictures.end();
+        if (theCursor != NULL)
+            thePicture = sSystemPictures.find(RTSSystemPointerKey((unsigned long)this->mPointer, this->mShiftMode));
+        std::lock_guard<std::mutex> theLock(sShownPictureLock);
+        sShownPicture = thePicture != sSystemPictures.end() ? thePicture->second : std::shared_ptr<RTSPointerPicture>();
+    }
     if (theCursor != NULL) {
         if (PlatCursorGetCurrent() != theCursor)
             PlatCursorSet(theCursor);
-        if (!PlatCursorIsShown())
-            PlatCursorShow(1);
+        // DEVIATION: while the frames carry the game's own pointer (RTSMouseDrawOwnPointer) the system's is hidden,
+        // once kOwnPointerShown of those frames have gone to the window; it is shown again as soon as they stop,
+        // the last of them still on their way: one of the two is on the screen at every moment
+        const bool theHide = sOwnPointer && GXPointerOverlayFrames() >= kOwnPointerShown;
+        if (theHide == (PlatCursorIsShown() != 0))
+            PlatCursorShow(theHide ? 0 : 1);
+        sSystemPointerHidden = theHide;
     } else if (sOnSystemPointer && theIsTracked) {
         PlatCursorShow(0);   // the game draws its own again (a held pointer is hidden already)
     }

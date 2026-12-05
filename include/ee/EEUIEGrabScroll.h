@@ -21,4 +21,10 @@ private:
     bool mIsGrabbing;                       // +0x10
 };
 
+// DEVIATION: not in the original. Whether a grab scroll that holds the ground is going on (config.ini's "Grab
+// Scroll Holds Ground"; EEUIEScrollZoomEvents.cpp): the screen's edges do not scroll then (EEAScroll::Update)
+bool EEGrabScrollHoldsGround();
+// DEVIATION: not in the original. That grab's scroll, by the renderer at each frame (EEGraphics::FrameStarting)
+void EEScrollGrabGround();
+
 #endif
