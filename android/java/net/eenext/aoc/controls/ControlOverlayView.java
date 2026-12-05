@@ -765,9 +765,9 @@ public final class ControlOverlayView extends View implements SensorEventListene
         if (ow != 0 && oh != 0) panicRelease();   // rotation
     }
 
-    // ---- drawing; nothing is allocated here. Dark controls (the default): a black fill and outline with a white
-    // label, which reads on bright and dark scenes alike. Light controls: white outlines, an 8 % white fill, white
-    // label. The editor button is a darker box with a gear.
+    // ---- drawing; nothing is allocated here. Dark controls (the default): black outlines, an 8 % black fill (30 %
+    // pressed), white labels, the look a system dark mode gave the light ones. Light controls: the same in white,
+    // white labels. The editor button is a darker box with a gear.
 
     /** The fill's colour at the given share of alpha: black for dark controls, white for light ones. */
     private int fillColor(float share, int a255) {
@@ -831,8 +831,7 @@ public final class ControlOverlayView extends View implements SensorEventListene
             drawEditorButton(c, scratch, a255, "circle".equals(w.shape));
             return;
         }
-        boolean dark = profile.darkControls;
-        fill.setColor(fillColor(dark ? (active ? 0.62f : 0.34f) : (active ? 0.30f : 0.08f), a255));
+        fill.setColor(fillColor(active ? 0.30f : 0.08f, a255));
         stroke.setColor(strokeColor(a255));
         if ("circle".equals(w.shape)) { c.drawOval(scratch, fill); c.drawOval(scratch, stroke); }
         else { c.drawRect(scratch, fill); c.drawRect(scratch, stroke); }
@@ -848,7 +847,7 @@ public final class ControlOverlayView extends View implements SensorEventListene
             }
             float k = scratch.width() * 0.22f;
             knob.set(kx - k, ky - k, kx + k, ky + k);
-            fill.setColor(dark ? (((int) (0.55f * a255)) << 24) | 0x303030 : fillColor(0.25f, a255));
+            fill.setColor(fillColor(0.25f, a255));
             c.drawRect(knob, fill);
             c.drawRect(knob, stroke);
         }
