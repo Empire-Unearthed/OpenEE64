@@ -756,7 +756,8 @@ void EETestFixtureNativeModule(PlatLibrary* inLibrary)
 // TEST ONLY: the override probe's marked functions (tests/override_probe/OverrideProbe.cpp, a mod's module that
 // overrides each of them; ee/EEModOverride.h), one of each form: a free function, a constructor, a member function
 // and a virtual method. Each gives what the game's own text computes here; the probe's overrides call that text
-// through its F$base and change the result by the amounts EETestFixtureOverrideProbe expects.
+// through its F$base and change the result by the amounts EETestFixtureOverrideProbe expects. A second probe
+// (tests/override_probe_over) lays its own overrides over the first's and calls them through its F$next.
 EE_OVERRIDABLE(simulation)
 long EETestOverrideProbeFree(long inValue)
 {
@@ -791,23 +792,25 @@ long EETestOverrideProbe::Add(long inValue)
     return this->mValue + inValue;
 }
 
-// One probe's line in Mods\mods.log: what it gave, against what the game's own text gives and what the probe's
-// override gives (inIsOverridden: the probe's module holds the slots)
-static void EETestFixtureOverrideProbeSay(const char* inWhat, long inGot, long inOwn, long inOverridden,
-                                          bool inIsOverridden)
+// One probe's line in Mods\mods.log: what it gave, against what the game's own text gives and what the probes'
+// overrides give (inLayers: how many mods' overrides lie over the function, 0 none)
+static void EETestFixtureOverrideProbeSay(const char* inWhat, long inGot, long inOwn, long inOverridden, long inLayers)
 {
-    long theWanted = inIsOverridden ? inOverridden : inOwn;
-    gModManager.Log("TEST ONLY override probe %s %s gave %ld (the game's own text %ld, the probe's override %ld; %s)",
+    long theWanted = inLayers > 0 ? inOverridden : inOwn;
+    gModManager.Log("TEST ONLY override probe %s %s gave %ld (the game's own text %ld, the probes' overrides %ld; %s)",
                     inGot == theWanted ? "PASS" : "FAIL", inWhat, inGot, inOwn, inOverridden,
-                    inIsOverridden ? "overridden" : "not overridden");
+                    inLayers > 1 ? "overridden twice" : inLayers == 1 ? "overridden" : "not overridden");
 }
 
 // The modules started (EEModLoadNatives): with EE_TEST_OVERRIDE_PROBE set, each marked probe called as the game calls
-// it, and what it gave logged. The probe's module overrides all four or none: they count as overridden when a mod's
-// function stands in any of their slots.
+// it, and what it gave logged. A probe's module overrides all four or none. EE_TEST_OVERRIDE_PROBE=1: the first
+// probe alone (each function 1000 more, the constructor 100); =2: the second laid over it (20000 and 200 more on
+// top, which it can only give by calling the first through its F$next). With no mod's function in a slot, the
+// game's own values.
 void EETestFixtureOverrideProbe()
 {
-    if (getenv("EE_TEST_OVERRIDE_PROBE") == NULL)
+    const char* theSetting = getenv("EE_TEST_OVERRIDE_PROBE");
+    if (theSetting == NULL)
         return;
     bool theIsOverridden = false;
     for (unsigned long i = 0; i < gEEModOverridableCount; i++) {
@@ -818,12 +821,16 @@ void EETestFixtureOverrideProbe()
                         theIsHeld ? "a mod's function" : "the game's own text");
         theIsOverridden = theIsOverridden || theIsHeld;
     }
-    EETestFixtureOverrideProbeSay("the free function (20)", EETestOverrideProbeFree(20), 41, 1041, theIsOverridden);
+    long theLayers = !theIsOverridden ? 0 : atol(theSetting) == 2 ? 2 : 1;
+    long theMore = theLayers == 2 ? 20000 : 0;        // (what the second probe adds to a function's value)
+    long theMade = theLayers == 2 ? 307 : 107;        // (mValue of the probe made from 7, by one probe and by both)
+    EETestFixtureOverrideProbeSay("the free function (20)", EETestOverrideProbeFree(20), 41, 1041 + theMore, theLayers);
     EETestOverrideProbe* theProbe = new EETestOverrideProbe(7);
-    EETestFixtureOverrideProbeSay("the constructor (7)", theProbe->mValue, 7, 107, theIsOverridden);
-    EETestFixtureOverrideProbeSay("the member function", theProbe->Get(), 7, 1107, theIsOverridden);
+    EETestFixtureOverrideProbeSay("the constructor (7)", theProbe->mValue, 7, theMade, theLayers);
+    EETestFixtureOverrideProbeSay("the member function", theProbe->Get(), 7, theMade + 1000 + theMore, theLayers);
     // (through the virtual table: a pointer the compiler cannot see the class of)
     EETestOverrideProbe* volatile theCalled = theProbe;
-    EETestFixtureOverrideProbeSay("the virtual method (5)", theCalled->Add(5), 12, 1112, theIsOverridden);
+    EETestFixtureOverrideProbeSay("the virtual method (5)", theCalled->Add(5), 12, theMade + 5 + 1000 + theMore,
+                                  theLayers);
     delete theProbe;
 }

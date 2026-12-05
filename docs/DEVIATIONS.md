@@ -3782,9 +3782,17 @@ generalization; entries that change how data is held follow the form of "Data in
   nothing names a marked function anywhere else, and nothing knows a mod. A module overrides F by defining a function
   of F's decorated name and signature; its build finds such definitions in its units' IR and writes its table;
   the loader checks it before the module's `EEModMain` runs (a name
-  that is not marked, a function another running mod holds already, a cosmetic mod's function that is not
+  that is not marked, a cosmetic mod's function that is not
   presentation: the mod is left out, logged; the module's static initialisers and `DllMain` have run at its load)
   and sets the slots once `EEModMain` succeeded.
+- **Several mods, one function (2026-12-05, for Age of AI, which adds to functions Art of Conquest's module
+  overrides):** the overrides of one function lie over one another in load order. A module's build gives each of
+  its overrides a variable `F$next`, which the loader fills in with what was underneath: the override of the mod
+  before it, else `F$base`. The slot holds the last running mod's override; an override that calls `F$next` adds
+  to whatever the mods before it made of the function, one that calls neither replaces it. A mod left out has its
+  overrides taken out and the ones above them linked to what was underneath. Before this a second mod's override of
+  a function was refused and the mod left out. TEST ONLY: the module `tests/override_probe_over`, laid over
+  `tests/override_probe` (`tools/harness/gates/modprobe.sh`, the session `override_over`).
 - **Why Empire Earth's game is unchanged (a pure addition, by reading and by comparing objects):** a unit without a
   mark compiles with the same command as before: the objects of seven unmarked units (`EEACalamity`, `EETechTree`,
   `EEUnitClass`, `EEModManager`, `EECPBuildManager`, `EEPhysics`, `Empire Earth`) are byte for byte those of the

@@ -244,9 +244,18 @@ static const EEModHost kModHost = {EEModHostOn, EEModHostLog, EEModHostGetSettin
 void EETestFixtureNativeModule(PlatLibrary* inLibrary);
 void EETestFixtureOverrideProbe();
 
-// The id of the mod whose module holds each of the exe's slots (gEEModOverridables, by its index), empty where the
-// game's own text stands in it; as long as the table once the first module's overrides are checked
-static std::vector<std::string> sOverrideOwners;
+// One override in a marked function's slot: the mod whose module defines it, the definition, and the module's
+// variable for the function underneath it (F$next, ee/EEModOverride.h)
+struct EEModLaidOverride {
+    std::string mModID;
+    void* mFunction;
+    void** mNext;
+};
+
+// The overrides laid over each of the exe's marked functions (gEEModOverridables, by its index), in load order: the
+// game calls the last one's, each one's F$next is the one before it, and the first one's the game's own text. Empty
+// where the game's own text stands in the slot; as long as the table once the first module's overrides are checked
+static std::vector<std::vector<EEModLaidOverride> > sLaidOverrides;
 
 static const char* const kOverrideKindNames[] = {"simulation", "ai", "presentation"};
 
@@ -265,15 +274,28 @@ static long EEModFindOverridable(const char* inName)
     return -1;
 }
 
+// The slot of the marked function inIndex and every F$next of the overrides laid over it, set from the list: each
+// override is handed the one before it, the first the game's own text, and the slot holds the last
+static void EEModLinkOverrides(unsigned long inIndex)
+{
+    void* theUnderneath = gEEModOverridables[inIndex].mBase;
+    const std::vector<EEModLaidOverride>& theLaid = sLaidOverrides[inIndex];
+    for (unsigned long i = 0; i < theLaid.size(); i++) {
+        *theLaid[i].mNext = theUnderneath;
+        theUnderneath = theLaid[i].mFunction;
+    }
+    *gEEModOverridables[inIndex].mSlot = theUnderneath;
+}
+
 // The override table of inMod's module (ee/EEModOverride.h) checked before its EEModMain runs (the module's static
 // initialisers have run at its load) -> false
 // with outWhy: a table that counts overrides and holds none, a name that is not a marked
-// function of this build, one the table names twice, a function another running mod's module overrides already (the
-// first in the load order keeps it), or a cosmetic mod's override of a function that is not presentation
+// function of this build, one the table names twice, an override without its F$next, or a cosmetic mod's override of
+// a function that is not presentation
 static bool EEModCheckOverrides(const EEMod& inMod, const EEModOverrideTable& inTable, const std::string& inFile,
                                 std::string& outWhy)
 {
-    sOverrideOwners.resize(gEEModOverridableCount);
+    sLaidOverrides.resize(gEEModOverridableCount);
     if (inTable.mCount > 0 && inTable.mOverrides == NULL) {
         outWhy = "its native module " + inFile + " has a table of overrides that counts overrides and holds none";
         return false;
@@ -292,12 +314,9 @@ static bool EEModCheckOverrides(const EEMod& inMod, const EEModOverrideTable& in
                 return false;
             }
         }
-        const std::string& theOwner = sOverrideOwners[theIndex];
-        if (!theOwner.empty()) {
-            const EEMod* theOther = gModManager.FindActive(theOwner);
-            outWhy = "its native module " + inFile + " overrides " + theName + ", which the mod " +
-                     (theOther != NULL ? theOther->mName : theOwner) + " overrides already (the first in the load "
-                     "order keeps it)";
+        if (inTable.mOverrides[i].mNext == NULL) {
+            outWhy = "its native module " + inFile + " overrides " + theName + " and has no place for the function "
+                     "underneath it: it was not built as a mod's module";
             return false;
         }
         long theKind = gEEModOverridables[theIndex].mKind;
@@ -311,26 +330,39 @@ static bool EEModCheckOverrides(const EEMod& inMod, const EEModOverrideTable& in
     return true;
 }
 
-// The slots of the functions inMod's module overrides set to its definitions (its table checked, its EEModMain
-// succeeded)
+// The overrides of inMod's module laid over the functions they name (its table checked, its EEModMain succeeded):
+// over the game's own text, or over the override of a mod earlier in the load order, which the log names
 static void EEModSetOverrides(const EEMod& inMod, const EEModOverrideTable& inTable)
 {
     for (unsigned long i = 0; i < inTable.mCount; i++) {
         long theIndex = EEModFindOverridable(inTable.mOverrides[i].mName);
-        *gEEModOverridables[theIndex].mSlot = inTable.mOverrides[i].mFunction;
-        sOverrideOwners[theIndex] = inMod.mID;
-        gModManager.Log("%s: its native module overrides %s (%s)", inMod.mFolder.c_str(), inTable.mOverrides[i].mName,
-                        EEModOverrideKindName(gEEModOverridables[theIndex].mKind));
+        std::vector<EEModLaidOverride>& theLaid = sLaidOverrides[theIndex];
+        std::string theOver;
+        if (!theLaid.empty()) {
+            const EEMod* theOther = gModManager.FindActive(theLaid.back().mModID);
+            theOver = ", over the override of " + (theOther != NULL ? theOther->mName : theLaid.back().mModID);
+        }
+        EEModLaidOverride theOverride = {inMod.mID, inTable.mOverrides[i].mFunction, inTable.mOverrides[i].mNext};
+        theLaid.push_back(theOverride);
+        EEModLinkOverrides((unsigned long)theIndex);
+        gModManager.Log("%s: its native module overrides %s (%s)%s", inMod.mFolder.c_str(), inTable.mOverrides[i].mName,
+                        EEModOverrideKindName(gEEModOverridables[theIndex].mKind), theOver.c_str());
     }
 }
 
 void EEModDropOverrides(const std::string& inModID)
 {
-    for (unsigned long i = 0; i < sOverrideOwners.size(); i++) {
-        if (sOverrideOwners[i].empty() || PlatStrICmp(sOverrideOwners[i].c_str(), inModID.c_str()) != 0)
-            continue;
-        *gEEModOverridables[i].mSlot = gEEModOverridables[i].mBase;
-        sOverrideOwners[i].clear();
+    for (unsigned long i = 0; i < sLaidOverrides.size(); i++) {
+        std::vector<EEModLaidOverride>& theLaid = sLaidOverrides[i];
+        bool theWasLaid = false;
+        for (unsigned long k = theLaid.size(); k-- > 0;) {
+            if (PlatStrICmp(theLaid[k].mModID.c_str(), inModID.c_str()) != 0)
+                continue;
+            theLaid.erase(theLaid.begin() + k);
+            theWasLaid = true;
+        }
+        if (theWasLaid)
+            EEModLinkOverrides(i);
     }
 }
 

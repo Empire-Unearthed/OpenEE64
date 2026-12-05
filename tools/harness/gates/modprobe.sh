@@ -3,8 +3,8 @@
 # The three TEST ONLY mod probes of tests/ in ROOT's Empire Earth test build (build/clang-ee-test), one harness session
 # each (the property probe three), then every PASS / FAIL line they wrote.
 #   modprobe.sh ROOT INSTANCE      ROOT: a checkout of OpenEE64 (this one or a worktree); INSTANCE 1..32
-# ROOT's Empire Earth test build must be built (wtgate.sh ROOT build ee): the native modules are linked against its exe
-# and carry its build stamp (src/Empire Earth/Mods/EEModNative.cpp refuses a module of another build).
+# ROOT's Empire Earth test build must be built (wtgate.sh ROOT build ee): the native modules are linked against its
+# exe.
 #
 # How the probes reach the staged game (read from the code, nothing new in the harness):
 # - The game's mods folder is <data root>\Mods\ (EEModManager::Startup; the data root is the exe's folder, the stage
@@ -35,6 +35,11 @@
 #                member function, virtual method) each called once by EETestFixtureOverrideProbe after the modules
 #                started; the module's (a) lines and the fixture's four lines. A short ai-game follows (nothing more
 #                of the probe runs in it).
+#   override_over EE_TEST_OVERRIDE_PROBE=2, override_probe and override_probe_over on, in that order: the second
+#                probe's overrides of the same four functions are laid over the first's (ee/EEModOverride.h, "several
+#                mods, one function"). Each call of the fixture runs the second probe's override, whose F$next must be
+#                the first probe's ((b) lines), whose F$base is the game's text ((a) lines); the fixture's four lines
+#                want both changes; mods.log names the mod each override was laid over.
 #   props_save   EE_TEST_MOD_EVENT=players_created, props_probe on: the script's first-run lines, the handlers of
 #                players_created once after the scripts ran (call 1, outside any game) and once at the ai-game's start
 #                (call 2), then the game is saved through the in-game Save screen (--save-at-pt, --stop-after-save) to
@@ -94,7 +99,7 @@ running
 [ -f "build/clang-ee-test/exe/Empire Earth.exe" ] || { echo "build/clang-ee-test is not built: wtgate.sh $root build ee"; exit 1; }
 
 # ---- the native modules, for ROOT's Empire Earth test build (-> build/clang-ee-test/mods/<folder>/)
-for probe in native_probe override_probe; do
+for probe in native_probe override_probe override_probe_over; do
   python -I build.py -j 6 --game ee --test-profile windowed-software --native-mod "tests/$probe" \
     --native-program EE-AOC.exe > "$S/modprobe_build_$probe.log" 2>&1
   code=$?; tail -n 1 "$S/modprobe_build_$probe.log" | cut -c1-220
@@ -135,7 +140,7 @@ for f in (src / "Data").rglob("*"):
 print(f"data tree {dst}: {n} files of {src}")
 EOF
 mkdir -p "$tree/Mods"
-cp -r build/clang-ee-test/mods/native_probe build/clang-ee-test/mods/override_probe "$tree/Mods/" || exit 1
+cp -r build/clang-ee-test/mods/native_probe build/clang-ee-test/mods/override_probe   build/clang-ee-test/mods/override_probe_over "$tree/Mods/" || exit 1
 mkdir -p "$tree/Mods/props_probe" && cp tests/props_probe/mod.ini tests/props_probe/main.lua "$tree/Mods/props_probe/" || exit 1
 ls "$tree/Mods"/*
 treew=$(cygpath -w "$tree")
@@ -143,16 +148,17 @@ stage="$root/build/boot/windowed_f_$inst"
 raw="$root/build/boot/windowed_f_$inst.session.raw.txt"
 save="$S/modprobe_props.ees"
 
-# session NAME ON_FOLDER [extra harness args]: one short ai-game with only ON_FOLDER switched on (the EE_TEST_*
-# switches come from the caller's environment prefix)
+# session NAME ON_FOLDERS [extra harness args]: one short ai-game with only ON_FOLDERS switched on (one folder, or
+# several in one word with spaces between; the load order is the order below; the EE_TEST_* switches come from the
+# caller's environment prefix)
 session() {
   local run=$1 on=$2; shift 2
   running
   attrib -R "build\\boot\\windowed_f_$inst\\*" //S //D > /dev/null 2>&1
   rm -f "$S/modprobe_$run.log" "$S/modprobe_$run.mods.log" "$S/modprobe_$run.raw.txt"
-  local pins=()
-  for f in native_probe override_probe props_probe; do
-    [ "$f" = "$on" ] && pins+=(--config-pin "[Mods]$f=1") || pins+=(--config-pin "[Mods]$f=0")
+  local pins=(--config-pin "Skip Intro Movies=1")
+  for f in native_probe override_probe override_probe_over props_probe; do
+    case " $on " in *" $f "*) pins+=(--config-pin "[Mods]$f=1");; *) pins+=(--config-pin "[Mods]$f=0");; esac
   done
   echo "--- session $run ($on on)"
   EE_GAME=ee EE_HARNESS_OPEN_DATA="$treew" \
@@ -167,6 +173,7 @@ session() {
 
 EE_TEST_NATIVE_PROBE=1 EE_TEST_MOD_EVENT=players_created session native native_probe --max-game-seconds 30
 EE_TEST_OVERRIDE_PROBE=1 session override override_probe --max-game-seconds 30
+EE_TEST_OVERRIDE_PROBE=2 session override_over "override_probe override_probe_over" --max-game-seconds 30
 rm -f "$save"
 EE_TEST_MOD_EVENT=players_created session props_save props_probe --max-game-seconds 120 --save-at-pt 400 \
   --stop-after-save --save-out "$(cygpath -m "$save")"
@@ -194,7 +201,7 @@ none() {
   [ "$n" -eq 0 ] && return
   echo "UNEXPECTED $1: $2 ($n line(s), want none)"; bad=1
 }
-for run in native override props_save props_load props_new; do
+for run in native override override_over props_save props_load props_new; do
   echo "=== $run: $S/modprobe_$run.mods.log"
   lines "$S/modprobe_$run.mods.log"
   echo "=== $run: debug strings ($S/modprobe_$run.raw.txt)"
@@ -207,6 +214,10 @@ need native "EEModMain's last line" 1 'native_probe: TEST ONLY probe (PASS|FAIL)
 need native "the handler of players_created (EE_TEST_MOD_EVENT, game start)" 2 "TEST ONLY probe (PASS|FAIL) \(f\) the game called"
 need override "the module's overrides called" 4 'override_probe: TEST ONLY override probe (PASS|FAIL) \(a\) the override of'
 need override "the fixture's four calls, overridden" 4 'TEST ONLY override probe (PASS|FAIL) the .*; overridden\)'
+need override_over "the second probe's overrides called, the first's underneath" 4   'override_probe_over: TEST ONLY override probe (PASS|FAIL) \(b\) the override laid over'
+need override_over "the first probe's overrides called from the second's" 4   'override_probe: TEST ONLY override probe (PASS|FAIL) \(a\) the override of'
+need override_over "the fixture's four calls, overridden twice" 4 'TEST ONLY override probe (PASS|FAIL) the .*; overridden twice\)'
+need override_over "the log naming what each override was laid over" 4 'override_probe_over: its native module overrides .*, over the override of'
 need props_save "the handler's last line (EE_TEST_MOD_EVENT, game start)" 2 'props_probe: TEST ONLY probe (PASS|FAIL) [0-9]+ of the probes failed'
 # (the kept values: tests/props_probe/main.lua's second part)
 need props_save "the kept values at their defaults at each players_created (call 1 and the game's)" 2 \
@@ -231,7 +242,7 @@ for run in props_save props_load props_new; do
   none "$run" "a first tick that is not the SET values" 'TEST ONLY probe FAIL first tick'
 done
 echo "=== counts"
-for probe in native:native override:override props:"props_save props_load props_new"; do
+for probe in native:native override:"override override_over" props:"props_save props_load props_new"; do
   name=${probe%%:*}; pass=0; fail=0
   for run in ${probe#*:}; do
     for f in "$S/modprobe_$run.mods.log" "$S/modprobe_$run.raw.txt"; do
