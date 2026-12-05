@@ -57,6 +57,10 @@ ones deleted):
 SDL3 is kept the same way, until `tools/fetch_posix.py` or `tools/xbuild.py` changes. Both stores are GitHub's
 cache of the repository (Actions, Caches), not files of it; GitHub deletes one unused for 7 days.
 
+**Linux is built on Ubuntu 22.04**, not on the latest: a program runs on the glibc it was built with and on every
+later one, so the older system's (2.35) lets the game run on more of them (Ubuntu 22.04, Debian 12, Mint 21 and
+all after). A step fails the run when the program or the Art of Conquest module asks for a newer one.
+
 **A release** is `.github/workflows/release.yml`: a tag such as `v1.0.5` builds the three installers and makes a
 *draft* release of them with their SHA-256 sums. It is public once a member has looked it over and pressed Publish
 on its page. Its build is a whole one, with the compiler cache and the SDL3 of `develop`'s runs.

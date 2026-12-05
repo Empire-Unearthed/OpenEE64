@@ -135,17 +135,25 @@ jobs:
 
   linux:
     if: github.event_name != 'workflow_dispatch' || inputs.linux
-    runs-on: ubuntu-latest
+    # Ubuntu 22.04, not the latest: a program runs on the glibc it was built with and every later one, so the
+    # older system's (2.35) lets it run on more of them (Ubuntu 22.04, Debian 12, Mint 21 and all after)
+    runs-on: ubuntu-22.04
+    env:
+      CC: clang-18
+      CXX: clang++-18
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # clang 18 (Ubuntu 22.04's own is 14), from LLVM's packages for it
       - name: Packages
         run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+          echo "deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-18 main" | sudo tee /etc/apt/sources.list.d/llvm-18.list
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang lld cmake ninja-build pkg-config \
+          sudo apt-get install -y --no-install-recommends clang-18 lld-18 cmake ninja-build pkg-config \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
             libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libdbus-1-dev \
             libibus-1.0-dev libdecor-0-dev python3-tk
@@ -168,6 +176,14 @@ jobs:
         run: python3 -I tools/xbuild.py sdl3 -j 4
       - name: Game
         run: python3 -I tools/xbuild.py game --game ee -j 4
+      # the oldest system the program and the module run on: neither may ask for a glibc newer than 2.35
+      - name: The glibc the game needs
+        run: |
+          for f in build/xbuild/linux-x86_64/game/empire-earth "build/xbuild/linux-x86_64/game/mods/Art of Conquest/aoc.so"; do
+            v=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+            echo "$f: $v"
+            [ "$( (echo GLIBC_2.35; echo "$v") | sort -V | tail -1)" = "GLIBC_2.35" ] || { echo "::error::$f needs $v"; exit 1; }
+          done
       - name: Installer
         run: |
           python3 -I installer/make_kit.py --version "${VERSION#v}"

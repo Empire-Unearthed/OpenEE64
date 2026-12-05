@@ -859,6 +859,9 @@ def game_dialect_flags(t, cxx_game):
     # -fms-compatibility does not define); otherwise it calls an out-of-line operator== the library does not export
     f = ["-fms-extensions", "-fdelayed-template-parsing", *MS_DIALECT_LENIENCE, "-D__GXX_TYPEINFO_EQUALITY_INLINE=1",
          "-fms-compatibility", "-fms-compatibility-version=19.44", *MACOS_GNUC(t)]
+    # the sized operator delete (void*, size_t), as the Windows build has it: clang before 19 leaves it out unless
+    # told, and a unit that names it (EETestFixture.cpp) then does not compile
+    f += ["-fsized-deallocation"]
     # Linux: -fms-compatibility also hides the __GCC_ATOMIC_* macros libstdc++'s <atomic> reads (LINUX_ATOMIC_MACROS)
     if t.os == "linux":
         f += LINUX_ATOMIC_MACROS

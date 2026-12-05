@@ -114,6 +114,8 @@ with `EE_BASE_GAME_DIR` (Empire Earth) and `EE_GAME_DIR` (Art of Conquest).
 `python -I installer/package.py` (needs `pip install pyinstaller`) makes the one-file installer in `build/dist`.
 To try the setup without packaging it, run `python installer/setup_app.py`.
 
+To play a build you made yourself, see [docs/PLAY_FROM_SOURCE.md](docs/PLAY_FROM_SOURCE.md).
+
 ---
 
 ## Credits
