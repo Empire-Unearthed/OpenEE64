@@ -1877,6 +1877,8 @@ int main(int argc, char **argv)
                                                              on a desktop of its own (--desktop) */
                                                  0x70,    /* SPI_GETMOUSESPEED: SDL3's mouse set-up (the game window
                                                              is an SDL window since docs/PORT.md step 4.3) */
+                                                 0x66,    /* SPI_GETMOUSEHOVERTIME: comctl32's start, in a native mod
+                                                             that links it (Age of AI's dialogs) */
                                                  0x42};   /* SPI_GETHIGHCONTRAST (round 40, mpengine): user32 itself asks
                                                              in every running game at once on a desktop-wide settings change;
                                                              it stopped four MP sessions mid-game at the same instant */
