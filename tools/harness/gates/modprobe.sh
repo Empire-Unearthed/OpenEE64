@@ -165,7 +165,7 @@ session() {
   running
   attrib -R "build\\boot\\windowed_f_$inst\\*" //S //D > /dev/null 2>&1
   rm -f "$S/modprobe_$run.log" "$S/modprobe_$run.mods.log" "$S/modprobe_$run.raw.txt"
-  local pins=(--config-pin "Skip Intro Movies=1")
+  local pins=()
   for f in native_probe override_probe override_probe_over props_probe state_probe; do
     case " $on " in *" $f "*) pins+=(--config-pin "[Mods]$f=1");; *) pins+=(--config-pin "[Mods]$f=0");; esac
   done
