@@ -44,7 +44,7 @@
 HERE="$(cd "$(dirname "$0")" && pwd)"   # tools/harness/gates
 MAIN="$(cygpath -w "${EE_GATES_MAIN:-$(cd "$HERE/../../.." && pwd)}")"   # the checkout whose data trees and toolchain are used
 S="${EE_GATES_OUT:-$(cygpath -u "$MAIN")/build/gates}"; mkdir -p "$S"   # what the gate writes
-R="$(cygpath -u "${EE_GATES_RECORDINGS:?set EE_GATES_RECORDINGS to the recordings folder (saves/, NAME.retail.evidence): README.md}")"
+REC="$(cygpath -u "${EE_GATES_RECORDINGS:?set EE_GATES_RECORDINGS to the recordings folder (saves/, NAME.retail.evidence): README.md}")"
 root=$1; mode=$2; only=$3
 case "$mode" in switch|stripped) ;; *) echo "usage: final.sh ROOT switch|stripped [STEP 1..6]"; exit 2;; esac
 case "$only" in ''|[1-6]) ;; *) echo "usage: final.sh ROOT switch|stripped [STEP 1..6]"; exit 2;; esac
@@ -138,17 +138,17 @@ replay() {
   attrib -R "build\\boot\\windowed_f_$inst\\*" //S //D > /dev/null 2>&1
   echo "--- replay $run ($save)"
   ( for i in $(seq 1 300); do sleep 0.2; grep -q "^LIVE TEST" "$L/$run.log" 2>/dev/null && [ ! -f "$stage/replay.txt" ] \
-      && cp "$R/saves/$save.human" "$stage/replay.txt"; done ) &
+      && cp "$REC/saves/$save.human" "$stage/replay.txt"; done ) &
   EE_GAME=ee EE_HARNESS_OPEN_DATA="$MAIN\\build\\open_data\\tree-ee-binary" \
   EE_TEST_SYNC="$(cygpath -m "$stage")/sync.log" EE_TEST_REPLAY="$(cygpath -m "$stage")/replay.txt" \
   python -I tools/harness/game_session.py --build-dir build/clang-ee-test --instance "$inst" --quiet --lockstep \
     --exercise ai-game --ai-players "$ais" --map-size Small --difficulty Hard --max-game-seconds "$secs" \
-    --time-factor 32 --no-render --pt-rate 44 --timeout 6000000 --load-save "$(cygpath -m "$R/saves/$save.ees")" \
+    --time-factor 32 --no-render --pt-rate 44 --timeout 6000000 --load-save "$(cygpath -m "$REC/saves/$save.ees")" \
     --diff-stream auto --diff-snapshot-every 500 --diff-hash-every 100 > "$L/$run.log" 2>&1
   wait
   grep -a "AI GAME\|FAILED\|STOP crash" "$L/$run.log" | cut -c1-160
   cp "$stage/sync.log" "$L/$run.sync.log" 2>/dev/null
-  python -I "$HERE/rec_compare.py" "$R/saves/$save.rng" "$L/$run.sync.log" > "$L/$run.compare" 2>&1
+  python -I "$HERE/rec_compare.py" "$REC/saves/$save.rng" "$L/$run.sync.log" > "$L/$run.compare" 2>&1
   cat "$L/$run.compare"
 }
 verdict_replay() {
@@ -312,7 +312,7 @@ step3() {
   [ -f build/clang-test/exe/EE-AOC.exe ] || { result 3 "the Art of Conquest build" "FAIL: not linked (step 1)"; return; }
   local rec
   for rec in $RECS; do
-    local retail; retail=$(cat "$R/$rec.retail.evidence")
+    local retail; retail=$(cat "$REC/$rec.retail.evidence")
     # shellcheck disable=SC2046
     EE_HARNESS_OPEN_DATA="$MAIN\\build\\open_data\\tree-binary" session "aoc_$rec" $(pins "$rec")
     if ! ended "aoc_$rec"; then result 3 "AoC build vs retail $rec" "FAIL: the game did not play to its end ($L/aoc_$rec.log)"
@@ -328,7 +328,7 @@ step4() {
     || { result 4 "the exe's build recorded as the reference (fields.py)" "FAIL: $L/reference.txt"; return; }
   local rec
   for rec in $RECS; do
-    local retail; retail=$(cat "$R/$rec.retail.evidence")
+    local retail; retail=$(cat "$REC/$rec.retail.evidence")
     # shellcheck disable=SC2046
     mod_session "mod_$rec" $(pins "$rec")
     local mods; mods=$(verdict_mods "mod_$rec")
