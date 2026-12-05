@@ -1046,6 +1046,9 @@ extern "C" int PlatWindowGetNative(PlatWindow* inWindow, PlatNativeWindow* outNa
         inWindow->mMetalView = SDL_Metal_CreateView(inWindow->mWindow);
     outNative->mKind = PLAT_NATIVE_METAL;
     outNative->mWindow = inWindow->mMetalView ? SDL_Metal_GetLayer(inWindow->mMetalView) : NULL;
+#elif defined(__ANDROID__)
+    outNative->mKind = PLAT_NATIVE_ANDROID;
+    outNative->mWindow = SDL_GetPointerProperty(theProperties, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, NULL);
 #else
     const char* theDriver = SDL_GetCurrentVideoDriver();
     if (theDriver && strcmp(theDriver, "wayland") == 0) {
@@ -1193,6 +1196,7 @@ extern "C" void PlatMouseWarp(PlatWindow* inWindow, int32_t inX, int32_t inY)
     SDL_WarpMouseInWindow(inWindow->mWindow, static_cast<float>(inX) / theScale, static_cast<float>(inY) / theScale);
 }
 
+#ifndef __ANDROID__   // Android: the touch controls' overlay draws the pointer (src/Platform/SDL/PlatAndroid.cpp)
 extern "C" void PlatCursorShow(int inShow)
 {
     if (inShow)
@@ -1200,6 +1204,7 @@ extern "C" void PlatCursorShow(int inShow)
     else
         SDL_HideCursor();
 }
+#endif
 
 extern "C" void PlatMouseConfine(PlatWindow* inWindow, int inConfine)
 {
@@ -1256,6 +1261,7 @@ extern "C" void PlatWindowWake(void)
     SDL_PushEvent(&e);   // thread-safe
 }
 
+#ifndef __ANDROID__   // Android: the touch controls' overlay draws the pointer (src/Platform/SDL/PlatAndroid.cpp)
 extern "C" void PlatCursorSetSystem(PlatSystemCursor inCursor)
 {
     static const SDL_SystemCursor kCursors[] = {SDL_SYSTEM_CURSOR_DEFAULT,   SDL_SYSTEM_CURSOR_POINTER,
@@ -1324,6 +1330,7 @@ extern "C" void PlatCursorDestroy(void* inCursor)
     if (inCursor)
         SDL_DestroyCursor(static_cast<SDL_Cursor*>(inCursor));
 }
+#endif
 
 extern "C" void PlatCursorScaledSize(int inWidth, int inHeight, float inScale, int* outWidth, int* outHeight)
 {
@@ -1387,6 +1394,7 @@ extern "C" void* PlatCursorCreateScaled(const uint32_t* inBGRA, int inWidth, int
     return PlatCursorCreate(thePixels.data(), theWidth, theHeight, theHotX, theHotY);
 }
 
+#ifndef __ANDROID__   // Android: the touch controls' overlay draws the pointer (src/Platform/SDL/PlatAndroid.cpp)
 extern "C" int PlatCursorIsShown(void)
 {
     return SDL_CursorVisible() ? 1 : 0;
@@ -1396,6 +1404,7 @@ extern "C" void* PlatCursorGetCurrent(void)
 {
     return SDL_GetCursor();
 }
+#endif
 
 extern "C" int PlatOpenURL(const char* inURL)
 {
