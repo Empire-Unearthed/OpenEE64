@@ -49,6 +49,8 @@ ones deleted):
   `tools/xbuild.py game --incremental`, which also leaves the source's rule checks alone while the source is what
   they passed on). A file's time is the checkout's on every run, so there a changed file is told by its content
   (`EE_STATE_BY_CONTENT=1`; unset on your own machine, where its size and time tell it).
+  A build folder made on another image of GitHub's machine (other system headers and libraries, which the
+  records do not cover) is not brought back.
 - *The compiler cache.* Every plain unit compile goes through [ccache](https://ccache.dev)
   (`EE_COMPILER_LAUNCHER=ccache`, read by `tools/ee.py`; unset on your own machine). A change of a header compiles
   every unit by the build's own rule; those whose text and headers are still those of an earlier run come from

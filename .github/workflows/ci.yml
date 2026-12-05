@@ -94,12 +94,18 @@ jobs:
         run: python -I tools/xbuild.py tcptest
       - name: WON tests (the wire format and sockets of online play)
         run: python -I tools/xbuild.py wontest
+      # the machine's image is part of the key: the build's records do not cover the system's own headers and
+      # libraries, so a build folder made on another image is not brought back
+      - name: The machine's image
+        id: image
+        shell: bash
+        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Build folder of develop's last run
         uses: actions/cache/restore@v4
         with:
           path: build/clang-ee
-          key: build-windows-${{ github.sha }}
-          restore-keys: build-windows-
+          key: build-windows-${{ steps.image.outputs.version }}-${{ github.sha }}
+          restore-keys: build-windows-${{ steps.image.outputs.version }}-
       - name: Game
         run: python -I build.py --game ee -j 4
       # which of the game's marked functions the module carries and which it leaves to the game, each with its
@@ -117,7 +123,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/clang-ee
-          key: build-windows-${{ github.sha }}
+          key: build-windows-${{ steps.image.outputs.version }}-${{ github.sha }}
       # one build folder and one compiler cache a system: the older ones go
       - name: Older caches deleted (develop)
         if: github.ref == 'refs/heads/develop'
@@ -183,12 +189,18 @@ jobs:
         run: python3 -I tools/xbuild.py tcptest
       - name: WON tests (the wire format and sockets of online play)
         run: python3 -I tools/xbuild.py wontest
+      # the machine's image is part of the key: the build's records do not cover the system's own headers and
+      # libraries, so a build folder made on another image is not brought back
+      - name: The machine's image
+        id: image
+        shell: bash
+        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Build folder of develop's last run
         uses: actions/cache/restore@v4
         with:
           path: build/xbuild/macos-arm64/game
-          key: build-macos-${{ github.sha }}
-          restore-keys: build-macos-
+          key: build-macos-${{ steps.image.outputs.version }}-${{ github.sha }}
+          restore-keys: build-macos-${{ steps.image.outputs.version }}-
       - name: Game
         run: python3 -I tools/xbuild.py game --game ee -j 4 --incremental
       # which of the game's marked functions the module carries and which it leaves to the game, each with its
@@ -206,7 +218,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/xbuild/macos-arm64/game
-          key: build-macos-${{ github.sha }}
+          key: build-macos-${{ steps.image.outputs.version }}-${{ github.sha }}
       # one build folder and one compiler cache a system: the older ones go
       - name: Older caches deleted (develop)
         if: github.ref == 'refs/heads/develop'
@@ -297,12 +309,18 @@ jobs:
         run: python3 -I tools/xbuild.py tcptest
       - name: WON tests (the wire format and sockets of online play)
         run: python3 -I tools/xbuild.py wontest
+      # the machine's image is part of the key: the build's records do not cover the system's own headers and
+      # libraries, so a build folder made on another image is not brought back
+      - name: The machine's image
+        id: image
+        shell: bash
+        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Build folder of develop's last run
         uses: actions/cache/restore@v4
         with:
           path: build/xbuild/linux-x86_64/game
-          key: build-linux-${{ github.sha }}
-          restore-keys: build-linux-
+          key: build-linux-${{ steps.image.outputs.version }}-${{ github.sha }}
+          restore-keys: build-linux-${{ steps.image.outputs.version }}-
       - name: Game
         run: python3 -I tools/xbuild.py game --game ee -j 4 --incremental
       # which of the game's marked functions the module carries and which it leaves to the game, each with its
@@ -320,7 +338,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/xbuild/linux-x86_64/game
-          key: build-linux-${{ github.sha }}
+          key: build-linux-${{ steps.image.outputs.version }}-${{ github.sha }}
       # one build folder and one compiler cache a system: the older ones go
       - name: Older caches deleted (develop)
         if: github.ref == 'refs/heads/develop'
