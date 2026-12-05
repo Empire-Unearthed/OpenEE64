@@ -32,16 +32,20 @@ slow to start) and ASAN_OPTIONS=detect_odr_violation=0. A report is in the sessi
 
 Only what changed is built again (--full: everything). Each step keeps a record of what it was made from beside
 what it made, and is left alone while that is what it would be made from now:
-  - a unit is compiled again when its own text, its command, or any file of include/ and src/ that is not itself a
-    unit (a header, a third-party source: every unit is taken to include every one of them) or any tool of tools/
-    has changed. So a change of one .cpp compiles one unit, and a change of a header compiles all of them;
+  - a unit is compiled again when its own text, its command, a file it included when it was last compiled (the
+    compiler's own list, kept beside its object as <object>.deps: the system's headers too) or any tool of tools/
+    has changed, or when a file of include/ or src/ that is no unit was added, removed or renamed (that can change
+    which file an #include finds in a unit that never named it). So a change of one .cpp compiles one unit, and a
+    change of a header compiles the units that include it;
   - the exe is linked again when a unit was compiled again or a library it links has changed;
   - layout.json is written again when a header or one of the units it reads has changed;
   - a native module (the Art of Conquest mod's) is built again when the exe's exported names or marked functions,
     a header, its own folder or the tree of its texts (src/Art of Conquest) has changed, or one of the exe's units
     that holds a mark or a two-game guard (marked_units_state: the module's build reads their texts to tell which
     functions it may carry). It is not tied to a build of the exe (no stamp), so a change inside any other unit of
-    the exe leaves it as it is.
+    the exe leaves it as it is. When it is built again, each of its compile steps whose unit and included files
+    are what they were is taken from the build before (tools/native_mod.py KeptSteps), and the data the mod's
+    folder holds is left as it is.
 Every step says how long it took. The source's rule checks (tools/game_switch.py and the like) run with --checks
 only: they take minutes and change nothing of what is built.
 
@@ -154,6 +158,39 @@ def files_state(files):
     return digest(*rows)
 
 
+_ROWS = {}
+
+
+def listed_state(paths):
+    """files_state for a long list of files named by text (a unit's included files), each file looked at once a
+    run."""
+    by_content = bool(os.environ.get("EE_STATE_BY_CONTENT"))
+    rows = []
+    for f in paths:
+        row = _ROWS.get(f)
+        if row is None:
+            try:
+                if by_content:
+                    row = f"{f}|{hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest()}"
+                else:
+                    s = os.stat(f)
+                    row = f"{f}|{s.st_size}|{s.st_mtime_ns}"
+            except OSError:
+                row = f"{f}|missing"
+            _ROWS[f] = row
+        rows.append(row)
+    return digest(*rows)
+
+
+def included_state(obj):
+    """The state of the files a unit included when it was last compiled (<obj>.deps, tools/clang_build.py
+    compile_to; tools/xbuild.py), or None when there is no list of them."""
+    try:
+        return listed_state(json.loads(pathlib.Path(str(obj) + ".deps").read_text()))
+    except (OSError, ValueError):
+        return None
+
+
 def tree_files(root):
     return [f for f in pathlib.Path(root).rglob("*") if f.is_file() and "__pycache__" not in f.parts]
 
@@ -202,6 +239,25 @@ def shared_state(unit_sources=None):
                   os.environ.get("EE_TOOLCHAIN", ""), os.environ.get("EE_SDL3", ""), ee.GAME)
 
 
+def units_base(unit_sources=None):
+    """What every unit's record holds besides the unit's own: the tools, the compiler, the places the build takes
+    libraries and headers from, and the names (not the contents) of every file of include/ and src/ that is not a
+    unit. A unit's record is made from the files it included (included_state), so a header's change compiles the
+    units that include it; but a header added, removed or renamed can change which file an #include finds in a unit
+    that never named it, so that compiles every unit."""
+    key = ("base", None if unit_sources is None else tuple(sorted(str(s) for s in unit_sources)))
+    if key not in _SHARED:
+        sources = unit_sources if unit_sources is not None else [j[1] for j in unit_jobs()]
+        own = {pathlib.Path(s).resolve() for s in sources
+               if not pathlib.Path(s).resolve().is_relative_to(verify.THIRD_PARTY)}
+        data = (ROOT / "src" / "Empire Earth" / "Data").resolve()
+        names = sorted(str(f.relative_to(ROOT)) for f in tree_files(ROOT / "include") + tree_files(ROOT / "src")
+                       if f.resolve() not in own and not f.resolve().is_relative_to(data))
+        _SHARED[key] = digest(names, files_state(tree_files(ROOT / "tools")), files_state([CLANG, LLD_LINK]),
+                              os.environ.get("EE_TOOLCHAIN", ""), os.environ.get("EE_SDL3", ""), ee.GAME)
+    return _SHARED[key]
+
+
 def kept(record, made_from, *made):
     """Whether a step may be left alone: its record holds made_from and everything it made is there."""
     try:
@@ -213,11 +269,12 @@ def kept(record, made_from, *made):
 def compile_all(targets, out, opt, jobs, overlays=None, extra=(), full=False):
     """Compile every unit the targets link that has changed (full: every one), in parallel -> (objs(source, flags) ->
     object path, what the objects were made from: one hash of every unit's record); exits on a failure. A unit's
-    record (<its object>.sig) is its command, its text and the shared state (shared_state)."""
+    record (<its object>.sig) is its command, its text, the files it included when it was last compiled
+    (<its object>.deps) and what every unit holds (units_base)."""
     work = unit_jobs(targets)
     for j in work:
         verify.include_paths(verify.stage_source(j[1]))
-    shared = shared_state() if targets == units.TARGETS else shared_state([j[1] for j in work])
+    shared = units_base() if targets == units.TARGETS else units_base([j[1] for j in work])
     table, failed, records, compiled = {}, [], [], 0
     t0 = time.time()
 
@@ -225,12 +282,16 @@ def compile_all(targets, out, opt, jobs, overlays=None, extra=(), full=False):
         obj = units.obj_path(out, job)
         head, _, inc = clang_build.unit_command(job[1], job[2], opt, extra)
         rules = overlays.get(str(units.rel_src(job[1]))) if overlays else None
-        made_from = digest(head, inc, rules, opt, hashlib.sha256(pathlib.Path(job[1]).read_bytes()).hexdigest(), shared)
+        text = hashlib.sha256(pathlib.Path(job[1]).read_bytes()).hexdigest()
         record = pathlib.Path(str(obj) + ".sig")
-        if not full and kept(record, made_from, obj):
+        included = included_state(obj)
+        made_from = digest(head, inc, rules, opt, text, shared, included)
+        if not full and included is not None and kept(record, made_from, obj):
             return job, True, "", made_from, False
         record.unlink(missing_ok=True)
         job, ok, log = clang_build.compile_one(job, out, opt, overlays, extra)
+        # (the record is of the files this compile included)
+        made_from = digest(head, inc, rules, opt, text, shared, included_state(obj))
         if ok:
             record.write_text(made_from)
         return job, ok, log, made_from, True
@@ -407,25 +468,31 @@ class WindowsModule(native_mod.Platform):
     def __init__(self, folder, opt, lib=None, exe=None, program=None):
         self.folder, self.opt, self.lib, self.exe = folder, opt, lib, exe
         self.program = program or (exe.name if exe else "")
+        self.state = digest(units_base(), opt, str(folder))
         if lib is not None:
             self.marked = json.loads((lib / "overridable.json").read_text()) if (lib / "overridable.json").exists() else []
             self.exported = {l.split()[0] for l in (lib / "exports.def").read_text().splitlines()[1:] if l.strip()}
             # (a definition of a function the game exports and does not mark is warned of: the game never calls it)
             self.game_names = self.exported - set((lib / "runtime_exports.txt").read_text().split())
 
-    def _run(self, cmd, inc):
-        r = subprocess.run(cmd, env=dict(os.environ, INCLUDE=inc), capture_output=True, text=True,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        return r.returncode == 0, r.stdout + r.stderr
+    def _run(self, cmd, inc, listed=None):
+        """listed: the files the step included (/showIncludes), written there as a JSON list"""
+        r = subprocess.run([*cmd, *(["/showIncludes"] if listed else [])], env=dict(os.environ, INCLUDE=inc),
+                           capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        log = r.stdout + r.stderr
+        if listed:
+            files, log = clang_build.included_files(log)
+            pathlib.Path(listed).write_text(json.dumps(files))
+        return r.returncode == 0, log
 
-    def emit_ir(self, src, ir, includes, view, all_errors=False):
+    def emit_ir(self, src, ir, includes, view, all_errors=False, listed=None):
         head, inc = native_head(self.folder, self.opt, includes, view)
         return self._run([*head, *clang_build.IR_FLAGS, *(["/clang:-ferror-limit=0"] if all_errors else []),
-                          f"/clang:-o{ir}", str(src)], inc)
+                          f"/clang:-o{ir}", str(src)], inc, listed)
 
-    def compile(self, src, obj, includes, view):
+    def compile(self, src, obj, includes, view, listed=None):
         head, inc = native_head(self.folder, self.opt, includes, view)
-        return self._run([*head, f"/Fo{obj}", str(src)], inc)
+        return self._run([*head, f"/Fo{obj}", str(src)], inc, listed)
 
     def import_library(self, work):
         """The program as the module reaches it: an import library made from the exe's export table under the
@@ -523,7 +590,7 @@ def build_native_mod(out, folder, opt, program=None, dst_name=None, jobs=8, full
         print(f"native module {name}: unchanged, kept -> {dst / (name + '.dll')}", flush=True)
         return 0
     made_record.unlink(missing_ok=True)
-    native_mod.build(WindowsModule(folder, opt, lib, exe, program), out, folder, dst_name, jobs)
+    native_mod.build(WindowsModule(folder, opt, lib, exe, program), out, folder, dst_name, jobs, keep=not full)
     made_record.write_text(made_from)
     return 0
 

@@ -105,7 +105,9 @@ def compile_to(src, flags, obj, opt, overlays=None, extra=()):
     """Compile one source with clang-cl into obj -> (ok, log). overlays: {source path relative to src/: rules}
     (apply_overlay) for a test profile; extra: more clang-cl arguments. A unit that holds a mark (EE_OVERRIDABLE,
     tools/override_entry.py) compiles in two steps through its IR, its marked functions written beside the object
-    (<obj>.overridable.json); any other unit in one, as it always did."""
+    (<obj>.overridable.json); any other unit in one, as it always did. The files the unit included are written
+    beside the object too (<obj>.deps, a JSON list): what the build's record of the unit is made from
+    (tools/build.py compile_all)."""
     rules = overlays.get(str(units.rel_src(src))) if overlays else None
     head, staged, inc = unit_command(src, flags, opt, extra)
     if rules:
@@ -113,16 +115,32 @@ def compile_to(src, flags, obj, opt, overlays=None, extra=()):
     pathlib.Path(obj).parent.mkdir(parents=True, exist_ok=True)
     side = pathlib.Path(str(obj) + ".overridable.json")
     side.unlink(missing_ok=True)
+    listed = pathlib.Path(str(obj) + ".deps")
+    listed.unlink(missing_ok=True)
+    env = dict(os.environ, INCLUDE=inc)
+    no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
         if not str(src).lower().endswith(".c") and "/Zs" not in extra and override_entry.unit_is_marked(staged):
-            ok, kept = marks_kept(head, staged, inc)
+            ok, kept, deps = marks_kept(head, staged, inc)
             if not ok:
                 return False, kept
             if kept:
-                return compile_marked(head, staged, obj, inc, side, units.rel_src(src), kept)
-        r = subprocess.run([*ee.COMPILER_LAUNCHER, *head, f"/Fo{obj}", str(staged)], env=dict(os.environ, INCLUDE=inc),
-                           capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        return r.returncode == 0, (r.stdout + r.stderr).strip()
+                ok, log = compile_marked(head, staged, obj, inc, side, units.rel_src(src), kept)
+                if ok:
+                    listed.write_text(json.dumps(deps, indent=0) + "\n")
+                return ok, log
+        r = subprocess.run([*ee.COMPILER_LAUNCHER, *head, "/showIncludes", f"/Fo{obj}", str(staged)], env=env,
+                           capture_output=True, text=True, creationflags=no_window)
+        deps, out = included_files(r.stdout)
+        if r.returncode == 0:
+            if not deps and ee.COMPILER_LAUNCHER:
+                # (a launcher that answered from its cache without the compiler's notes: the unit is preprocessed
+                # once more for them, so the list never depends on what the launcher keeps)
+                scan = subprocess.run([*head, "/E", "/showIncludes", str(staged)], env=env, stdout=subprocess.DEVNULL,
+                                      stderr=subprocess.PIPE, encoding="latin-1", creationflags=no_window)
+                deps = included_files(scan.stderr)[0]
+            listed.write_text(json.dumps(deps, indent=0) + "\n")
+        return r.returncode == 0, (out + r.stderr).strip()
     finally:
         if rules:
             staged.unlink(missing_ok=True)
@@ -132,16 +150,30 @@ def compile_to(src, flags, obj, opt, overlays=None, extra=()):
 IR_FLAGS = ["/clang:-emit-llvm", "/clang:-S", "-Xclang", "-disable-llvm-passes"]
 
 
+# The files a unit includes, as the compiler names them while it reads the unit (/showIncludes: one note a file, on
+# the standard output of a compile and on the standard error of a preprocess)
+INCLUDED = re.compile(r"^Note: including file:[ \t]*(.*?)[ \t]*\r?$\n?", re.M)
+
+
+def included_files(text):
+    """A compile's output with /showIncludes -> (the files it included, absolute, sorted; the output without their
+    notes)."""
+    found = sorted({os.path.abspath(f) for f in INCLUDED.findall(text) if f})
+    return found, INCLUDED.sub("", text)
+
+
 def marks_kept(head, staged, inc):
     """The mark lines of a unit's own text that the preprocessor keeps with the unit's switches (a mark in a block an
-    #if leaves out is none of this build's: override_entry.marks_kept) -> (ok, the set of lines; or the log). It costs
-    one more preprocess (/E) of every unit whose text holds a mark, kept or not (the Art of Conquest build's guarded
-    units too): only build time."""
-    r = subprocess.run([*head, "/E", str(staged)], env=dict(os.environ, INCLUDE=inc), capture_output=True,
-                       encoding="latin-1", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    #if leaves out is none of this build's: override_entry.marks_kept) -> (ok, the set of lines; or the log, the
+    files the unit includes). It costs one more preprocess (/E) of every unit whose text holds a mark, kept or not
+    (the Art of Conquest build's guarded units too): only build time."""
+    r = subprocess.run([*head, "/E", "/showIncludes", str(staged)], env=dict(os.environ, INCLUDE=inc),
+                       capture_output=True, encoding="latin-1",
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    deps, err = included_files(r.stderr)
     if r.returncode:
-        return False, (r.stdout[-4000:] + r.stderr).strip()
-    return True, override_entry.marks_kept(r.stdout, staged)
+        return False, (r.stdout[-4000:] + err).strip(), deps
+    return True, override_entry.marks_kept(r.stdout, staged), deps
 
 
 def compile_marked(head, staged, obj, inc, side, rel, kept=None):

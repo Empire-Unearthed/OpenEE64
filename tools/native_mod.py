@@ -14,6 +14,7 @@ Itanium's elsewhere), and how the module is linked against the program and check
 here, once; a fix to how one platform compiles or links goes to that platform's Platform."""
 
 import concurrent.futures
+import hashlib
 import json
 import pathlib
 import re
@@ -128,10 +129,15 @@ class Platform:
         the IR names them; game_names: those of them that are the game's (not its runtime's, which it exports for
         the modules on Windows); marked: the program's marked functions (its overridable.json)
     and its functions, each -> (ok, the compiler's log):
-      emit_ir(src, ir, includes, view, all_errors): the unit's IR, the optimiser's passes off
-      compile(src, obj, includes, view): the unit (a .cpp, or its IR: a .ll) to its object
+      emit_ir(src, ir, includes, view, all_errors, listed): the unit's IR, the optimiser's passes off
+      compile(src, obj, includes, view, listed): the unit (a .cpp, or its IR: a .ll) to its object
+        (listed: a file the step writes the files it included to, a JSON list of their paths, when it can tell)
     and link(work, name, objs) -> the module's file (exits on a failure), check(work, name, module) (exits on a
-    failure). includes: a written text's own folders; view: the game's module whose flags the unit takes."""
+    failure). includes: a written text's own folders; view: the game's module whose flags the unit takes.
+      state: what every step of the platform is made from besides its unit and the files the unit includes (the
+        compiler, the flags' sources, the names of the headers); none: no step is kept from an earlier build
+        (KeptSteps)."""
+    state = None
     itanium = False
     underscore = False
     obj_suffix = ".obj"
@@ -140,10 +146,10 @@ class Platform:
     game_names = frozenset()
     marked = ()
 
-    def emit_ir(self, src, ir, includes, view, all_errors=False):
+    def emit_ir(self, src, ir, includes, view, all_errors=False, listed=None):
         raise NotImplementedError
 
-    def compile(self, src, obj, includes, view):
+    def compile(self, src, obj, includes, view, listed=None):
         raise NotImplementedError
 
     def link(self, work, name, objs):
@@ -155,6 +161,88 @@ class Platform:
     def marked_name(self, name):
         """A function as the build description names it -> as this platform's IR names it"""
         return itanium_name(name, self.marked) if self.itanium else name
+
+
+class KeptSteps:
+    """A platform whose two compile steps are kept from the build before: a step is its kind, the platform's state,
+    its unit's path and text, its folders and its view; its result (whether it passed, the compiler's log, the file
+    it made) is taken again while the files it included then are byte for byte what they were, and made again
+    otherwise. The results are in `folder`, outside the module's work folder (which every build starts empty); the
+    ones a build did not take are deleted when it ends (prune). A step is only a compile of one unit: which
+    functions the module carries is worked out again every build, from results that are the compiler's own.
+    A build's speed only: what is built is what a build without it builds."""
+
+    def __init__(self, plat, folder):
+        self.plat, self.folder, self.taken, self.rows = plat, pathlib.Path(folder), set(), {}
+        self.made, self.kept = 0, 0
+        self.folder.mkdir(parents=True, exist_ok=True)
+
+    def __getattr__(self, name):
+        return getattr(self.plat, name)
+
+    def state(self, files):
+        """The contents of the files a step included (each read once a build)"""
+        h = hashlib.sha256()
+        for f in files:
+            row = self.rows.get(f)
+            if row is None:
+                try:
+                    row = hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest()
+                except OSError:
+                    row = "missing"
+                self.rows[f] = row
+            h.update(f"{f}|{row}\n".encode())
+        return h.hexdigest()
+
+    def step(self, kind, src, made, includes, view, run):
+        src, made = pathlib.Path(src), pathlib.Path(made)
+        h = hashlib.sha256()
+        for part in (kind, self.plat.state, str(src), hashlib.sha256(src.read_bytes()).hexdigest(), str(made), view,
+                     *[str(i) for i in includes]):
+            h.update(str(part).encode() + b"\0")
+        key = h.hexdigest()
+        record, result = self.folder / (key + ".json"), self.folder / (key + ".made")
+        try:
+            was = json.loads(record.read_text(encoding="utf-8"))
+            if was["state"] == self.state(was["files"]) and (result.exists() or not was["ok"]):
+                if was["ok"]:
+                    shutil.copyfile(result, made)
+                self.taken.add(key)
+                self.kept += 1
+                return was["ok"], was["log"]
+        except (OSError, ValueError, KeyError):
+            pass
+        self.made += 1
+        listed = made.with_name(made.name + ".deps")
+        listed.unlink(missing_ok=True)
+        ok, log = run(listed)
+        try:
+            # (an IR text includes nothing; a step that could not tell what it included is not kept)
+            files = [] if src.suffix == ".ll" else json.loads(listed.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return ok, log
+        record.unlink(missing_ok=True)
+        if ok:
+            shutil.copyfile(made, result)
+        record.write_text(json.dumps({"ok": ok, "log": log, "files": files, "state": self.state(files)}),
+                          encoding="utf-8")
+        self.taken.add(key)
+        return ok, log
+
+    def emit_ir(self, src, ir, includes, view, all_errors=False, listed=None):
+        return self.step("ir-all" if all_errors else "ir", src, ir, includes, view,
+                         lambda listed: self.plat.emit_ir(src, ir, includes, view, all_errors, listed))
+
+    def compile(self, src, obj, includes, view, listed=None):
+        return self.step("object", src, obj, includes, view,
+                         lambda listed: self.plat.compile(src, obj, includes, view, listed))
+
+    def prune(self):
+        """The results this build did not take deleted -> (the steps taken from before, the steps made)"""
+        for f in self.folder.iterdir():
+            if f.stem not in self.taken:
+                f.unlink(missing_ok=True)
+        return self.kept, self.made
 
 
 def compile_units(plat, work, name, sources, jobs, scan=True, includes=None, views=None, imports=None, carried=()):
@@ -197,19 +285,39 @@ def compile_units(plat, work, name, sources, jobs, scan=True, includes=None, vie
     return objs, texts
 
 
-def build(plat, out, folder, dst_name=None, jobs=8):
+def build(plat, out, folder, dst_name=None, jobs=8, keep=True):
     """The native module of the mod folder `folder` for the program `plat` describes, into
     <out>/mods/<dst_name, else the folder's name>/ with the mod's other files (its work in <out>/native/<the folder's
-    name>) -> the module's file in the built mod."""
+    name>) -> the module's file in the built mod. keep: its compile steps are taken from the build before where
+    what they read is unchanged (KeptSteps, in <out>/native/<the folder's name>.kept; a platform with a state);
+    not keep: every step is made, and none is left for a later build."""
     override_texts.use_itanium(plat.itanium)
     folder = pathlib.Path(folder).resolve()
+    steps = out / "native" / (folder.name + ".kept")
+    if keep and plat.state is not None:
+        plat = KeptSteps(plat, steps)
+    else:
+        shutil.rmtree(steps, ignore_errors=True)
     name, sources = native_units(folder)
     description = native_description(folder)
     work = out / "native" / folder.name
     dst = out / "mods" / (dst_name or folder.name)
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    shutil.rmtree(dst, ignore_errors=True)
+    # the built mod's folder holds what this step puts there and what the data step does (tools/data_mod.py, which
+    # is made from other things and keeps its own record): with keep only this step's files of the build before
+    # are taken out (their list beside the work folder), so a module built again does not make the data again
+    put_record = out / "native" / (folder.name + ".put.json")
+    try:
+        put = json.loads(put_record.read_text(encoding="utf-8")) if keep else None
+    except (OSError, ValueError):
+        put = None
+    put_record.unlink(missing_ok=True)
+    if put is None:
+        shutil.rmtree(dst, ignore_errors=True)
+    else:
+        for f in put:
+            (dst / f).unlink(missing_ok=True)
     print(f"--- native module {name} of {folder}", flush=True)
     marked = list(plat.marked)
     exported = set(plat.exported)
@@ -289,11 +397,17 @@ def build(plat, out, folder, dst_name=None, jobs=8):
           + (": " + ", ".join(overrides) if overrides else ""), flush=True)
     module = plat.link(work, name, objs)
     plat.check(work, name, module)
-    dst.mkdir(parents=True)
+    dst.mkdir(parents=True, exist_ok=True)
+    put = [module.name]
     for f in folder.rglob("*"):
         if f.is_file() and f.suffix.lower() not in NATIVE_SOURCE_SUFFIXES:
             (dst / f.relative_to(folder)).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, dst / f.relative_to(folder))
+            put.append(f.relative_to(folder).as_posix())
     shutil.copy2(module, dst / module.name)
+    put_record.write_text(json.dumps(put), encoding="utf-8")
+    if isinstance(plat, KeptSteps):
+        taken, made = plat.prune()
+        print(f"native module {name}: {made} compile steps made, {taken} taken from the build before", flush=True)
     print(f"native module {name}: ok, {len(objs)} units, for {plat.program} -> {dst / module.name}", flush=True)
     return dst / module.name

@@ -919,6 +919,43 @@ def game_job_command(t, job, out, inc, opt):
     return obj, cmd
 
 
+def depfile_files(path, src):
+    """A compiler's dependency file (-MD -MF: "<object>: <file> <file> ...", a space or a # in a name behind a
+    backslash, a line carried on by one) -> the files it names besides the unit itself, absolute and sorted; None
+    when it is not there or one of its names is not a file (the unit is then compiled again next time)."""
+    try:
+        text = pathlib.Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    text = text.replace("\\\r\n", " ").replace("\\\n", " ")
+    at = text.find(": ")
+    if at < 0:
+        return None
+    names, cur, i, body = [], "", 0, text[at + 2:]
+    while i < len(body):
+        c = body[i]
+        if c == "\\" and i + 1 < len(body) and body[i + 1] in " #":
+            cur += body[i + 1]
+            i += 2
+            continue
+        if c == "$" and body[i + 1:i + 2] == "$":
+            cur += "$"
+            i += 2
+            continue
+        if c in " \t\r\n":
+            if cur:
+                names.append(cur)
+            cur = ""
+        else:
+            cur += c
+        i += 1
+    if cur:
+        names.append(cur)
+    unit = os.path.abspath(str(src))
+    found = sorted({os.path.abspath(n) for n in names} - {unit})
+    return found if all(os.path.isfile(n) for n in found) else None
+
+
 def marks_kept(job, cmd):
     """The mark lines of a unit's own text that the preprocessor keeps with the unit's switches, as
     tools/clang_build.py marks_kept -> (ok, the set of lines; or the log). It costs one more preprocess of every unit
@@ -933,7 +970,7 @@ def marks_kept(job, cmd):
     return True, override_entry.marks_kept(r.stdout, job[1])
 
 
-def compile_marked(job, obj, cmd, side, kept=None):
+def compile_marked(job, obj, cmd, side, kept=None, depfile=None):
     """A unit that holds a mark (EE_OVERRIDABLE, tools/override_entry.py), as tools/clang_build.py compile_marked: its
     IR (<obj>.ll, the optimiser's passes off), the IR with the marked functions' entries (<obj>.entry.ll), and that
     IR compiled with the unit's own switches -> (ok, log); its marked functions into side. kept: the mark lines the
@@ -941,8 +978,9 @@ def compile_marked(job, obj, cmd, side, kept=None):
     import override_entry
     ir, entry = obj.with_suffix(".ll"), obj.with_suffix(".entry.ll")
     at = cmd.index("-o")
-    first = [c for c in cmd[:at] if c != "-c"] + ["-S", "-emit-llvm", "-Xclang", "-disable-llvm-passes", "-o", ir,
-                                                  cmd[-1]]
+    # (depfile: the files the unit includes, written by the step that reads them)
+    first = [c for c in cmd[:at] if c != "-c"] + ["-S", "-emit-llvm", "-Xclang", "-disable-llvm-passes",
+                                                  *(["-MD", "-MF", depfile] if depfile else []), "-o", ir, cmd[-1]]
     no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     r = subprocess.run([str(c) for c in first], capture_output=True, text=True, creationflags=no_window)
     if r.returncode:
@@ -1037,44 +1075,65 @@ def cmd_game(a):
     opt += san
     t0 = time.time()
     commands = [(j,) + game_job_command(t, j, out, inc, opt) for j in jobs]
-    # --incremental, as tools/build.py: a unit's record (<its object>.sig) is its command, its text and the shared
-    # state: every file of include/ and src/ that is not itself a unit (every unit is taken to include every one
-    # of them), the tools, the compiler and the headers taken from outside the tree. So a change of one .cpp
-    # compiles one unit, and a change of a header compiles all of them
+    # --incremental, as tools/build.py: a unit's record (<its object>.sig) is its command, its text, the files it
+    # included when it was last compiled (<its object>.deps, from the compiler's dependency file: the system's
+    # headers too) and what every unit holds: the tools, the compiler and the names (not the contents) of every
+    # file of include/ and src/ that is not itself a unit. So a change of one .cpp compiles one unit, a change of a
+    # header the units that include it, and a header added, removed or renamed every unit (it can change which
+    # file an #include finds in a unit that never named it)
     own = {pathlib.Path(j[1]).resolve() for j in jobs
            if not pathlib.Path(j[1]).resolve().is_relative_to(ROOT / "src" / "ThirdParty")}
     data = (ROOT / "src" / "Empire Earth" / "Data").resolve()
     compiler = subprocess.run([t.clang(), "--version"], capture_output=True, text=True).stdout
     outside = [pathlib.Path(i).resolve() for i in inc]
     outside = [i for i in outside if not i.is_relative_to(ROOT / "src") and not i.is_relative_to(ROOT / "include")]
-    shared = records.digest(
-        records.files_state([f for f in records.tree_files(ROOT / "include") + records.tree_files(ROOT / "src")
-                             if f.resolve() not in own and not f.resolve().is_relative_to(data)]),
-        records.files_state(records.tree_files(ROOT / "tools")), compiler,
-        *[records.files_state(records.tree_files(i)) for i in outside], t.name, ee.GAME) if a.incremental else ""
+    non_units = [f for f in records.tree_files(ROOT / "include") + records.tree_files(ROOT / "src")
+                 if f.resolve() not in own and not f.resolve().is_relative_to(data)]
+    names = sorted(str(f.relative_to(ROOT)) for f in non_units) + sorted(
+        str(f) for i in outside for f in records.tree_files(i))
+    base = records.digest(names, records.files_state(records.tree_files(ROOT / "tools")), compiler, t.name,
+                          ee.GAME) if a.incremental else ""
+    # (the native module's record keeps the contents of every header: its build reads the tree's texts by its own
+    # rules, not by one compiler's list)
+    shared = records.digest(base, records.files_state(non_units),
+                            *[records.files_state(records.tree_files(i)) for i in outside]) if a.incremental else ""
 
     def compile_one(item):
         job, obj, cmd = item
         record = pathlib.Path(str(obj) + ".sig")
-        made_from = records.digest([str(c) for c in cmd], hashlib.sha256(
-            pathlib.Path(job[1]).read_bytes()).hexdigest(), shared) if a.incremental else ""
-        if a.incremental and records.kept(record, made_from, obj):
-            return job, obj, True, "", False
+        listed = pathlib.Path(str(obj) + ".deps")
+        depfile = str(obj) + ".d"
+        text = hashlib.sha256(pathlib.Path(job[1]).read_bytes()).hexdigest() if a.incremental else ""
+
+        def made_from():
+            included = records.included_state(obj)
+            return None if included is None else records.digest([str(c) for c in cmd], text, base, included)
+        if a.incremental:
+            was = made_from()
+            if was is not None and records.kept(record, was, obj):
+                return job, obj, True, "", False
         record.unlink(missing_ok=True)
+        listed.unlink(missing_ok=True)
         side = pathlib.Path(str(obj) + ".overridable.json")
         side.unlink(missing_ok=True)
 
         def done(ok, log):
-            if ok and a.incremental:
-                record.write_text(made_from)
+            # (the files this compile included; without their list the unit has no record and compiles next time)
+            deps = depfile_files(depfile, job[1]) if ok else None
+            if deps is not None:
+                listed.write_text(json.dumps(deps, indent=0) + "\n")
+                if a.incremental:
+                    record.write_text(made_from())
             return job, obj, ok, log, True
         if "c++" in cmd and override_entry.unit_is_marked(job[1]):
             ok, kept = marks_kept(job, cmd)
             if not ok:
                 return done(False, kept)
             if kept:
-                return done(*compile_marked(job, obj, cmd, side, kept))
-        r = subprocess.run([*ee.COMPILER_LAUNCHER, *(str(c) for c in cmd)], capture_output=True, text=True,
+                return done(*compile_marked(job, obj, cmd, side, kept, depfile))
+        at = cmd.index("-o")
+        r = subprocess.run([*ee.COMPILER_LAUNCHER, *(str(c) for c in cmd[:at]), "-MD", "-MF", depfile,
+                            *(str(c) for c in cmd[at:])], capture_output=True, text=True,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return done(r.returncode == 0, r.stdout + r.stderr)
     failed, objs, compiled = [], [], 0
@@ -1145,8 +1204,8 @@ def cmd_game(a):
                 print(f"native module: unchanged, kept -> {module}", flush=True)
             else:
                 module_record.unlink(missing_ok=True)
-                native_mod.build(posix_module(t, out, ee.AOC_MOD_SRC, inc, opt), out, ee.AOC_MOD_SRC,
-                                 data_mod.MOD["folder"], a.j)
+                native_mod.build(posix_module(t, out, ee.AOC_MOD_SRC, inc, opt, base or None), out,
+                                 ee.AOC_MOD_SRC, data_mod.MOD["folder"], a.j, keep=a.incremental)
                 if a.incremental:
                     module_record.write_text(module_from)
         data_mod.build_step(out)
@@ -1249,7 +1308,7 @@ def native_exported(t, exe):
     return {n.split("@")[0] for n in r.stdout.split()}
 
 
-def posix_module(t, out, folder, game_inc, opt):
+def posix_module(t, out, folder, game_inc, opt, state=None):
     """Linux's and macOS's part of a native module (tools/native_mod.py) for the program in <out>: clang with the
     game's dialect and the module's flags; Itanium's names (on macOS with Mach-O's underscore). It is linked against
     the program: on macOS a bundle whose names the program gives (-bundle_loader: a name neither gives fails the link,
@@ -1267,8 +1326,13 @@ def posix_module(t, out, folder, game_inc, opt):
     eex = [ROOT / "src" / d for d in ee.EEX_INCLUDE_DIRS]
     game = [i for i in game_inc if pathlib.Path(i) not in eex]
 
+    import build as records
+    steps_state = None if state is None else records.digest(state, [str(o) for o in opt], str(folder))
+
     class PosixModule(native_mod.Platform):
         itanium = True
+        # (what its steps are made from besides a unit and what it includes; none: no step kept, native_mod.KeptSteps)
+        state = steps_state
         underscore = t.os == "macos"
         obj_suffix = ".o"
         program = exe.name
@@ -1287,17 +1351,27 @@ def posix_module(t, out, folder, game_inc, opt):
                     *model, "-U__OPTIMIZE__", "-DNDEBUG", *game_dialect_flags(t, True), *defs,
                     f"-I{pathlib.Path(src).parent}", *[f"-I{i}" for i in [*eex, folder, *includes, *game]]]
 
-        def step(self, cmd):
-            r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
+        def step(self, cmd, src=None, listed=None):
+            """listed: the files the step included (the compiler's dependency file), written there as a JSON list;
+            not written when the compiler made none (a failed step)"""
+            dep = str(listed) + ".d" if listed else None
+            r = subprocess.run([str(c) for c in cmd] + (["-MD", "-MF", dep] if dep else []), capture_output=True,
+                               text=True)
+            if dep:
+                files = depfile_files(dep, src)
+                pathlib.Path(dep).unlink(missing_ok=True)
+                if files is not None:
+                    pathlib.Path(listed).write_text(json.dumps(files))
             return r.returncode == 0, r.stdout + r.stderr
 
-        def emit_ir(self, src, ir, includes, view, all_errors=False):
+        def emit_ir(self, src, ir, includes, view, all_errors=False, listed=None):
             return self.step([*self.head(src, view, includes), "-S", "-emit-llvm", "-Xclang", "-disable-llvm-passes",
-                              *(["-ferror-limit=0"] if all_errors else []), "-o", str(ir), str(src)])
+                              *(["-ferror-limit=0"] if all_errors else []), "-o", str(ir), str(src)], src, listed)
 
-        def compile(self, src, obj, includes, view):
+        def compile(self, src, obj, includes, view, listed=None):
             ir_input = pathlib.Path(src).suffix == ".ll"
-            return self.step([*self.head(src, view, includes, ir_input), "-c", "-o", str(obj), str(src)])
+            return self.step([*self.head(src, view, includes, ir_input), "-c", "-o", str(obj), str(src)], src,
+                             None if ir_input else listed)
 
         def link(self, work, name, objs):
             lib = work / (name + NATIVE_SUFFIX[t.os])

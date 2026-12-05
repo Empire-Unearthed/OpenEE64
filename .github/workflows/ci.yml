@@ -113,11 +113,12 @@ jobs:
       - name: What the Art of Conquest module carries
         shell: bash
         run: python -I tools/override_texts.py list build/clang-ee || true
-      # (without the module's work folder: its build starts that one anew whenever it runs)
+      # (without the module's work folder: its build starts that one anew whenever it runs. Its compile steps of
+      # this run stay, beside it in <its name>.kept: the next build takes those whose inputs are unchanged)
       - name: The module's work folder left out (develop)
         if: github.ref == 'refs/heads/develop'
         shell: bash
-        run: rm -rf build/clang-ee/native/*/
+        run: find build/clang-ee/native -mindepth 1 -maxdepth 1 -type d ! -name '*.kept' -exec rm -rf {} +
       - name: Build folder kept (develop)
         if: github.ref == 'refs/heads/develop'
         uses: actions/cache/save@v4
@@ -208,11 +209,12 @@ jobs:
       - name: What the Art of Conquest module carries
         shell: bash
         run: python3 -I tools/override_texts.py list build/xbuild/macos-arm64/game || true
-      # (without the module's work folder: its build starts that one anew whenever it runs)
+      # (without the module's work folder: its build starts that one anew whenever it runs. Its compile steps of
+      # this run stay, beside it in <its name>.kept: the next build takes those whose inputs are unchanged)
       - name: The module's work folder left out (develop)
         if: github.ref == 'refs/heads/develop'
         shell: bash
-        run: rm -rf build/xbuild/macos-arm64/game/native/*/
+        run: find build/xbuild/macos-arm64/game/native -mindepth 1 -maxdepth 1 -type d ! -name '*.kept' -exec rm -rf {} +
       - name: Build folder kept (develop)
         if: github.ref == 'refs/heads/develop'
         uses: actions/cache/save@v4
@@ -328,11 +330,12 @@ jobs:
       - name: What the Art of Conquest module carries
         shell: bash
         run: python3 -I tools/override_texts.py list build/xbuild/linux-x86_64/game || true
-      # (without the module's work folder: its build starts that one anew whenever it runs)
+      # (without the module's work folder: its build starts that one anew whenever it runs. Its compile steps of
+      # this run stay, beside it in <its name>.kept: the next build takes those whose inputs are unchanged)
       - name: The module's work folder left out (develop)
         if: github.ref == 'refs/heads/develop'
         shell: bash
-        run: rm -rf build/xbuild/linux-x86_64/game/native/*/
+        run: find build/xbuild/linux-x86_64/game/native -mindepth 1 -maxdepth 1 -type d ! -name '*.kept' -exec rm -rf {} +
       - name: Build folder kept (develop)
         if: github.ref == 'refs/heads/develop'
         uses: actions/cache/save@v4
