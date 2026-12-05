@@ -40,6 +40,7 @@ public class LauncherActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER);
         col.setBackgroundColor(Color.BLACK);
+        if (android.os.Build.VERSION.SDK_INT >= 29) getWindow().getDecorView().setForceDarkAllowed(false);
         int pad = (int) (32 * getResources().getDisplayMetrics().density);
         col.setPadding(pad, pad, pad, pad);
         status = new TextView(this);
@@ -116,7 +117,7 @@ public class LauncherActivity extends Activity {
                 }
             }
         }
-        else if (!new File(root, Setup.DONE).isFile()) {
+        else if (!setupDoneBefore(root)) {
             // an APK without the game's data: the setup makes it from the player's setup program (Setup.java)
             runOnUiThread(new Runnable() {
                 @Override public void run() { setupOrPick(); }
@@ -199,7 +200,8 @@ public class LauncherActivity extends Activity {
         status.setText("Empire Earth is set up from the Empire Earth Community's setup program, as on a computer. "
                 + "Download \"Empire Earth: Vanilla\" (EE_Setup.exe) from\n" + DOWNLOAD_PAGE
                 + "\n\nthen choose the file, or copy it with adb to\n" + root.getPath() + "\nand open the app again.");
-        android.text.util.Linkify.addLinks(status, android.text.util.Linkify.WEB_URLS);
+        // (only the download page is a link: the folder's name would be taken for a web address too)
+        android.text.util.Linkify.addLinks(status, java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(DOWNLOAD_PAGE)), null);
         bar.setVisibility(android.view.View.GONE);
         showButton("Choose the setup program", new Runnable() {
             @Override public void run() {
@@ -216,6 +218,8 @@ public class LauncherActivity extends Activity {
     private void showButton(String text, final Runnable action) {
         if (button == null) {
             button = new android.widget.Button(this);
+            button.setTextColor(Color.WHITE);   // (its own colours: a system dark mode left white text on grey)
+            button.setBackgroundColor(0xFF2A2A2A);
             ((LinearLayout) status.getParent()).addView(button);
         }
         button.setText(text);
@@ -312,7 +316,14 @@ public class LauncherActivity extends Activity {
         });
     }
 
+    /** The game was set up here: the setup's mark, or the installer's record (written only when an install ended
+     *  well; the setup's process may be gone before it writes its mark). */
+    private static boolean setupDoneBefore(File root) {
+        return new File(root, Setup.DONE).isFile() || new File(root, "install.json").isFile();
+    }
+
     private void setupDone(File root) {
+        try { new FileOutputStream(new File(root, Setup.DONE)).close(); } catch (IOException ignored) { }
         // the setup program is no longer needed (the setup made the game's data from it): its room goes back
         File exe = findSetupExe(root);
         if (exe != null) exe.delete();

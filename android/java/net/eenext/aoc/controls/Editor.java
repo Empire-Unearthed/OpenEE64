@@ -61,7 +61,6 @@ public final class Editor {
 
     private final Paint grid = new Paint();
     private final Paint sel = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint chip = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
 
     public Editor(ControlOverlayView overlay) {
@@ -73,8 +72,6 @@ public final class Editor {
         sel.setStyle(Paint.Style.STROKE);
         sel.setStrokeWidth(2.5f * d);
         sel.setColor(0xFF4FC3F7);
-        chip.setTextAlign(Paint.Align.CENTER);
-        chip.setTextSize(13f * d);
         grid.setStrokeWidth(1f);
     }
 
@@ -224,23 +221,17 @@ public final class Editor {
 
     private void addWidget(Widget w) {
         String before = snapshot();
-        if (Widget.POINTER.equals(w.type)) {
-            for (Widget o : profile.widgets) if (Widget.POINTER.equals(o.type)) {
-                Toast.makeText(ctx, "There is already a pointer layer", Toast.LENGTH_SHORT).show();
-                return;
-            }
-        }
         profile.widgets.add(w);
         selection.clear();
         selection.add(w);
         commit(before);
-        if (!Widget.POINTER.equals(w.type)) inspector();   // straight to its shape, key and press behaviour
+        inspector();   // straight to its shape, key and press behaviour
     }
 
     private void addMenu() {
         final String[] basic = {"Key button (any key or combo)...", "Left mouse button", "Right mouse button",
                 "Middle mouse button", "Ctrl (latch)", "Shift (latch)", "Alt (latch)", "Joystick (keys)",
-                "Joystick (cursor)", "Pointer layer", "Gyro toggle", "Keyboard (chat)", "Editor button"};
+                "Joystick (cursor)", "Gyro toggle", "Keyboard (chat)", "Editor button"};
         final String[] names = new String[basic.length + EEPresets.GROUPS.length];
         System.arraycopy(basic, 0, names, 0, basic.length);
         for (int g = 0; g < EEPresets.GROUPS.length; g++) names[basic.length + g] = "Empire Earth: " + EEPresets.GROUPS[g].title + "...";
@@ -257,9 +248,8 @@ public final class Editor {
                 case 6: w = make(Widget.MODIFIER, "ALT", "ALT", "box", Widget.BIND_KEY, "Left Alt"); w.holdMode = "latch"; break;
                 case 7: w = make(Widget.JOYSTICK, "Stick", "", "box", Widget.BIND_NONE, ""); w.stickMode = "keys"; break;
                 case 8: w = make(Widget.JOYSTICK, "Cursor stick", "", "box", Widget.BIND_NONE, ""); w.stickMode = "pointer"; break;
-                case 9: w = make(Widget.POINTER, "Pointer", "", "box", Widget.BIND_NONE, ""); break;
-                case 10: w = make(Widget.BUTTON, "Gyro", "GYRO", "box", Widget.BIND_GYRO, ""); break;
-                case 11: w = make(Widget.BUTTON, "Keyboard", "KBD", "box", Widget.BIND_KEYBOARD, ""); break;
+                case 9: w = make(Widget.BUTTON, "Gyro", "GYRO", "box", Widget.BIND_GYRO, ""); break;
+                case 10: w = make(Widget.BUTTON, "Keyboard", "KBD", "box", Widget.BIND_KEYBOARD, ""); break;
                 default: w = make(Widget.BUTTON, "Edit", "EDIT", "box", Widget.BIND_EDITOR, ""); break;
             }
             addWidget(w);
@@ -669,11 +659,8 @@ public final class Editor {
     }
 
     public void drawAbove(Canvas c) {
-        boolean hasPointer = false;
-        for (Widget w : profile.widgets) if (Widget.POINTER.equals(w.type)) hasPointer = true;
-        chip.setColor(0x99FFFFFF);
-        c.drawText(hasPointer ? "pointer layer active (whole screen)" : "no pointer layer: add one to move the cursor",
-                overlay.getWidth() / 2f, overlay.getHeight() - 12 * d, chip);
+        // (no hint about a "pointer layer": the cursor moves from any empty part of the screen, with or without one;
+        // a profile that has one, from the empire_earth_next port, still loads)
         for (Widget w : selection) {
             overlay.rectOf(w, r);
             if (Widget.POINTER.equals(w.type)) continue;
@@ -921,6 +908,7 @@ public final class Editor {
         final CheckBox snap = check(col, "Snap to grid on release", profile.snap);
         final Slider scale = slider(col, "Control size", 0.3f, 3f, 0.05f, profile.globalScale, "x");
         final Slider opacity = slider(col, "Control opacity", 10f, 100f, 1f, profile.globalOpacity * 100f, "%");
+        final CheckBox dark = check(col, "Dark controls (off: light controls)", profile.darkControls);
         Button gyroBtn = new Button(ctx);
         gyroBtn.setText("Gyroscope settings...");
         gyroBtn.setOnClickListener(v -> gyroSettings());
@@ -934,6 +922,7 @@ public final class Editor {
             profile.snap = snap.isChecked();
             profile.globalScale = scale.get();
             profile.globalOpacity = opacity.get() / 100f;
+            profile.darkControls = dark.isChecked();
             commit(prior);
         });
     }

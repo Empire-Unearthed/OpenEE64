@@ -30,6 +30,7 @@ public final class Profile {
     public float globalScale = 1f;
     public float globalOpacity = 1f;
     public boolean haptics = false;   // kept in the JSON; presses never vibrate
+    public boolean darkControls = true;   // dark boxes (the default) or the light ones
 
     public float pointerSensitivity = 1f;
     public boolean pointerAccelEnabled = true;   // finger speed changes how far the cursor goes
@@ -80,7 +81,7 @@ public final class Profile {
                 .put("updatedAtEpochMs", System.currentTimeMillis());
         o.put("grid", new JSONObject().put("unitDp", gridDp).put("snap", snap));
         o.put("ui", new JSONObject().put("globalScale", globalScale).put("globalOpacity", globalOpacity)
-                .put("haptics", haptics));
+                .put("haptics", haptics).put("darkControls", darkControls));
         o.put("runtime", new JSONObject().put("cursorMode", "relative").put("pointerSensitivity", pointerSensitivity)
                 .put("pointerAcceleration", pointerAcceleration).put("pointerAccelEnabled", pointerAccelEnabled).put("gyroEnabled", gyroEnabled)
                 .put("gyroSensitivity", gyroSensitivity).put("releaseAllOnPause", releaseAllOnPause)
@@ -112,6 +113,7 @@ public final class Profile {
         p.globalScale = num(ui, "globalScale", 1f, 0.3f, 3f);
         p.globalOpacity = num(ui, "globalOpacity", 1f, 0.1f, 1f);
         p.haptics = false;
+        p.darkControls = ui == null || ui.optBoolean("darkControls", true);
         JSONObject rt = o.optJSONObject("runtime");
         p.pointerSensitivity = num(rt, "pointerSensitivity", 1f, 0.05f, 20f);
         p.pointerAcceleration = num(rt, "pointerAcceleration", 0.5f, 0f, 3f);
@@ -150,7 +152,7 @@ public final class Profile {
     public void assign(Profile o) {
         id = o.id; gameId = o.gameId; name = o.name; revision = o.revision;
         gridDp = o.gridDp; snap = o.snap; globalScale = o.globalScale; globalOpacity = o.globalOpacity;
-        haptics = o.haptics; pointerSensitivity = o.pointerSensitivity; pointerAcceleration = o.pointerAcceleration;
+        haptics = o.haptics; darkControls = o.darkControls; pointerSensitivity = o.pointerSensitivity; pointerAcceleration = o.pointerAcceleration;
         pointerAccelEnabled = o.pointerAccelEnabled;
         gyroEnabled = o.gyroEnabled; gyroSensitivity = o.gyroSensitivity; releaseAllOnPause = o.releaseAllOnPause;
         pointerRatioY = o.pointerRatioY; gyroScaleX = o.gyroScaleX; gyroScaleY = o.gyroScaleY;

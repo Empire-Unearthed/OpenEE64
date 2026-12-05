@@ -27,6 +27,9 @@ public class EEActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // the controls and the editor's toolbar keep their own colours: a system dark mode (MIUI's "force dark")
+        // recoloured them with the phone's theme
+        if (android.os.Build.VERSION.SDK_INT >= 29) getWindow().getDecorView().setForceDarkAllowed(false);
         if (mLayout == null) return;
         FrameLayout root = new FrameLayout(this);
         overlay = new ControlOverlayView(this, new NativeSink(), new File(getFilesDir(), "controls-landscape.json"));

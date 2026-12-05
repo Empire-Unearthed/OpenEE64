@@ -3,6 +3,7 @@ package net.eenext.aoc.controls;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -74,6 +75,7 @@ public final class ControlOverlayView extends View implements SensorEventListene
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF scratch = new RectF();
     private final RectF knob = new RectF();
+    private final Path gear = new Path();
 
     private SensorManager sensors;
     private Sensor gyro;
@@ -103,6 +105,8 @@ public final class ControlOverlayView extends View implements SensorEventListene
         this.sink = sink;
         this.file = profileFile;
         this.density = context.getResources().getDisplayMetrics().density;
+        // the controls keep their own colours: a system dark mode (MIUI's "force dark") would recolour them
+        if (android.os.Build.VERSION.SDK_INT >= 29) setForceDarkAllowed(false);
         for (int i = 0; i < MAX_POINTERS; i++) ptrs[i] = new Ptr();
         profile = Profile.load(profileFile, context);
         profile.sortByZ();
@@ -195,11 +199,6 @@ public final class ControlOverlayView extends View implements SensorEventListene
         if (Widget.MODIFIER.equals(w.type)) return true;
         return Widget.BUTTON.equals(w.type)
                 && (Widget.BIND_KEY.equals(w.bindKind) || Widget.BIND_MOUSE.equals(w.bindKind));
-    }
-
-    private Widget pointerLayer() {
-        for (Widget w : profile.widgets) if (Widget.POINTER.equals(w.type) && w.visible) return w;
-        return null;
     }
 
     // ---- held keys and buttons: counted, so two widgets on one key never release it early
@@ -766,7 +765,44 @@ public final class ControlOverlayView extends View implements SensorEventListene
         if (ow != 0 && oh != 0) panicRelease();   // rotation
     }
 
-    // ---- drawing: plain white outlines, 8 % fill, white label; nothing is allocated here
+    // ---- drawing; nothing is allocated here. Dark controls (the default): a black fill and outline with a white
+    // label, which reads on bright and dark scenes alike. Light controls: white outlines, an 8 % white fill, white
+    // label. The editor button is a darker box with a gear.
+
+    /** The fill's colour at the given share of alpha: black for dark controls, white for light ones. */
+    private int fillColor(float share, int a255) {
+        return (((int) (share * a255)) << 24) | (profile.darkControls ? 0x000000 : 0xFFFFFF);
+    }
+
+    private int strokeColor(int a255) {
+        return (a255 << 24) | (profile.darkControls ? 0x101010 : 0xFFFFFF);
+    }
+
+    /** The editor button: a dark box (darker than the other controls) with a light gear. */
+    private void drawEditorButton(Canvas c, RectF r, int a255, boolean circle) {
+        fill.setColor((((int) (0.62f * a255)) << 24));
+        stroke.setColor(strokeColor(a255));
+        if (circle) { c.drawOval(r, fill); c.drawOval(r, stroke); }
+        else { c.drawRect(r, fill); c.drawRect(r, stroke); }
+        float cx = r.centerX(), cy = r.centerY();
+        float out = Math.min(r.width(), r.height()) * 0.34f, in = out * 0.74f;
+        gear.reset();
+        gear.setFillType(Path.FillType.EVEN_ODD);
+        final int teeth = 8;
+        for (int i = 0; i < teeth; i++) {
+            double a = i * 2 * Math.PI / teeth;
+            float[] as = { (float) (a - 0.27), (float) (a - 0.15), (float) (a + 0.15), (float) (a + 0.27) };
+            float[] rs = { in, out, out, in };
+            for (int k = 0; k < 4; k++) {
+                float x = cx + rs[k] * (float) Math.cos(as[k]), y = cy + rs[k] * (float) Math.sin(as[k]);
+                if (i == 0 && k == 0) gear.moveTo(x, y); else gear.lineTo(x, y);
+            }
+        }
+        gear.close();
+        gear.addCircle(cx, cy, out * 0.34f, Path.Direction.CW);
+        fill.setColor(((int) (0.9f * a255) << 24) | 0xD8D8D8);
+        c.drawPath(gear, fill);
+    }
 
     @Override
     protected void onDraw(Canvas c) {
@@ -782,14 +818,8 @@ public final class ControlOverlayView extends View implements SensorEventListene
         if (edit) editor.drawAbove(c);
         else if (!profile.hasEditorButton()) {
             float s = 44f * density;
-            stroke.setColor(0x66FFFFFF);
-            fill.setColor(0x14FFFFFF);
             scratch.set(6 * density, 6 * density, s - 6 * density, s - 6 * density);
-            c.drawRect(scratch, fill);
-            c.drawRect(scratch, stroke);
-            text.setColor(0x99FFFFFF);
-            text.setTextSize(14f * density);
-            c.drawText("E", scratch.centerX(), scratch.centerY() + 5f * density, text);
+            drawEditorButton(c, scratch, 0x99, false);
         }
     }
 
@@ -797,8 +827,13 @@ public final class ControlOverlayView extends View implements SensorEventListene
         rectOf(w, scratch);
         boolean active = w.down || w.latched || w.toggled;
         int a255 = (int) (alpha * 255f);
-        fill.setColor((((int) ((active ? 0.30f : 0.08f) * a255)) << 24) | 0xFFFFFF);
-        stroke.setColor((a255 << 24) | 0xFFFFFF);
+        if (Widget.BIND_EDITOR.equals(w.bindKind)) {
+            drawEditorButton(c, scratch, a255, "circle".equals(w.shape));
+            return;
+        }
+        boolean dark = profile.darkControls;
+        fill.setColor(fillColor(dark ? (active ? 0.62f : 0.34f) : (active ? 0.30f : 0.08f), a255));
+        stroke.setColor(strokeColor(a255));
         if ("circle".equals(w.shape)) { c.drawOval(scratch, fill); c.drawOval(scratch, stroke); }
         else { c.drawRect(scratch, fill); c.drawRect(scratch, stroke); }
         if (Widget.JOYSTICK.equals(w.type)) {
@@ -813,7 +848,7 @@ public final class ControlOverlayView extends View implements SensorEventListene
             }
             float k = scratch.width() * 0.22f;
             knob.set(kx - k, ky - k, kx + k, ky + k);
-            fill.setColor((((int) (0.25f * a255)) << 24) | 0xFFFFFF);
+            fill.setColor(dark ? (((int) (0.55f * a255)) << 24) | 0x303030 : fillColor(0.25f, a255));
             c.drawRect(knob, fill);
             c.drawRect(knob, stroke);
         }

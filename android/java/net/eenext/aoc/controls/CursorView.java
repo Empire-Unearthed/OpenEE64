@@ -36,6 +36,7 @@ public class CursorView extends View implements Choreographer.FrameCallback {
         super(context);
         setClickable(false);
         setFocusable(false);
+        if (android.os.Build.VERSION.SDK_INT >= 29) setForceDarkAllowed(false);   // (its own colours, as the controls)
         float d = context.getResources().getDisplayMetrics().density;
         // the system arrow (the lobby's pointer, as a desktop shows its own there)
         arrow.moveTo(0, 0);

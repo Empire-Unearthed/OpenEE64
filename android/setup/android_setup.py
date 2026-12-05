@@ -74,7 +74,12 @@ def main(argv):
         traceback.print_exc(file=sys.__stderr__)
         state["result"] = str(e) or type(e).__name__
     write(True)
-    return 0 if state["result"] == "ok" else 1
+    code = 0 if state["result"] == "ok" else 1
+    # the process ends here, the interpreter with it: an interpreter's shutdown (the tools' threads, their loaded
+    # libraries) can stall or fail, and nothing of Python is to stay alive (the launcher reads the status file)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
 
 
 if __name__ == "__main__":
