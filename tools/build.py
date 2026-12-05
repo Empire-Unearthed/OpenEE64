@@ -447,16 +447,25 @@ import native_mod
 AOC_MOD_NAME = data_mod.MOD["folder"]
 
 
-def native_head(folder, opt, includes=(), module="exe"):
+def native_head(folder, opt, includes=(), module="exe", src=None, options=None):
     """The compiler's command for a native module's unit, up to its files -> (the command, the INCLUDE variable): the
     game's own units' flags (the exe module's, or `module`'s: its view of the headers) for a module: no EE_STATIC (the
     engine's classes are imported, LLE_API), EE_MOD_NATIVE (EE_DATA imports the game's variables); the mod folder's
-    headers, then `includes`."""
-    flags = " ".join(f for f in MODULE_FLAGS[module].split() if f != "-DEE_STATIC") + " -DEE_MOD_NATIVE"
+    headers, then `includes`. options: the module's own (native_mod.unit_options): its include folders, every member
+    reachable for its C++ units (Access = all); a C unit (`src`) is standard C with the game's float model and the
+    module's CFlags, none of the game's C++ dialect."""
+    options = options or {"access": False, "include": [], "cflags": []}
+    folders = [f"/I{folder}", *[f"/I{d}" for d in (*includes, *options["include"])]]
     iflags, inc = verify.include_paths(None)
+    if src is not None and native_mod.is_c_unit(src):
+        return [str(CLANG), "--target=x86_64-pc-windows-msvc", "/nologo", "/c", "/TC", "/GS-", "-MT", "-fwrapv",
+                "-ferror-limit=0", "-fno-color-diagnostics", *["/clang:" + f for f in clang_build.FLOAT_MODEL],
+                *opt.split(), "-DEE_MOD_NATIVE", *iflags, *folders,
+                *["/clang:" + f for f in options["cflags"]]], inc
+    flags = " ".join(f for f in MODULE_FLAGS[module].split() if f != "-DEE_STATIC") + " -DEE_MOD_NATIVE"
     return [str(CLANG), *clang_build.CLANG_FLAGS, *["/clang:" + f for f in clang_build.FLOAT_MODEL],
             clang_build.CXX_STANDARD, *clang_build.clang_flags(flags, opt), *verify.DEFINES.split(), *iflags,
-            f"/I{folder}", *[f"/I{d}" for d in includes]], inc
+            *folders, *(["/clang:-fno-access-control"] if options["access"] else [])], inc
 
 
 class WindowsModule(native_mod.Platform):
@@ -468,7 +477,8 @@ class WindowsModule(native_mod.Platform):
     def __init__(self, folder, opt, lib=None, exe=None, program=None):
         self.folder, self.opt, self.lib, self.exe = folder, opt, lib, exe
         self.program = program or (exe.name if exe else "")
-        self.state = digest(units_base(), opt, str(folder))
+        self.options = native_mod.unit_options(folder)
+        self.state = digest(units_base(), opt, str(folder), json.dumps(self.options, sort_keys=True))
         if lib is not None:
             self.marked = json.loads((lib / "overridable.json").read_text()) if (lib / "overridable.json").exists() else []
             self.exported = {l.split()[0] for l in (lib / "exports.def").read_text().splitlines()[1:] if l.strip()}
@@ -486,12 +496,12 @@ class WindowsModule(native_mod.Platform):
         return r.returncode == 0, log
 
     def emit_ir(self, src, ir, includes, view, all_errors=False, listed=None):
-        head, inc = native_head(self.folder, self.opt, includes, view)
+        head, inc = native_head(self.folder, self.opt, includes, view, src, self.options)
         return self._run([*head, *clang_build.IR_FLAGS, *(["/clang:-ferror-limit=0"] if all_errors else []),
                           f"/clang:-o{ir}", str(src)], inc, listed)
 
     def compile(self, src, obj, includes, view, listed=None):
-        head, inc = native_head(self.folder, self.opt, includes, view)
+        head, inc = native_head(self.folder, self.opt, includes, view, src, self.options)
         return self._run([*head, f"/Fo{obj}", str(src)], inc, listed)
 
     def import_library(self, work):
