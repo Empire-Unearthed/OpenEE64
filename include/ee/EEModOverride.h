@@ -53,6 +53,16 @@
 //     platform the module is built for.
 //     A member's own text takes the object as its first argument (on Windows a member that returns a class by value
 //     takes the object, then the place of the result: a free function the other way round).
+//   - The function UNDERNEATH an override of F is F$next: what F was before this module's override was laid over
+//     it, which is the override of a mod earlier in the load order where one has one, else the game's own text. An
+//     override that adds to what F does (it runs F, then changes what F gave; or it does a case of its own and
+//     leaves the rest to F) calls F$next, so that it works over another mod's override as it does over the game's
+//     text; F$base is for an override that wants the game's own text whatever other mods run. F$next is a variable
+//     of the module, which its build defines and the game fills in before any override of the module can be
+//     called: declared as a pointer to a function of F$base's form, by the decorated name with "$next" after it:
+//         extern "C" long (*EEThingSomethingNext)(EEThing* inThis, long inArg)
+//             __asm__(EE_MOD_DECORATED("?Something@EEThing@@QEAAJJ@Z$next", "_ZN7EEThing9SomethingEl$next"));
+//     An override that calls neither replaces F: what the mods before it in the load order made of F does not run.
 //   - Inside the module, a call of F or &F is the module's own definition, not the game's slot: the module's direct
 //     calls do not see another mod's override of F, and the module's &F is not the game's &F.
 //   - Linux and macOS (tools/xbuild.py's native module step): the exe exports F (the jump through the slot), so a
@@ -61,15 +71,18 @@
 //     references to its own definitions at its link.
 // The module's table is checked before its EEModMain runs (the module's static initialisers, and on Windows its
 // DllMain, have run at its load). The slots are set as the mods start (EEModLoadNatives), each after its module's
-// EEModMain succeeded, in load order;
-// a mod left out (ee/EEModNative.h) or whose script fails gives its slots back to the game's text
-// (EEModDropRegistrations). A slot is a plain variable: it is set and given back only on the main thread, as the mods
-// start, and never while a game runs (the graphics thread calls the presentation functions through their slots). The
-// module is not tied to a build of the game: its table names the functions, and a build that marks them takes it.
+// EEModMain succeeded, in load order.
+// SEVERAL MODS, ONE FUNCTION. Overrides of one function lie over one another in load order: the game calls the last
+// running mod's, whose F$next is the override of the mod before it, and so on down to the game's own text. Nothing is
+// refused for it; Mods\mods.log names the mod each override was laid over. A mod left out (ee/EEModNative.h) or
+// whose script fails has its overrides taken out again, and the ones that lay over them are handed what was
+// underneath (EEModDropRegistrations). A slot and an F$next are plain variables: they are set and given back only on
+// the main thread, as the mods start, and never while a game runs (the graphics thread calls the presentation
+// functions through their slots). The module is not tied to a build of the game: its table names the functions,
+// and a build that marks them takes it.
 // Refused, each leaving the mod out with the reason in Mods\mods.log: a table that counts
-// overrides and holds none; a definition the table names that is not a marked function of this build; a function
-// another running mod overrides already (the first in the load order keeps it); a cosmetic mod's function that is not
-// presentation.
+// overrides and holds none; a definition the table names that is not a marked function of this build; a cosmetic
+// mod's function that is not presentation.
 //
 // THE MODS' CHECKSUM. What a mod's module overrides does not count in it: the mod's id and version stand
 // for its code (EEModManager::GetModsChecksum). The decorated names differ per platform (Microsoft's on Windows,
@@ -128,19 +141,20 @@ extern const unsigned long gEEModOverridableCount;
 }
 
 // A module's table of its overrides (made by its build, tools/override_entry.py module_source; the module exports it
-// as EEModOverrides): the build of the game it was made for, and each marked function's decorated name with the
-// module's definition of it
+// as EEModOverrides): each marked function's decorated name with the module's definition of it and the module's
+// variable for the function underneath (F$next, above), which the game fills in
 struct EEModOverride {
     const char* mName;
     void* mFunction;
+    void** mNext;
 };
 struct EEModOverrideTable {
     unsigned long mCount;
     const EEModOverride* mOverrides;
 };
 
-// The game's side (Mods/EEModNative.cpp). Every slot inModID's module holds back to the game's own text
-// (EEModDropRegistrations).
+// The game's side (Mods/EEModNative.cpp). inModID's overrides taken out of every function they lie in, the
+// overrides over them handed what was underneath (EEModDropRegistrations).
 #include <string>
 void EEModDropOverrides(const std::string& inModID);
 
