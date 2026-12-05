@@ -1201,7 +1201,9 @@ def cmd_game(a):
         libs += ["-framework", "Metal", "-framework", "QuartzCore", "-framework", "Foundation"]
     if t.os == "android":   # a shared library the SDL activity loads (libmain.so), libc++ linked in
         exe = out / "libmain.so"
-        libs = ["-shared", "-static-libstdc++", "-Wl,-z,max-page-size=16384", *libs]
+        # (its soname: a native mod's module names it as what it needs, and the loader finds it already loaded; its
+        # names, the C++ library's included, are exported for the module to bind to, as -rdynamic does on Linux)
+        libs = ["-shared", "-Wl,-soname,libmain.so", "-static-libstdc++", "-Wl,-z,max-page-size=16384", *libs]
     run([t.clang(), *t.link_flags(), *san, "-o", exe, f"@{rsp}", *libs])
     print(f"built {exe} ({exe.stat().st_size // 1024} KB) in {time.time() - t0:.0f} s")
     if ee.GAME == "ee":
@@ -1320,7 +1322,7 @@ MACOS_INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 
 # ---- a mod's native module on Linux and macOS: one step for every platform, tools/native_mod.py; what is Linux's
 # and macOS's of it (the compiler's command, the program's names, the link) is PosixModule's here
-NATIVE_SUFFIX = {"macos": ".dylib", "linux": ".so"}   # (include/platform/PlatLibrary.h PLAT_LIBRARY_SUFFIX)
+NATIVE_SUFFIX = {"macos": ".dylib", "linux": ".so", "android": ".so"}   # (include/platform/PlatLibrary.h PLAT_LIBRARY_SUFFIX)
 
 
 def native_exported(t, exe):
@@ -1345,7 +1347,7 @@ def posix_module(t, out, folder, game_inc, opt, state=None):
     import native_mod
     import verify
     folder = pathlib.Path(folder).resolve()
-    exe = out / GAME_NAMES[ee.GAME][0]
+    exe = out / ("libmain.so" if t.os == "android" else GAME_NAMES[ee.GAME][0])
     # the headers as tools/build.py gives them on Windows: the original's staged headers, the mod's folder, a text's
     # own folders, then the game's (there in INCLUDE, searched last): a mod's `#pragma include_alias` of
     # "../include/..." finds its own tree's header before the game's
@@ -1401,11 +1403,18 @@ def posix_module(t, out, folder, game_inc, opt, state=None):
 
         def link(self, work, name, objs):
             lib = work / (name + NATIVE_SUFFIX[t.os])
+            after = []
             if t.os == "macos":
                 link = [t.clang(cxx=True), *t.base_flags(), "-bundle", "-bundle_loader", str(exe), "-o", str(lib)]
+            elif t.os == "android":
+                # linked against the game's libmain.so (it needs it by its soname; the loader binds the module to
+                # the copy already loaded) and the C++ library in it: no C++ library of its own, one for both
+                link = [t.clang(cxx=True), *t.base_flags(), "-shared", "-Wl,-Bsymbolic", "-nostdlib++",
+                        "-Wl,-z,max-page-size=16384", "-o", str(lib)]
+                after = [str(exe)]
             else:
                 link = [t.clang(cxx=True), *t.base_flags(), "-shared", "-fPIC", "-Wl,-Bsymbolic", "-o", str(lib)]
-            ok, log = self.step([*link, *[str(o) for o in objs]])
+            ok, log = self.step([*link, *[str(o) for o in objs], *after])
             (work / "link.log").write_text(log)
             if not ok:
                 sys.exit(f"native module {name}: the link failed ({work / 'link.log'}):\n{log[-3000:]}")

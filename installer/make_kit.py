@@ -12,6 +12,7 @@ import json
 import pathlib
 import platform
 import shutil
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -36,6 +37,8 @@ def xbuild_target():
 
 def build_outputs(name):
     """-> (the game's files to copy, the build's Art of Conquest mod folder)"""
+    if name == "android":   # (the program is the APK's libmain.so: tools/android_apk.py packs this kit into it)
+        return [], ROOT / "build" / "xbuild" / "android-arm64" / "game" / "mods" / AOC
     if name == "windows":
         out = ROOT / "build" / "clang-ee"
         return [out / "exe" / "Empire Earth.exe"], out / "mods" / AOC
@@ -56,8 +59,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", type=pathlib.Path, default=ROOT / "build" / "kit")
     ap.add_argument("--version", default="dev")
+    ap.add_argument("--platform", choices=("windows", "macos", "linux", "android"), default=platform_name(),
+                    help="the system the kit is for (android: the APK's setup, from any host)")
     a = ap.parse_args()
-    name = platform_name()
+    name = a.platform
     game_files, aoc_built = build_outputs(name)
     for f in game_files:
         if not f.exists():
@@ -107,19 +112,31 @@ def main():
     # the data tools' unpacker, built here (tools/eedata/blast.py): in the kit where those tools look for it
     sys.path.insert(0, str(ROOT / "tools" / "eedata"))
     import blast
-    blast.library()
-    shutil.copytree(blast.OUT, kit / "source" / "build" / "tools" / "eeblast",
-                    ignore=shutil.ignore_patterns("*.obj", "*.lib", "*.exp"))
+    if name == "android":   # (made for the phone with the NDK, as tools/xbuild.py compiles for it)
+        sys.path.insert(0, str(ROOT / "tools"))
+        import xbuild
+        t = xbuild.Target("android-arm64")
+        made = kit / "source" / "build" / "tools" / "eeblast"
+        made.mkdir(parents=True)
+        subprocess.run([t.clang(cxx=False), *t.base_flags(), "-O2", "-shared", "-o", str(made / "libeeblast.so"),
+                        str(blast.SOURCE)], check=True)
+        (made / "eeblast.source").write_text(blast.source_hash() + "\n", encoding="ascii")
+    else:
+        blast.library()
+        shutil.copytree(blast.OUT, kit / "source" / "build" / "tools" / "eeblast",
+                        ignore=shutil.ignore_patterns("*.obj", "*.lib", "*.exp"))
     # the movie converter (tools/build_ffmpeg.py: kept when it is current), with its licence and build notes
-    sys.path.insert(0, str(ROOT / "tools"))
-    import build_ffmpeg
-    saved = sys.argv
-    sys.argv = [saved[0]]
-    try:
-        build_ffmpeg.main()
-    finally:
-        sys.argv = saved
-    shutil.copytree(build_ffmpeg.OUT, kit / "ffmpeg", ignore=shutil.ignore_patterns("made-from"))
+    # (none for Android: the setup there leaves the movies out)
+    if name != "android":
+        sys.path.insert(0, str(ROOT / "tools"))
+        import build_ffmpeg
+        saved = sys.argv
+        sys.argv = [saved[0]]
+        try:
+            build_ffmpeg.main()
+        finally:
+            sys.argv = saved
+        shutil.copytree(build_ffmpeg.OUT, kit / "ffmpeg", ignore=shutil.ignore_patterns("made-from"))
     (kit / "kit.json").write_text(json.dumps(dict(platform=name, version=a.version, aoc=has_aoc), indent=2) + "\n",
                                   encoding="utf-8")
     size = sum(p.stat().st_size for p in kit.rglob("*") if p.is_file())

@@ -1,9 +1,17 @@
 """Builds the Android APK without Gradle: javac, d8, aapt2, zip, zipalign, apksigner.
 
-  python -I tools/android_apk.py                 -> build/android/ee-aoc.apk (debug-signed, game data bundled)
+  python -I tools/android_apk.py                 -> build/android/openee64.apk (debug-signed, game data bundled)
   python -I tools/android_apk.py --data DIR      the Data folder to bundle (default data/)
   python -I tools/android_apk.py --root DIR      a whole data root to bundle (OpenEE64: Data, Strings, Mods, ...)
   python -I tools/android_apk.py --no-data       code only (quick builds; the data must then be pushed by hand)
+  python -I tools/android_apk.py --setup         no game data: the APK sets the game up on the phone from the
+                                                 player's setup program (EE_Setup.exe), as the desktop installers do
+
+--setup packs the installer's kit for Android (installer/make_kit.py --platform android: it needs the build's Art of
+Conquest mod), the installer's scripts, CPython's Android build (toolchain/python-android-dl/prefix, the official
+python.org build) and the runner that embeds it (android/native/eesetup.c). The launcher asks for the setup program
+(or takes one copied with adb into the app's files folder) and runs the setup in a process of its own, which ends
+with it (android/java/.../Setup.java). Such an APK holds none of the game's data.
 
 The bundled data is the game's loose Data folder without the player's saved games, packed as assets/data.zip; the
 launcher activity unpacks it into the app's external files folder on the first run. It is retail-derived content:
@@ -32,6 +40,13 @@ SDL_JAVA = TC / "src" / "SDL3-3.4.18" / "android-project" / "app" / "src" / "mai
 OUT = ROOT / "build" / "android"
 LIB = ROOT / "build" / "xbuild" / "android-arm64" / "game" / "libmain.so"
 KEYSTORE = TC / "android-debug.keystore"
+PY = TC / "python-android-dl" / "prefix"   # CPython's Android build (arm64): libpython and its standard library
+PY_VER = "3.14"
+PY_LIBS = ("libpython3.14.so", "libcrypto_python.so", "libssl_python.so", "libsqlite3_python.so")
+# what the setup never imports: left out of the APK
+PY_SKIP = {"test", "idlelib", "tkinter", "turtledemo", "ensurepip", "venv", "pydoc_data", "__phello__", "curses",
+           "site-packages", "_pyrepl", "unittest", "xmlrpc", "wsgiref", "sqlite3", "dbm", "config-3.14-aarch64-linux-android"}
+SETUP_OUT = ROOT / "build" / "android-setup"
 DATA_CACHE = ROOT / "build" / "android-data"
 DEFAULT_DATA = ROOT / "data"
 SKIP_TOP = ("Saved Games", "config.ini", "Users", "install.json")   # the player's saves (and their copies) never go into an APK
@@ -72,6 +87,44 @@ def pack_data(data, prefix="Data/"):
     return out, version, total
 
 
+def python_zip():
+    """-> python.zip: the standard library under lib/python3.14 (the embedded Python's home)"""
+    out = SETUP_OUT / "python.zip"
+    stdlib = PY / "lib" / f"python{PY_VER}"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in sorted(stdlib.rglob("*")):
+            rel = p.relative_to(stdlib)
+            if not p.is_file() or rel.parts[0] in PY_SKIP or "__pycache__" in rel.parts:
+                continue
+            if rel.parts[0] == "lib-dynload" and p.name.startswith(("_test", "_ctypes_test", "_xxtestfuzz")):
+                continue
+            z.write(p, f"lib/python{PY_VER}/{rel.as_posix()}")
+    return out
+
+
+def setup_parts():
+    """-> (setup.zip, the runner library): the installer's kit for Android and its scripts, and libeesetup.so"""
+    SETUP_OUT.mkdir(parents=True, exist_ok=True)
+    kit = SETUP_OUT / "kit"
+    run([sys.executable, "-I", ROOT / "installer" / "make_kit.py", "--platform", "android", "--out", kit])
+    out = SETUP_OUT / "setup.zip"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(ROOT / "android" / "setup" / "android_setup.py", "android_setup.py")
+        for p in sorted((ROOT / "installer").glob("*.py")):
+            z.write(p, f"installer/{p.name}")
+        for p in sorted(kit.rglob("*")):
+            if p.is_file() and "__pycache__" not in p.parts:
+                z.write(p, f"kit/{p.relative_to(kit).as_posix()}")
+    sys.path.insert(0, str(ROOT / "tools"))
+    import xbuild
+    t = xbuild.Target("android-arm64")
+    runner = SETUP_OUT / "libeesetup.so"
+    run([t.clang(cxx=False), *t.base_flags(), "-O2", "-shared", "-I", PY / "include" / f"python{PY_VER}",
+         "-o", runner, ROOT / "android" / "native" / "eesetup.c", "-L", PY / "lib", f"-lpython{PY_VER}", "-llog",
+         "-Wl,-z,max-page-size=16384"])
+    return out, runner, kit
+
+
 def run(cmd, **kw):
     print("  " + " ".join(str(c) for c in cmd)[:220], flush=True)
     subprocess.run([str(c) for c in cmd], check=True, **kw)
@@ -82,9 +135,16 @@ def main():
     ap.add_argument("--data", type=pathlib.Path, default=DEFAULT_DATA)
     ap.add_argument("--root", type=pathlib.Path)
     ap.add_argument("--no-data", action="store_true")
+    ap.add_argument("--setup", action="store_true", help="no data: the setup on the phone (see above)")
     args = ap.parse_args()
     bundle = None
-    if not args.no_data:
+    setup = None
+    if args.setup:
+        if not (PY / "lib" / PY_LIBS[0]).is_file():
+            sys.exit(f"no CPython Android build at {PY} (python.org's python-{PY_VER}.x-aarch64-linux-android)")
+        setup = setup_parts()
+        setup = (*setup, python_zip())
+    elif not args.no_data:
         if not args.root and not args.data.is_dir():
             sys.exit(f"no Data folder at {args.data} (--data DIR, or --no-data)")
         if args.root:
@@ -102,9 +162,13 @@ def main():
     sources = [*SDL_JAVA.rglob("*.java"), *(ROOT / "android" / "java").rglob("*.java")]
     run(["javac", "--release", "8", "-encoding", "UTF-8", "-Xlint:-options", "-classpath", JAR, "-d", OUT / "classes",
          *sources])
-    classes = [str(p) for p in (OUT / "classes").rglob("*.class")]
+    # (one jar for d8: the classes one by one make a command line longer than cmd.exe takes, d8.bat being a batch file)
+    classes = OUT / "classes.jar"
+    with zipfile.ZipFile(classes, "w", zipfile.ZIP_STORED) as z:
+        for p in sorted((OUT / "classes").rglob("*.class")):
+            z.write(p, p.relative_to(OUT / "classes").as_posix())
     (OUT / "dex").mkdir()
-    run([BT / "d8.bat", "--release", "--min-api", "26", "--lib", JAR, "--output", OUT / "dex", *classes])
+    run([BT / "d8.bat", "--release", "--min-api", "26", "--lib", JAR, "--output", OUT / "dex", classes])
     base = OUT / "base.apk"
     run([BT / "aapt2.exe", "link", "-o", base, "-I", JAR, "--manifest", ROOT / "android" / "AndroidManifest.xml",
          "--min-sdk-version", "26", "--target-sdk-version", "34"])
@@ -116,6 +180,22 @@ def main():
             dst.writestr(item, src.read(item.filename))
         dst.write(OUT / "dex" / "classes.dex", "classes.dex")
         dst.write(stripped, "lib/arm64-v8a/libmain.so")
+        # a mod's native module (Mods/<mod>/<name>.so) also as lib/arm64-v8a/libmod_<name>.so: an app may load code
+        # only from there (PlatLibraryOpen falls back to that name); the data keeps its copy, which the game checks
+        if args.root:
+            for so in sorted(args.root.glob("Mods/*/*.so")):
+                dst.write(so, f"lib/arm64-v8a/libmod_{so.name}")
+                print(f"  mod module {so.relative_to(args.root)} -> lib/arm64-v8a/libmod_{so.name}")
+        if setup:   # the setup's runner, Python and its libraries; the kit's Art of Conquest module as above
+            setup_zip, runner, kit, py_zip = setup
+            dst.write(runner, "lib/arm64-v8a/libeesetup.so")
+            for name in PY_LIBS:
+                dst.write(PY / "lib" / name, f"lib/arm64-v8a/{name}")
+            for so in sorted(kit.glob("Mods/*/*.so")):
+                dst.write(so, f"lib/arm64-v8a/libmod_{so.name}")
+                print(f"  mod module {so.relative_to(kit)} -> lib/arm64-v8a/libmod_{so.name}")
+            dst.write(setup_zip, "assets/setup.zip", compress_type=zipfile.ZIP_STORED)
+            dst.write(py_zip, "assets/python.zip", compress_type=zipfile.ZIP_STORED)
         cfg = ROOT / "android" / "assets" / "config.yaml"
         if cfg.exists():
             dst.write(cfg, "assets/config.yaml")

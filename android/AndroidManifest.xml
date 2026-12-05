@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- the setup on the phone (Setup.java) runs as a foreground service in its own process -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
         android:label="OpenEE64"
@@ -40,5 +43,11 @@
             android:windowSoftInputMode="adjustNothing|stateHidden"
             android:screenOrientation="sensorLandscape"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+        <!-- its own process, which ends with the setup: the embedded Python never stays in memory -->
+        <service
+            android:name="net.eenext.aoc.Setup"
+            android:exported="false"
+            android:process=":setup"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

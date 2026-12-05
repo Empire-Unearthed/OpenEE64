@@ -54,6 +54,8 @@ def this_platform():
         return "windows"
     if sys.platform == "darwin":
         return "macos"
+    if sys.platform == "android":   # (the APK's setup: docs/ANDROID.md)
+        return "android"
     return "linux"
 
 
@@ -635,7 +637,10 @@ def _install(classic, aoc, dest, kit, progress, shortcuts, language, ui):
     jobs = movie_jobs(classic / "Data", root / "Data")
     if aoc and aoc_mod.is_dir():
         jobs += movie_jobs(aoc / "Data", aoc_mod / "Data")
-    convert_movies(kit, jobs, progress)
+    if (kit / "ffmpeg").is_dir():
+        convert_movies(kit, jobs, progress)
+    else:   # (Android's kit has no movie converter: the game starts without its intro movies)
+        progress.on_line("movies: this installer has no converter, they are left out")
 
     # 6. the system's side: signature, launcher entries, the record
     next_step()

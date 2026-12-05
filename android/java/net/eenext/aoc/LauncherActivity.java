@@ -116,6 +116,17 @@ public class LauncherActivity extends Activity {
                 }
             }
         }
+        else if (!new File(root, Setup.DONE).isFile()) {
+            // an APK without the game's data: the setup makes it from the player's setup program (Setup.java)
+            runOnUiThread(new Runnable() {
+                @Override public void run() { setupOrPick(); }
+            });
+            return;
+        }
+        startGame();
+    }
+
+    private void startGame() {
         if (destroyed) return;
         runOnUiThread(new Runnable() {
             @Override public void run() {
@@ -152,6 +163,173 @@ public class LauncherActivity extends Activity {
                 }
             }
         }
+    }
+
+    // ---- the setup on the phone (an APK without the game's data) ----
+
+    private static final int PICK_SETUP = 1;
+    private static final String SETUP_EXE = "EE_Setup.exe";   // (the name a picked file is copied to)
+    private static final String DOWNLOAD_PAGE = "https://empireearth.eu/download/";
+
+    /** The setup program in the data root: one copied there with adb, or one picked earlier. */
+    private File findSetupExe(File root) {
+        File named = new File(root, SETUP_EXE);
+        if (named.isFile()) return named;
+        File[] files = root.listFiles();
+        if (files != null)
+            for (File f : files)
+                if (f.isFile() && f.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".exe")) return f;
+        return null;
+    }
+
+    private boolean setupRunning() {
+        android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        java.util.List<android.app.ActivityManager.RunningAppProcessInfo> procs = am.getRunningAppProcesses();
+        if (procs != null)
+            for (android.app.ActivityManager.RunningAppProcessInfo p : procs)
+                if (p.processName.endsWith(":setup")) return true;
+        return false;
+    }
+
+    private void setupOrPick() {
+        File root = getExternalFilesDir(null);
+        if (setupRunning()) { watchSetup(root, true); return; }   // (the launcher came back during a setup)
+        File exe = findSetupExe(root);
+        if (exe != null) { startSetup(root, exe); return; }
+        status.setText("Empire Earth is set up from the Empire Earth Community's setup program, as on a computer. "
+                + "Download \"Empire Earth: Vanilla\" (EE_Setup.exe) from\n" + DOWNLOAD_PAGE
+                + "\n\nthen choose the file, or copy it with adb to\n" + root.getPath() + "\nand open the app again.");
+        android.text.util.Linkify.addLinks(status, android.text.util.Linkify.WEB_URLS);
+        bar.setVisibility(android.view.View.GONE);
+        showButton("Choose the setup program", new Runnable() {
+            @Override public void run() {
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType("*/*");
+                startActivityForResult(pick, PICK_SETUP);
+            }
+        });
+    }
+
+    private android.widget.Button button;
+
+    private void showButton(String text, final Runnable action) {
+        if (button == null) {
+            button = new android.widget.Button(this);
+            ((LinearLayout) status.getParent()).addView(button);
+        }
+        button.setText(text);
+        button.setVisibility(action == null ? android.view.View.GONE : android.view.View.VISIBLE);
+        button.setOnClickListener(action == null ? null : new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { action.run(); }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_SETUP || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        final android.net.Uri uri = data.getData();
+        final File root = getExternalFilesDir(null);
+        showButton(null, null);
+        bar.setVisibility(android.view.View.VISIBLE);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                File exe = new File(root, SETUP_EXE);
+                File part = new File(root, SETUP_EXE + ".part");
+                long total = -1;
+                try (android.database.Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+                    int col = c == null ? -1 : c.getColumnIndex(android.provider.OpenableColumns.SIZE);
+                    if (col >= 0 && c.moveToFirst() && !c.isNull(col)) total = c.getLong(col);
+                } catch (RuntimeException ignored) { }
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     OutputStream out = new FileOutputStream(part)) {
+                    byte[] buf = new byte[1 << 20];
+                    long done = 0;
+                    int lastShown = -1;
+                    for (int n; (n = in.read(buf)) > 0; ) {
+                        out.write(buf, 0, n);
+                        done += n;
+                        int shown = total > 0 ? (int) Math.min(1000, done * 1000 / total) : 0;
+                        if (shown != lastShown) {
+                            lastShown = shown;
+                            ui("Copying the setup program... " + (done >> 20) + " MB", shown);
+                        }
+                    }
+                } catch (IOException | RuntimeException e) {
+                    part.delete();
+                    ui("Copying the setup program failed: " + e.getMessage(), 0);
+                    runOnUiThread(new Runnable() { @Override public void run() { setupOrPick(); } });
+                    return;
+                }
+                part.renameTo(exe);
+                runOnUiThread(new Runnable() { @Override public void run() { startSetup(root, exe); } });
+            }
+        }, "setup-copy").start();
+    }
+
+    private void startSetup(File root, File exe) {
+        new File(root, Setup.STATUS).delete();
+        Intent i = new Intent(this, Setup.class).putExtra(Setup.EXTRA_EXE, exe.getPath());
+        if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+        watchSetup(root, false);
+    }
+
+    /** Shows the setup's progress (its status file) until it ends; the game starts when it went well. */
+    private void watchSetup(final File root, final boolean resumed) {
+        showButton(null, null);
+        bar.setVisibility(android.view.View.VISIBLE);
+        status.setText("Setting up Empire Earth...");
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        final long since = android.os.SystemClock.uptimeMillis();
+        h.post(new Runnable() {
+            @Override public void run() {
+                if (destroyed) return;
+                org.json.JSONObject st = null;
+                String text = Setup.readAll(new File(root, Setup.STATUS));
+                if (text != null) {
+                    try { st = new org.json.JSONObject(text); } catch (org.json.JSONException ignored) { }
+                }
+                Object result = st == null ? null : st.opt("result");
+                boolean running = setupRunning();
+                if (result instanceof String) {
+                    if ("ok".equals(result)) { setupDone(root); return; }
+                    setupFailed(root, (String) result);
+                    return;
+                }
+                if (!running && android.os.SystemClock.uptimeMillis() - since > 4000) {
+                    setupFailed(root, "the setup stopped before it ended (the phone's log, tag EE, says why)");
+                    return;
+                }
+                if (st != null) {
+                    int done = st.optInt("done"), total = Math.max(1, st.optInt("total", 1));
+                    status.setText("Setting up Empire Earth (" + done + " of " + total + "): " + st.optString("step")
+                            + "\n" + st.optString("detail") + "\n" + st.optString("line"));
+                    bar.setProgress(Math.min(1000, Math.max(0, (done - 1) * 1000 / total)));
+                }
+                h.postDelayed(this, 300);
+            }
+        });
+    }
+
+    private void setupDone(File root) {
+        // the setup program is no longer needed (the setup made the game's data from it): its room goes back
+        File exe = findSetupExe(root);
+        if (exe != null) exe.delete();
+        try { copyConfigIfMissing(root); } catch (IOException ignored) { }
+        new File(root, "Data/Saved Games").mkdirs();
+        startGame();
+    }
+
+    private void setupFailed(final File root, String why) {
+        status.setText("The setup failed: " + why);
+        bar.setVisibility(android.view.View.GONE);
+        showButton("Try again", new Runnable() {
+            @Override public void run() {
+                File exe = findSetupExe(root);
+                if (exe != null) startSetup(root, exe); else setupOrPick();
+            }
+        });
     }
 
     private void copyConfigIfMissing(File root) throws IOException {

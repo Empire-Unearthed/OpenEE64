@@ -27,6 +27,16 @@ extern "C" PlatLibrary* PlatLibraryOpen(const char* inPath)
         return NULL;
     }
     void* theHandle = dlopen(theNative.c_str(), RTLD_NOW | RTLD_LOCAL);
+#ifdef __ANDROID__
+    if (theHandle == NULL) {
+        // port (Android): an app may not load code from its data folder (a mod's module there is refused); the APK
+        // carries each mod's module in its own lib folder as libmod_<name>.so (tools/android_apk.py), which the
+        // loader finds by that name
+        size_t theSlash = theNative.find_last_of('/');
+        std::string theName = theSlash == std::string::npos ? theNative : theNative.substr(theSlash + 1);
+        theHandle = dlopen(("libmod_" + theName).c_str(), RTLD_NOW | RTLD_LOCAL);
+    }
+#endif
     if (theHandle == NULL)
         SetError(inPath, dlerror());
     return (PlatLibrary*)theHandle;
