@@ -17,6 +17,7 @@
 #include "ee/EEModOverride.h"
 #include "ee/EEModProperties.h"
 #include "ee/EEModSaveLayout.h"
+#include "ee/EEModSavedState.h"
 #include "ee/EEModTables.h"
 
 #include "EEModDatabase.h"
@@ -235,9 +236,30 @@ static bool EEModHostAddCivilizationCategory(const EEMod& inMod, const EEModCivi
     return false;
 }
 
+static bool EEModHostKeepSavedState(const EEMod& inMod, EEModWriteStateFunction inWrite,
+                                    EEModReadStateFunction inRead)
+{
+    std::string theWhat = "a saved state of its own";
+    if (!EEModHostMayRegister(inMod, theWhat) || !EEModHostIsStarting(inMod, theWhat))
+        return false;
+    std::string theWhy;
+    if (!inMod.mIsSimulation)
+        theWhy = "the mod is cosmetic (a cosmetic mod puts nothing in a saved game)";
+    else if (inWrite == NULL || inRead == NULL)
+        theWhy = "a saved state has a writer and a reader";
+    else if (EEModRegisterOwnState(inMod.mID, inWrite, inRead, theWhy)) {
+        gModManager.Log("%s: its native module keeps %s", inMod.mFolder.c_str(), theWhat.c_str());
+        return true;
+    }
+    gModManager.Log("%s: its native module asked for %s: refused, %s", inMod.mFolder.c_str(), theWhat.c_str(),
+                    theWhy.c_str());
+    return false;
+}
+
 static const EEModHost kModHost = {EEModHostOn, EEModHostLog, EEModHostGetSetting, EEModHostRegisterClass,
                                    EEModHostDeclareProperty, EEModHostGetProperty, EEModHostSetProperty,
-                                   EEModHostRegisterSaveLayout, EEModHostFindString, EEModHostAddCivilizationCategory};
+                                   EEModHostRegisterSaveLayout, EEModHostFindString, EEModHostAddCivilizationCategory,
+                                   EEModHostKeepSavedState};
 
 // TEST ONLY: the native probe's partners handed to its module, and the override probe's calls of the marked
 // functions once the modules started (EETestFixture.cpp)

@@ -17,6 +17,9 @@
 --   clear runs before a process's first game (EEWorld::Clear runs when a game is left), so the values that call set
 --   are put back here, as the game would have for a game of its own. What is kept between calls is in locals of this
 --   file (upvalues), not in the store: it is the probe's bookkeeping, not the game's.
+-- - the game's flow (ee/EEModEvents.h), one line each the first time it is heard: game_started (a new game's, after
+--   its players_created and before its first player_tick), game_loaded (a loaded game's: the kept values are the
+--   save's already, before the first player_tick) and game_saving (after a player_tick: a game that runs).
 
 local failures = 0
 
@@ -251,6 +254,38 @@ ee.on("player_tick", function(player)
     else
         say(false, "first tick: kept values are UNEXPECTED: " .. v.text)
     end
+end)
+
+-- ---- the game's flow
+
+local flowLogged = {}       -- the events of the flow whose line is written
+
+ee.on("game_started", function()
+    if flowLogged.started then
+        return
+    end
+    flowLogged.started = true
+    say(setBy ~= nil and setBy == created and not tickLogged, string.format("game_started: heard after "
+        .. "players_created call %d and before the first tick (%s)", created, kept().text))
+end)
+
+ee.on("game_loaded", function()
+    if flowLogged.loaded then
+        return
+    end
+    flowLogged.loaded = true
+    local v = kept()
+    local k = setCall(v)
+    say(k ~= nil and k > created and not tickLogged, string.format("game_loaded: heard before the first tick, the "
+        .. "kept values the save's already (%s)", v.text))
+end)
+
+ee.on("game_saving", function()
+    if flowLogged.saving then
+        return
+    end
+    flowLogged.saving = true
+    say(tickLogged, "game_saving: heard before the save, in a game that runs (" .. kept().text .. ")")
 end)
 
 -- ---- the checks

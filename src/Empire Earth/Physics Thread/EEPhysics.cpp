@@ -711,7 +711,8 @@ void EEPhysics::Idle()
 
 #ifndef EE_AOC   // Art of Conquest: Empire Earth/Physics Thread/EEPhysics.cpp
 // NO MARK (AoC as a mod): a hook: the base text announces player_tick where Art of Conquest's runs its Just In Time
-//   Manufacturing timer; the module's handler runs it (Mod/EEAoCCivPowers.cpp)
+//   Manufacturing timer; the module's handler runs it (Mod/EEAoCCivPowers.cpp). The base text alone announces
+//   tick_end, at the tick's end
 // FUNCTION: EE 0x546c63
 // Runs one physics tick: game clock, civ timer, weather, paths, area effects, units, effects, calamities, AI,
 // scenario and game over; then the timing averages and, on a server, the autosave clock
@@ -770,6 +771,9 @@ void EEPhysics::Tick()
     } else if (theResult == 0)
         this->EndGame(theNewResult == 1);
     this->FlushWorld();
+    // DEVIATION (Age of AI, 2026-12-05): the hook tick_end (ee/EEModEvents.h), after everything the tick does
+    if (gModHandlers[kModEventTickEnd] != NULL)
+        EEModAnnounceTickEnd();
     unsigned long theStart = this->mTickStartTime;
     this->mTickWorkSum += TMGetTime() - theStart;
     this->mTickWorkCount++;

@@ -126,6 +126,7 @@ extern EE_DATA UString gUserInterfaceThreadName;   // 0x52a220 (Empire Earth.cpp
 #include "ee/EEStringIDs.h"
 #include "ee/EEModData.h"   // DEVIATION (AoC as a mod): EE_DATA, for the variables a native mod reads
 #include "ee/EEModCivilizations.h"   // DEVIATION (AoC as a mod): the mods' traits at a test
+#include "ee/EEModEvents.h"   // DEVIATION (Age of AI, 2026-12-05): the mods' events
 
 void EEUpdateLandContinents();              // 0x23d76c
 static const float kGameViewLeft = 0.0f, kGameViewRight = 1600.0f;  // the game view below the top bar (.rdata
@@ -174,6 +175,9 @@ void EEUserInterface::TestScenario()
     EEModApplyStandingTraits();
     gWorld.RestartUnits();
     EEUpdateLandContinents();
+    // DEVIATION (Age of AI, 2026-12-05): the test's start announced to the mods where Empire Earth's text of this
+    // function announces it (ee/EEModEvents.h), after this text's own last step
+    EEModAnnounceGameStarted(true);
     gWorld.mLock->WriteUnlock();
     this->ResizeGameScreen(gGameWindowWidth, gGameWindowHeight, true, true);
     gUIManager->SwapForm(gUIManager->mMainGameForm);
@@ -247,6 +251,9 @@ void EEUserInterface::SaveAndTestScenario()
     EEModApplyStandingTraits();
     gWorld.RestartUnits();
     EEUpdateLandContinents();
+    // DEVIATION (Age of AI, 2026-12-05): the test's start announced to the mods where Empire Earth's text of this
+    // function announces it (ee/EEModEvents.h), after this text's own last step
+    EEModAnnounceGameStarted(true);
     gWorld.mLock->WriteUnlock();
     this->ResizeGameScreen(gGameWindowWidth, gGameWindowHeight, false, true);
     gWorld.mLock->WriteLock();

@@ -1,6 +1,6 @@
 #!/bin/bash
 # MAIN SESSION ONLY (it starts the game in harness sessions); never given to a helper.
-# The three TEST ONLY mod probes of tests/ in ROOT's Empire Earth test build (build/clang-ee-test), one harness session
+# The TEST ONLY mod probes of tests/ in ROOT's Empire Earth test build (build/clang-ee-test), one harness session
 # each (the property probe three), then every PASS / FAIL line they wrote.
 #   modprobe.sh ROOT INSTANCE      ROOT: a checkout of OpenEE64 (this one or a worktree); INSTANCE 1..32
 # ROOT's Empire Earth test build must be built (wtgate.sh ROOT build ee): the native modules are linked against its
@@ -30,7 +30,9 @@
 #                (a) memory, heap/file imports, a FILE*; (b) a subclass of a game class; (c) dynamic_cast both ways;
 #                (d) gResource read by a static initialiser; (e) gResource written; (f) mOn; (g) properties refused from
 #                EEModMain. players_created is announced twice: by EE_TEST_MOD_EVENT once the scripts ran, and by the
-#                short ai-game's start (EEWorld::CreatePlayers): (f)/(g) of the handler twice.
+#                short ai-game's start (EEWorld::CreatePlayers): (f)/(g) of the handler twice. (i) the game's flow:
+#                the handlers of game_started (the ai-game's start, a new game: EEDataPreLoading::LoadGame) and of
+#                tick_end (EEPhysics::Tick), one line each the first time, game_started before the first tick's end.
 #   override     EE_TEST_OVERRIDE_PROBE=1, override_probe on: the module's four overrides (free function, constructor,
 #                member function, virtual method) each called once by EETestFixtureOverrideProbe after the modules
 #                started; the module's (a) lines and the fixture's four lines. A short ai-game follows (nothing more
@@ -48,7 +50,8 @@
 #                defaults" PASS at each call, call 1's values put back at call 2 (no player_tick between: it ran
 #                outside a game, and no world clear runs before a process's first game), call 2's values set, and the
 #                first player_tick reads them: "SET ones of players_created call K, the last of this process". The
-#                save then holds call K's values (the probe leaves them set).
+#                save then holds call K's values (the probe leaves them set). The game's flow: game_started once (the
+#                ai-game's, after call 2), game_saving at the save (WriteSaveGame), no game_loaded.
 #   props_load   props_probe on, WITHOUT EE_TEST_MOD_EVENT, the game loaded from modprobe_props.ees (--load-save):
 #                players_created is not announced for a loaded game (EEModAnnouncePlayersCreated returns while
 #                gLoadingSavedGame, Mods/EEModEvents.cpp; EEWorld::CreatePlayers announces it only from there), so
@@ -58,10 +61,16 @@
 #                players_created call K, which this process did not run: from the saved game", the K of props_save.
 #                That is the save and the load of all three values, each type, and of a player's value by its number.
 #                (Run with EE_TEST_MOD_EVENT, the switch's own call would write "new game" lines outside any game.)
-#                Also "mods.log has no 'is dropped' line" (EEModKeepSavedProperties).
+#                Also "mods.log has no 'is dropped' line" (EEModKeepSavedProperties). The game's flow: game_loaded
+#                once, before the first tick and with the save's values there already, and no game_started.
 #   props_new    props_probe on, no EE_TEST_MOD_EVENT: a plain new game in a fresh process. Its one players_created is
 #                the game's: "new game: defaults" PASS at call 1 (nothing put back), the checks' last line once, and
 #                the first tick reads call 1's values, "the last of this process".
+#   state_save   state_probe on (a simulation mod whose module keeps a saved state of its own, ee/EEModSavedState.h): its
+#                registration from EEModMain, then the game saved as in props_save to modprobe_state.ees: the module's
+#                writer called once, no reader (a new game is begun from no file).
+#   state_load   state_probe on, the game loaded from modprobe_state.ees: the module's reader given the 16 bytes the
+#                writer gave, no writer's call.
 # NOT covered by a session (no harness code for it): a second game started in the same process after the first (the
 # ai-game exercise plays one game and stops the session; every session is a fresh process, whose store starts empty).
 # So "a new game starts at the defaults" is shown here only for a process's first game; that the values are let go
@@ -99,7 +108,7 @@ running
 [ -f "build/clang-ee-test/exe/Empire Earth.exe" ] || { echo "build/clang-ee-test is not built: wtgate.sh $root build ee"; exit 1; }
 
 # ---- the native modules, for ROOT's Empire Earth test build (-> build/clang-ee-test/mods/<folder>/)
-for probe in native_probe override_probe override_probe_over; do
+for probe in native_probe override_probe override_probe_over state_probe; do
   python -I build.py -j 6 --game ee --test-profile windowed-software --native-mod "tests/$probe" \
     --native-program EE-AOC.exe > "$S/modprobe_build_$probe.log" 2>&1
   code=$?; tail -n 1 "$S/modprobe_build_$probe.log" | cut -c1-220
@@ -140,7 +149,7 @@ for f in (src / "Data").rglob("*"):
 print(f"data tree {dst}: {n} files of {src}")
 EOF
 mkdir -p "$tree/Mods"
-cp -r build/clang-ee-test/mods/native_probe build/clang-ee-test/mods/override_probe   build/clang-ee-test/mods/override_probe_over "$tree/Mods/" || exit 1
+cp -r build/clang-ee-test/mods/native_probe build/clang-ee-test/mods/override_probe   build/clang-ee-test/mods/override_probe_over build/clang-ee-test/mods/state_probe "$tree/Mods/" || exit 1
 mkdir -p "$tree/Mods/props_probe" && cp tests/props_probe/mod.ini tests/props_probe/main.lua "$tree/Mods/props_probe/" || exit 1
 ls "$tree/Mods"/*
 treew=$(cygpath -w "$tree")
@@ -157,7 +166,7 @@ session() {
   attrib -R "build\\boot\\windowed_f_$inst\\*" //S //D > /dev/null 2>&1
   rm -f "$S/modprobe_$run.log" "$S/modprobe_$run.mods.log" "$S/modprobe_$run.raw.txt"
   local pins=(--config-pin "Skip Intro Movies=1")
-  for f in native_probe override_probe override_probe_over props_probe; do
+  for f in native_probe override_probe override_probe_over props_probe state_probe; do
     case " $on " in *" $f "*) pins+=(--config-pin "[Mods]$f=1");; *) pins+=(--config-pin "[Mods]$f=0");; esac
   done
   echo "--- session $run ($on on)"
@@ -183,6 +192,13 @@ else
   echo "session props_load: not run, props_save wrote no $save"; rm -f "$S/modprobe_props_load.mods.log" "$S/modprobe_props_load.raw.txt"
 fi
 session props_new props_probe --max-game-seconds 40
+state_save="$S/modprobe_state.ees"; rm -f "$state_save"
+session state_save state_probe --max-game-seconds 120 --save-at-pt 400 --stop-after-save --save-out "$(cygpath -m "$state_save")"
+if [ -s "$state_save" ]; then
+  session state_load state_probe --max-game-seconds 40 --load-save "$(cygpath -m "$state_save")"
+else
+  echo "session state_load: not run, state_save wrote no $state_save"; rm -f "$S/modprobe_state_load.mods.log" "$S/modprobe_state_load.raw.txt"
+fi
 
 # ---- the lines
 pat='TEST ONLY (override )?probe (PASS|FAIL)'
@@ -201,7 +217,7 @@ none() {
   [ "$n" -eq 0 ] && return
   echo "UNEXPECTED $1: $2 ($n line(s), want none)"; bad=1
 }
-for run in native override override_over props_save props_load props_new; do
+for run in native override override_over props_save props_load props_new state_save state_load; do
   echo "=== $run: $S/modprobe_$run.mods.log"
   lines "$S/modprobe_$run.mods.log"
   echo "=== $run: debug strings ($S/modprobe_$run.raw.txt)"
@@ -212,6 +228,12 @@ for run in native override override_over props_save props_load props_new; do
 done
 need native "EEModMain's last line" 1 'native_probe: TEST ONLY probe (PASS|FAIL) [0-9]+ of the probes failed'
 need native "the handler of players_created (EE_TEST_MOD_EVENT, game start)" 2 "TEST ONLY probe (PASS|FAIL) \(f\) the game called"
+need native "the handlers of game_started and tick_end taken" 1 \
+  'native_probe: TEST ONLY probe PASS \(i\) the host.s mOn: game_started taken, tick_end taken'
+need native "the handler of game_started (the ai-game's start), before any tick's end" 1 \
+  'native_probe: TEST ONLY probe PASS \(i\) the game called the module.s handler of game_started, before any tick'
+need native "the handler of tick_end, game_started heard before the first" 1 \
+  'native_probe: TEST ONLY probe PASS \(i\) the game called the module.s handler of tick_end, game_started heard before'
 need override "the module's overrides called" 4 'override_probe: TEST ONLY override probe (PASS|FAIL) \(a\) the override of'
 need override "the fixture's four calls, overridden" 4 'TEST ONLY override probe (PASS|FAIL) the .*; overridden\)'
 need override_over "the second probe's overrides called, the first's underneath" 4   'override_probe_over: TEST ONLY override probe (PASS|FAIL) \(b\) the override laid over'
@@ -232,6 +254,18 @@ need props_load "the first tick reading props_save's values (call ${k:-?}), set 
   "props_probe: TEST ONLY probe PASS first tick: kept values are the SET ones of players_created call ${k:-NONE}, which this process did not run: from the saved game"
 none props_load "a new game's line (players_created is not announced for a loaded game)" 'new game: '
 none props_load "the checks' last line (players_created is not announced for a loaded game)" 'TEST ONLY probe (PASS|FAIL) [0-9]+ of the probes failed'
+# (the game's flow: tests/props_probe/main.lua's third part)
+need props_save "game_started, after the game's players_created and before the first tick" 1 \
+  'props_probe: TEST ONLY probe PASS game_started: heard after players_created call [0-9]+ and before the first tick'
+need props_save "game_saving, before the save" 1 \
+  'props_probe: TEST ONLY probe PASS game_saving: heard before the save, in a game that runs'
+none props_save "game_loaded (a new game)" 'TEST ONLY probe (PASS|FAIL) game_loaded'
+need props_load "game_loaded, before the first tick, the save's values there" 1 \
+  'props_probe: TEST ONLY probe PASS game_loaded: heard before the first tick, the kept values the save.s already'
+none props_load "game_started (a loaded game announces game_loaded alone)" 'TEST ONLY probe (PASS|FAIL) game_started'
+need props_new "game_started, after the game's players_created and before the first tick" 1 \
+  'props_probe: TEST ONLY probe PASS game_started: heard after players_created call 1 and before the first tick'
+none props_new "game_loaded (a new game)" 'TEST ONLY probe (PASS|FAIL) game_loaded'
 need props_new "the kept values at their defaults at the new game's players_created" 1 \
   'props_probe: TEST ONLY probe PASS new game: defaults \(players_created call 1:'
 none props_new "a value put back (no players_created outside a game without EE_TEST_MOD_EVENT)" 'ran outside a game'
@@ -241,8 +275,19 @@ need props_new "the first tick reading the values the game's players_created set
 for run in props_save props_load props_new; do
   none "$run" "a first tick that is not the SET values" 'TEST ONLY probe FAIL first tick'
 done
+# (a module's own saved state: tests/state_probe)
+need native "mKeepSavedState refused for a cosmetic mod" 1 \
+  'native_probe: TEST ONLY probe PASS \(h\) from EEModMain of a cosmetic mod: mKeepSavedState refused'
+need state_save "mKeepSavedState: no writer refused, the two taken, a second refused" 1 \
+  'state_probe: TEST ONLY probe PASS \(a\) the host.s mKeepSavedState: with no writer refused, the module.s writer and reader taken, a second registration refused'
+need state_save "the host's log of the registration" 1 'state_probe: its native module keeps a saved state of its own'
+need state_save "the writer called by the save" 1 'state_probe: TEST ONLY probe PASS saved state written \(16 bytes, write [0-9]+\)'
+none state_save "a reader's call (a new game is begun from no file)" 'saved state read'
+need state_load "the reader given the save's 16 bytes" 1 'state_probe: TEST ONLY probe PASS saved state read back \(16 bytes, write [0-9]+\)'
+none state_load "the reader told none for a save that holds the state" 'saved state read: none'
+none state_load "a writer's call (nothing is saved in this session)" 'saved state written'
 echo "=== counts"
-for probe in native:native override:"override override_over" props:"props_save props_load props_new"; do
+for probe in native:native override:"override override_over" props:"props_save props_load props_new" state:"state_save state_load"; do
   name=${probe%%:*}; pass=0; fail=0
   for run in ${probe#*:}; do
     for f in "$S/modprobe_$run.mods.log" "$S/modprobe_$run.raw.txt"; do

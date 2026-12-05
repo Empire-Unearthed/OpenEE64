@@ -1215,15 +1215,17 @@ called in load order, a mod's handlers in the order it asked. A question (`damag
 `tech_cost`, `payment`, `unit_opacity`, `can_afford`, `can_convert`) gives each handler the answer so far, the
 game's own first, and the game takes the last one; a presentation event (`unit_opacity`, `command_buttons`) changes
 only what one player sees. No notification is announced while a saved game loads; a question is asked then too, so
-that its value is the mod's whenever the game computes it (`include/ee/EEModEvents.h`). The table of the events is
-`kModEvents` (`src/Empire Earth/Mods/EEModEvents.cpp`), each with its id in `kModEventID`. Each event is an opening
-in the game's own code at ONE place of a function (`can_afford` and `unit_action_changing` in two functions, which
-their entries name) and has its entry here; `tools/mod_events.py check` runs with every build and refuses a table,
-an id, an announcing line or an entry that the others do not have, an event marked twice in one function, and one
-marked in a function its entry does not name. At its place an event without a handler costs one test: its list of
-handlers (`gModHandlers`) is empty. Without a `Mods` folder nothing is announced. A mod left out of a start (its
-native module or its script failed) loses its handlers and classes with it (`EEModDropRegistrations`), and so do
-the running mods that require it.
+that its value is the mod's whenever the game computes it (`include/ee/EEModEvents.h`). The game's flow is announced
+around a load: `game_started` or `game_loaded`, one of the two for every game that begins, where its load is over;
+`game_saving` before a game is written; `tick_end` after each tick. The table of the events is `kModEvents`
+(`src/Empire Earth/Mods/EEModEvents.cpp`), each with its id in `kModEventID`. Each event is an opening in the game's
+own code at ONE place of a function (`can_afford`, `unit_action_changing` and `game_loaded` in two functions,
+`game_started` in three, which their entries name) and has its entry here; `tools/mod_events.py check` runs with
+every build and refuses a table, an id, an announcing line or an entry that the others do not have, an event marked
+twice in one function, and one marked in a function its entry does not name. At its place an event without a
+handler costs one test: its list of handlers (`gModHandlers`) is empty. Without a `Mods` folder nothing is
+announced. A mod left out of a start (its native module or its script failed) loses its handlers and classes with
+it (`EEModDropRegistrations`), and so do the running mods that require it.
 
 ### `lobby_key_needed`
 
@@ -1587,6 +1589,81 @@ the running mods that require it.
 - **The original's behaviour:** the page deletes its controls.
 - **What we do:** then the handlers are called with the page: a module deletes the control it made.
 - **Consequences:** none without a handler.
+- **Off switch:** no running mod with a handler of the event.
+
+### `game_started`
+
+- **Where:** `EEDataPreLoading::LoadGame` (`src/Empire Earth/Data Pre-Loading Thread/EEDataPreLoading.cpp`), once
+  the world is started and the loading flag is false again, for every load type but a saved game's; and the scenario
+  editor's two tests, `EEUserInterface::TestScenario` and `EEUserInterface::SaveAndTestScenario`
+  (`src/Empire Earth/User Interface Thread/EEUserInterface.cpp`), after the units are restarted and before the
+  world's lock is let go. Art of Conquest's module carries its own texts of the two tests
+  (`src/Art of Conquest/Empire Earth/User Interface Thread/EEUserInterface.cpp`): they call the announcement at the
+  same place, after their own last step.
+- **The original's behaviour:** the game state is made from the options (a random map and its players, or a
+  scenario's or a campaign scenario's file), the world is started from it, and the machine reports that it has
+  loaded; the editor's test plays the editor's world as it stands. Nothing else hears that a game begins.
+- **What we do:** there, the running mods' handlers of the event are called, with nothing: a game that is not
+  loaded from a save is about to run and no tick has run. `gLoadingSavedGame` is set while a scenario or a campaign
+  loads too, which silences every other notification; this one is announced after the flag is false again and does
+  not test it (`EEModAnnounceGameStarted`). Not for a world the scenario editor opens or loads to edit (the editor
+  is open and the game screen is not up): no game runs there.
+- **Consequences:** none without a handler (one test at each place). Exactly one of `game_started` and
+  `game_loaded` is announced for every game that begins. The handlers run on the thread that made the game ready
+  (the data pre-loader's; the interface's for a test), not the simulation's, which has not begun its ticks, and
+  under the world's write lock, as a tick's events do: a test holds it at that place, and for `LoadGame`, which
+  holds none there, the mod layer takes it while the handlers run (`EEModAnnounceGameStarted`'s `inLocked`). A test
+  that saves its scenario first (`SaveAndTestScenario`) announces `game_saving` before it.
+- **Off switch:** no running mod with a handler of the event.
+
+### `game_loaded`
+
+- **Where:** `EEDataPreLoading::LoadGame` (same file as `game_started`), at the same place, for a saved game's load
+  type (2); and `LoadIntoGame` (`src/Empire Earth/Persistent/EESaveLoad.cpp`), after the loading flag is false
+  again, when a file was loaded over the world (`ReloadSavedGame`) and the load worked.
+- **The original's behaviour:** the saved game's file is read into the game state and the world is started from
+  it; nothing else hears of it.
+- **What we do:** there, the running mods' handlers of the event are called, with nothing: the save's own bytes are
+  read, what the mods saved with it has been handed to its parts and kept (`EEModReadSavedState`,
+  `EEModKeepSavedState`, which run inside the load), the loaded units are the world's (`EEModKeepLoadedUnits`) and
+  `gLoadingSavedGame` is false again, so it is not tested. Not for a file the scenario editor loads back into its
+  world (its quick load, its scenario after a test): no game runs there.
+- **Consequences:** none without a handler (one test at each place). A mod whose state is a saved game's has it
+  when it hears the event, and `players_created` and `game_started` are not announced for that game. The handlers
+  run under the world's write lock, as `game_started`'s do: `LoadGame` holds none and the mod layer takes it, a
+  reload's caller holds it (`ReloadSavedGame` starts the world as locked). The saved games' converter
+  (`update_saved_games`) loads each file over the world and so announces the event for it, a scenario's file too,
+  then `game_saving` as it writes the file again.
+- **Off switch:** no running mod with a handler of the event.
+
+### `game_saving`
+
+- **Where:** `WriteSaveGame` (`src/Empire Earth/Persistent/EESaveLoad.cpp`), before the game's chunks are built:
+  the one function every save passes through (`SaveGame` and `SaveGameToFile` for the Save screen, a quick save, an
+  autosave and the scenario editor's saves of its scenario; `EEAQuickSaveLoad::Virtual4` for the editor's quick
+  save).
+- **The original's behaviour:** the save's header and the game's chunks are made from the world as it stands and
+  written.
+- **What we do:** first, the running mods' handlers of the event are called, with nothing, so that a mod brings
+  what it keeps in the save up to date (the saved property store's values, its native module's own state) before
+  any of it is written. `gLoadingSavedGame` is not tested: nothing is saved while a game loads.
+- **Consequences:** none without a handler (one test; the file is the original's). A game's save runs on the
+  simulation's thread between two ticks, on every player's machine; the scenario editor's saves run on the
+  interface's thread and are announced too.
+- **Off switch:** no running mod with a handler of the event.
+
+### `tick_end`
+
+- **Where:** `EEPhysics::Tick` (`src/Empire Earth/Physics Thread/EEPhysics.cpp`), after the world's flush
+  (`FlushWorld`) and before the timing averages. The base text is the one that runs with Art of Conquest on too:
+  the function is not opened for override, and the module's `player_tick` handler does what Art of Conquest's text
+  does more (the function's `NO MARK` line).
+- **The original's behaviour:** a tick updates the units, the effects, the calamities, the AI and the scenario,
+  tests the game's end, then places the queued and pending units, applies the unit swaps and removes the killed
+  units.
+- **What we do:** after that, the running mods' handlers of the event are called, with nothing. Not while a saved
+  game loads, as `player_tick`; a tick of a game that is over returns before it.
+- **Consequences:** none without a handler (one test a tick).
 - **Off switch:** no running mod with a handler of the event.
 
 ## Art of Conquest as a mod
@@ -3306,6 +3383,44 @@ generalization; entries that change how data is held follow the form of "Data in
 - **Consequences:** none with no simulation mod. Not run: a quick save and quick load in the editor with a mod's
   layout or a declared field.
 - **Off switch:** no simulation mod runs.
+
+### A native module's own saved state in the save's mods block (Age of AI, 2026-12-05)
+
+- **Code:** no line of the original's: the calls it already has (`EEModWriteSaveBlock` in `SaveGameToFile` and
+  in `EEAQuickSaveLoad::SaveToFile`; `EEModHasSavedState`, `EEModReadSavedState` and `EEModKeepSavedState` in
+  `EEGameStateLoader::Load`) do more. The mod layer's new unit `include/ee/EEModSavedState.h`,
+  `Mods/EEModSavedState.cpp`; `EEModHost::mKeepSavedState`, the last member of the struct (`ee/EEModNative.h`,
+  `Mods/EEModNative.cpp`); `Mods/EEModSaveBlock.cpp`; `EEModDropRegistrations` (`Mods/EEModManager.cpp`). TEST
+  ONLY: the module `tests/state_probe`, and the native probe's line (h) (`tests/native_probe`).
+- **The original's behaviour:** none; the original has no mods. Before this the block gave every simulation mod's
+  entry room for the mod's own bytes, a length that was always 0, and nothing read it.
+- **What we do:** a simulation mod's native module registers, from its `EEModMain`, a writer and a reader of its own
+  saved state. When a game is saved, each running mod's writer is called as the mods block is written (after the
+  save's own bytes, so after `game_saving`), and what it gave is the state of its mod's entry. When the game loads a
+  file (a saved game, a scenario or a campaign's scenario a game begins from, and a file the scenario editor loads
+  into its world), the block's entries are kept as the loader reads it, and once `LoadGame` worked, after the saved
+  property store's values are the file's, each registered reader is called once, in the load order of the mods, with
+  the bytes of the entry that has its mod's id, or with `NULL` and 0 when the file has no block, no entry of the mod
+  or an empty one: before the world is started from the file, so before `game_loaded` (a saved game) or `game_started`
+  (a scenario). A load that failed calls no reader. The game never looks into the bytes. Built for Age of AI, which
+  keeps its computer players' memory in a saved game; any mod's module can register its two.
+- **Why a base game does the same:** `EEModHasSavedState()` is true for this only once `EEModRegisterOwnState` took
+  a registration, whose one caller is `EEModHost::mKeepSavedState` (refused outside `EEModMain`, for a cosmetic
+  mod, for a mod left out, for a `NULL` function and a second time). With none registered `EEModWriteOwnState`
+  gives no byte and the entry's length is 0, the bytes the block had before: a save made with no simulation mod is
+  the original's file, and one made with mods that keep no state is the file it was. The load reads the block only
+  when a part asks (`EEModHasSavedState`), as before.
+- **Consequences:** a save made with a module that keeps a state is longer by its bytes; a game without the mod, or
+  the original game, reads it as it reads any save with a block (it stops at the save's own length). The bytes are not
+  in the sync checksum: what the players of a game must agree on belongs in the saved property store. The block is
+  read only up to 64 MB (`kLongestBlock`), so a state that would take the mods' entries past that is not written
+  (logged in `Mods\mods.log`) and the save holds none for the mod; the sections that follow the entries are not held
+  to it, as before. A file whose start fails after `Load` worked (a campaign's archive that cannot be opened) has had
+  its readers called, as the store has its values. Art of Conquest's text of `EEAQuickSaveLoad::SaveToFile`, which its
+  mod's module runs, writes no mods block, so under that mod the editor's quick save calls no writer and its quick
+  load gives every reader `NULL` and 0 (as it loses the store's values there). Not built and not run: a save and a
+  load with `tests/state_probe` on.
+- **Off switch:** no running mod's module registers a saved state.
 
 ### A mod's native module reads a table of its own with the game's tables
 

@@ -50,6 +50,7 @@
 #include "ee/EEMessage.h"
 #include "ee/EEDataPreLoading.h"
 #include "ee/EEModProperties.h"   // DEVIATION (AoC as a mod): the saved property store
+#include "ee/EEModEvents.h"   // DEVIATION (Age of AI, 2026-12-05): the mods' events
 // FUNCTION: EXE 0x4d3ff4
 // Creates the data pre-loading thread at the given priority and waits until it is running
 EEDataPreLoading::EEDataPreLoading(long inThreadPriority)
@@ -225,6 +226,13 @@ void EEDataPreLoading::LoadGame(bool inSkipGameMedia, bool inClearWorld)
     if (theFlag)
         gLoadingSavedGame = false;
     if (theCreated) {
+        // DEVIATION (Age of AI, 2026-12-05): the hook game_loaded (ee/EEModEvents.h): a saved game (load type 2) is
+        // the world's and its load is over
+        if (theOptions.mLoadType == 2 && gModHandlers[kModEventGameLoaded] != NULL)
+            EEModAnnounceGameLoaded(false);
+        // DEVIATION (Age of AI, 2026-12-05): the hook game_started (ee/EEModEvents.h): so is any other game
+        if (theOptions.mLoadType != 2 && gModHandlers[kModEventGameStarted] != NULL)
+            EEModAnnounceGameStarted(false);
         if (!gCommunications->GetIsMultiplayerSession())
             gUserInterface->SetLoadingText(IDS_LOADING_COMPLETE);
         else

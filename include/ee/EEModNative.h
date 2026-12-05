@@ -31,8 +31,9 @@
 //     What a module registers so far: its handlers of the events (mOn, ee/EEModEvents.h), its classes
 //     (mRegisterClass, ee/EEClassRegistry.h), the readers of its own tables (mRegisterClass with gModTableReaders,
 //     ee/EEModTables.h), its fields of the saved property store (mDeclareProperty, ee/EEModProperties.h), its
-//     mod's save layout (mRegisterSaveLayout, ee/EEModSaveLayout.h) and its categories of civilization upgrades
-//     (mAddCivilizationCategory, ee/EEModCivilizations.h). Its overrides of the game's marked functions
+//     mod's save layout (mRegisterSaveLayout, ee/EEModSaveLayout.h), its categories of civilization upgrades
+//     (mAddCivilizationCategory, ee/EEModCivilizations.h) and the writer and the reader of its own saved state
+//     (mKeepSavedState, ee/EEModSavedState.h). Its overrides of the game's marked functions
 //     are no call: the module defines them, its build lists them, and the game sets them once EEModMain succeeded
 //     (ee/EEModOverride.h).
 //   - Every one of these registrations is made only from EEModMain, on the game's main thread as the mods start: one
@@ -51,9 +52,11 @@
 //     script's state is closed, and the scripts that run again make the other mods' handlers again);
 //   - its classes (ee/EEClassRegistry.h): dropped; the kinds are the game's own again, or an earlier mod's;
 //   - its overrides of the game's marked functions (ee/EEModOverride.h): dropped; the game's own texts again;
-//   - what its module asks of EEModHost after that: refused (mOn, mRegisterClass and mRegisterSaveLayout log it and
-//     register nothing; mDeclareProperty declares nothing; mGetSetting answers as for a mod that has no such
-//     setting); mLog still writes its line;
+//   - the writer and the reader of its own saved state (ee/EEModSavedState.h): dropped; neither is called again, and
+//     a save holds no bytes of the mod;
+//   - what its module asks of EEModHost after that: refused (mOn, mRegisterClass, mRegisterSaveLayout and
+//     mKeepSavedState log it and register nothing; mDeclareProperty declares nothing; mGetSetting answers as for a
+//     mod that has no such setting); mLog still writes its line;
 //   - its Data folders, its own and those its script chose (ee.mod.use): not searched (EEModAddDataDirectories);
 //   - its Config folders, the same ones: not read (EEModManager::PatchConfigText, FindConfigFile);
 //   - the key it keeps for the lobby (Mods\<folder>.ini's [Lobby]): not given (EEModGetLobbyKey);
@@ -85,6 +88,7 @@
 #include "ee/EEModCivilizations.h"
 #include "ee/EEModEvents.h"
 #include "ee/EEModProperties.h"
+#include "ee/EEModSavedState.h"
 
 class EEMod;
 
@@ -146,6 +150,12 @@ struct EEModHost {
     // record made, and its levels applied, by the module's functions) -> false when it is refused (logged: the call is
     // not from inMod's EEModMain (above), inMod was left out or is cosmetic, the category has no name or function)
     bool (*mAddCivilizationCategory)(const EEMod& inMod, const EEModCivilizationCategory& inCategory);
+    // The mod's own saved state (ee/EEModSavedState.h): inWrite gives the module's bytes each time a game is saved,
+    // kept in the mod's entry of the save's mods block, and inRead is given them back, or NULL and 0 when the file
+    // holds none of the mod, once for every file the game loads -> false when it is refused (logged: the call is
+    // not from inMod's EEModMain (above), inMod was left out or is cosmetic (a cosmetic mod puts nothing in a saved
+    // game), a function is NULL, the mod registered its two already)
+    bool (*mKeepSavedState)(const EEMod& inMod, EEModWriteStateFunction inWrite, EEModReadStateFunction inRead);
 };
 
 // A module's registration of its function for a kind, in the registry's own form F (EEModHost::mRegisterClass)

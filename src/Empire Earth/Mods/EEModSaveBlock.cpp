@@ -13,6 +13,7 @@
 #include "ee/EEModProperties.h"
 #include "ee/EEModSaveBlock.h"
 #include "ee/EEModSaveLayout.h"
+#include "ee/EEModSavedState.h"
 #include "ee/EESaveGameFiles.h"
 
 #include "EEModBlockData.h"
@@ -36,7 +37,18 @@ long EEModWriteSaveBlock(FSFile& inFile)
         EEModPutText(theBody, theMod.mID);
         EEModPutText(theBody, theMod.mName);
         EEModPutText(theBody, theMod.mVersion);
-        EEModPut32(theBody, 0);   // the mod's own state: none yet
+        // (the mod's own saved state, as its module's writer gives it: ee/EEModSavedState.h. A block longer than
+        // kLongestBlock is not read: a state that would take this one there is left out)
+        std::vector<unsigned char> theState;
+        EEModWriteOwnState(theMod.mID, theState);
+        if (theBody.size() + theState.size() + 8 > kLongestBlock) {
+            gModManager.Log("%s: its saved state of %lu bytes would take the saved game's mods block past %lu bytes: "
+                            "not saved", theMod.mFolder.c_str(), (unsigned long)theState.size(),
+                            (unsigned long)kLongestBlock);
+            theState.clear();
+        }
+        EEModPut32(theBody, (uint32_t)theState.size());
+        theBody.insert(theBody.end(), theState.begin(), theState.end());
     }
     if (theCount == 0)
         return kErrorOK;
@@ -131,7 +143,7 @@ void EEModReadSaveBlock(FSFileSpec& inFile, std::vector<EEModSavedMod>& outMods)
 
 bool EEModHasSavedState()
 {
-    return EEModHasProperties() || EEModKeepsCivilizations();
+    return EEModHasProperties() || EEModKeepsCivilizations() || EEModHasOwnStates();
 }
 
 void EEModReadSavedState(FSFile& inFile)
@@ -146,6 +158,8 @@ void EEModReadSavedState(FSFile& inFile)
         EEModReadProperties(theProperties);
     if (EEModKeepsCivilizations())
         EEModReadCivilizations(theCivilizations);
+    if (EEModHasOwnStates())
+        EEModReadOwnStates(theMods);
 }
 
 void EEModKeepSavedState(bool inLoaded)
@@ -154,6 +168,9 @@ void EEModKeepSavedState(bool inLoaded)
         EEModKeepSavedProperties(inLoaded);
     if (EEModKeepsCivilizations())
         EEModKeepSavedCivilizations(inLoaded);
+    // (last: a module's reader finds the store's values the save's)
+    if (EEModHasOwnStates())
+        EEModKeepSavedOwnStates(inLoaded);
 }
 
 void EEModReadSaveBlockHere(FSFile& inFile, std::vector<EEModSavedMod>& outMods)

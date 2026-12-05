@@ -159,6 +159,21 @@ const EEModEvent kModEvents[kModEventCount] = {
      "option."},
     {"editor_game_page_closed", "",
      "The scenario editor's game page is going; a native module deletes the control it made."},
+    {"game_started", "",
+     "A game that is not loaded from a save is about to run: a random map, a scenario, a campaign's scenario or "
+     "the scenario editor's test. Its world and its players are there (a random map's players_created came before "
+     "it) and no tick has run. A saved game's is game_loaded: every game that begins announces one of the two."},
+    {"game_loaded", "",
+     "A saved game was loaded and is about to go on: its world and its players are there again, and so is what "
+     "the mods saved with it (the saved property store's values, a native module's own state). No tick has run "
+     "since the load."},
+    {"game_saving", "",
+     "The game is about to be saved (the Save screen, a quick save, an autosave, the scenario editor's saves of "
+     "its scenario), before any of it is written: a mod brings what it keeps in the save up to date here."},
+    {"tick_end", "",
+     "Every tick of a game, after everything the tick does: the units moved, the scenario's triggers and the "
+     "game's end were tested, and the units placed and killed in the tick were put in the world and taken out. "
+     "Not once the game is over: a tick does nothing then."},
 };
 
 EEModHandler* gModHandlers[kModEventCount];
@@ -792,6 +807,54 @@ void EEModAnnounceUnitActionChanging(EEComplexUnit* inUnit, long inNewAction)
         else
             EEModCallScript(*theHandler, "unit_action_changing", theCall);
     }
+}
+
+// ---- the game's flow
+
+// Whether the scenario editor has its world open to edit it: no game runs (its test of a scenario is a game: the game
+// screen is up then)
+static bool EEModIsEditingScenario()
+{
+    return EEModIsInScenarioEditor() && !gWorld.mGameScreenActive;
+}
+
+// No test of gLoadingSavedGame in the two: the game announces them where its load is over and the flag false again
+// (it is set while a scenario or a campaign loads too: ee/EEModEvents.h). The handlers run under the world's write
+// lock, which is not taken twice by one thread: it is taken here unless the caller holds it
+void EEModAnnounceGameStarted(bool inLocked)
+{
+    if (EEModIsEditingScenario())
+        return;
+    if (!inLocked)
+        gWorld.mLock->WriteLock();
+    EEModFireEvent("game_started");
+    if (!inLocked)
+        gWorld.mLock->WriteUnlock();
+}
+
+void EEModAnnounceGameLoaded(bool inLocked)
+{
+    // (nor for a file the scenario editor loads back into its world: its quick load, its scenario after a test)
+    if (EEModIsEditingScenario())
+        return;
+    if (!inLocked)
+        gWorld.mLock->WriteLock();
+    EEModFireEvent("game_loaded");
+    if (!inLocked)
+        gWorld.mLock->WriteUnlock();
+}
+
+// No test of gLoadingSavedGame: nothing is saved while a game loads. The scenario editor's saves are announced too
+void EEModAnnounceGameSaving()
+{
+    EEModFireEvent("game_saving");
+}
+
+void EEModAnnounceTickEnd()
+{
+    if (gLoadingSavedGame)
+        return;
+    EEModFireEvent("tick_end");
 }
 
 // ---- the lobby's key

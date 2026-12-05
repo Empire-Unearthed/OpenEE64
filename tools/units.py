@@ -59,6 +59,8 @@ EXTRA_UNITS = {"lle": PLATFORM_UNITS + OPEN_FORMAT_UNITS + MUSIC_UNITS + LAYOUT_
                        "Empire Earth/Mods/EEClassRegistry.cpp",
                        # a running mod's save layout (include/ee/EEModSaveLayout.h)
                        "Empire Earth/Mods/EEModSaveLayout.cpp",
+                       # a mod's own saved state, its native module's bytes (include/ee/EEModSavedState.h)
+                       "Empire Earth/Mods/EEModSavedState.cpp",
                        # the mods of a game with other players (include/ee/EEModJoin.h)
                        "Empire Earth/Mods/EEModJoin.cpp",
                        # the version text and join checksum the game presents (include/ee/EEJoinIdentity.h)
