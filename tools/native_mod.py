@@ -13,9 +13,11 @@ program's exported names and its marked functions, whose decorated names the IR 
 Itanium's elsewhere), and how the module is linked against the program and checked. A fix to what the module is goes
 here, once; a fix to how one platform compiles or links goes to that platform's Platform."""
 
+import collections
 import concurrent.futures
 import hashlib
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -45,7 +47,8 @@ NATIVE_SOURCE_SUFFIXES = (*NATIVE_UNIT_SUFFIXES, ".h", ".hpp", ".hxx", ".hh", ".
 # are); Include = <folders, with commas>, relative to the mod's folder, are searched for its units' headers after
 # the mod's folder; CFlags = <flags> are given to its C units after the platform's own, in clang's spelling (a C
 # unit is compiled as standard C with the platform's C compiler and the game's float model, none of the game's C++
-# dialect)
+# dialect); Libs.windows = <libraries, with commas> are the Windows libraries the module links besides the game's
+# own list (winhttp, uxtheme ...; a module links no library by a #pragma: the link names every one)
 NATIVE_DESCRIPTION = "module.build"
 
 
@@ -101,7 +104,7 @@ def native_description(folder):
 def unit_options(folder):
     """How the native module of the mod folder `folder` compiles its own units, from its build description ->
     {"access": its C++ units reach every member, "include": its include folders (absolute), "cflags": its C units'
-    own flags}; exits on an Access other than all."""
+    own flags, "libs.windows": the Windows libraries it links besides the game's}; exits on an Access other than all."""
     folder = pathlib.Path(folder)
     description = native_description(folder)
     access = description.get("access", "").lower()
@@ -110,7 +113,9 @@ def unit_options(folder):
     return {"access": access == "all",
             "include": [str((folder / d.strip()).resolve()) for d in description.get("include", "").split(",")
                         if d.strip()],
-            "cflags": description.get("cflags", "").split()}
+            "cflags": description.get("cflags", "").split(),
+            "libs.windows": [x.strip() if x.strip().lower().endswith(".lib") else x.strip() + ".lib"
+                             for x in description.get("libs.windows", "").split(",") if x.strip()]}
 
 
 def is_c_unit(src):
@@ -278,11 +283,22 @@ def compile_units(plat, work, name, sources, jobs, scan=True, includes=None, vie
     view of the headers it is compiled in} (else the exe module's); imports: the program's exported names, whose
     virtual tables a text of the tree takes from the program (override_texts.import_tables, carried: the functions
     the module carries)."""
+    # a unit's object in `work` by its file's name; units of one name in different folders of the mod (api/unit.cpp,
+    # api/gen/unit.cpp) by their path from the folder above them all, so that neither overwrites the other
+    own = [pathlib.Path(s) for s in sources if not (includes and pathlib.Path(s) in includes)]
+    stems = collections.Counter(s.stem.lower() for s in own)
+    top = pathlib.Path(os.path.commonpath([str(s.parent) for s in own])) if own else None
+
+    def object_name(src):
+        if stems[src.stem.lower()] < 2:
+            return src.stem
+        return "__".join(src.relative_to(top).with_suffix("").parts).replace(" ", "_")
+
     def one(src):
         src = pathlib.Path(src)
         inc = (includes or {}).get(src, ())
         view = (views or {}).get(src, "exe")
-        obj = src.with_suffix(plat.obj_suffix) if includes and src in includes else work / (src.stem + plat.obj_suffix)
+        obj = src.with_suffix(plat.obj_suffix) if includes and src in includes else work / (object_name(src) + plat.obj_suffix)
         ir = obj.with_suffix(".ll")
         text = None
         tables = []
