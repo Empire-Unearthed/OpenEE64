@@ -278,8 +278,8 @@ def stage(name, build, data=True, silent_audio=True, mods=()):
 def config_text(config_set):
     """config.ini holding the run's pins: "Name=value" or "Name=dword:N" items (the old registry pin syntax). An item
     "[Section]Name=value" goes to that section instead of [Game] (the mods' list: "[Mods]Test Mod=1"), the sections
-    and their items in the order given."""
-    sections = {CONFIG_SECTION: []}
+    and their items in the order given. Every run skips the intro movies ("Skip Intro Movies", EEPreferences.cpp)."""
+    sections = {CONFIG_SECTION: ["Skip Intro Movies = 1"]}
     for item in config_set:
         section = CONFIG_SECTION
         if item.startswith("["):
