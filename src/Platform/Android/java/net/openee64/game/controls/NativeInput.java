@@ -94,7 +94,7 @@ public final class NativeInput {
 
     /** button: 1 left, 2 middle, 3 right. */
     public static synchronized void button(int sdlButton, boolean down) {
-        if (!queryWindow()) return;
+        if (!queryWindow(true)) return;
         int bit = sdlButton == 3 ? MotionEvent.BUTTON_SECONDARY
                 : sdlButton == 2 ? MotionEvent.BUTTON_TERTIARY : MotionEvent.BUTTON_PRIMARY;
         int held = down ? (heldButtons | bit) : (heldButtons & ~bit);
@@ -109,7 +109,7 @@ public final class NativeInput {
 
     /** Relative motion of the pointer (finger pixels); inside the window. */
     public static synchronized void move(float dx, float dy) {
-        if (!queryWindow()) return;
+        if (!queryWindow(false)) return;
         placeCursor();
         if (window[5] != 0f) {
             // the game holds the pointer (free look, grab scroll): the raw motion in whole pixels, the pointer stays put
@@ -130,12 +130,25 @@ public final class NativeInput {
 
     /** One wheel notch: +1 up (zoom in), -1 down. */
     public static synchronized void wheel(float delta) {
-        if (!queryWindow()) return;
+        if (!queryWindow(false)) return;
         SDLActivity.onNativeMouse(heldButtons, MotionEvent.ACTION_SCROLL, 0f, delta, false);
     }
 
-    private static boolean queryWindow() {
-        cursor(window);
+    /** Window state older than this (nanoseconds) is read again: about one frame at 120 Hz. */
+    private static final long WINDOW_MAX_AGE = 8_000_000L;
+    private static long windowRead;
+
+    /**
+     * Reads the window's size and whether the game holds the pointer. The size changes rarely and the holding at
+     * most once a frame, so moves and wheel notches reuse a read up to WINDOW_MAX_AGE old instead of a JNI call
+     * (and SDL's activity lock) for every touch event, which comes in at 100 to 240 a second. A button always reads.
+     */
+    private static boolean queryWindow(boolean fresh) {
+        long now = System.nanoTime();
+        if (fresh || now - windowRead > WINDOW_MAX_AGE || window[6] < 1f) {
+            cursor(window);
+            windowRead = now;
+        }
         return window[6] >= 1f && window[7] >= 1f;   // no window yet: nothing to send to
     }
 
