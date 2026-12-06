@@ -400,8 +400,7 @@ void NESynchronousServer::ProcessCommunicationsTickResponse(NEMCommunicationsTic
         if (inMessage->GetPlayerInput(i, theInput) == kErrorOK) {
             // DEVIATION (mods' synced files): a client's input that names the host as its sender is dropped. A
             // client's game names its own slot (NESynchronousClient), which is never the host's; one naming the host
-            // would reach the others as the host's own (the files and settings a joining player takes from the host
-            // alone, ee/EEModSync.h)
+            // would reach the others as the host's own (any input the game takes from the host alone)
             if (theInput->GetOriginatingSlot() == kSlotServer)
                 continue;
             theInput->Reference();
@@ -447,13 +446,13 @@ long NESynchronousServer::ProcessLocalUserInput2(NEMessage* inMessage)
     return kErrorOK;
 }
 
-// FUNCTION: LLE 0x10048637
-// Reads one pending client packet and passes it to the recorder with its client slot
 // DEVIATION (mods' synced files): when set, shown each datagram received with its slot before the factory, true when
 // it took it (a join package's: Mods/EEModJoinTransfer.cpp). NULL until the game sets it.
-bool (*gNEServerDatagramHook)(NEServer* inServer, unsigned long inSlot, unsigned char* ioData,
+bool (*gNEServerDatagramHook)(NEServer* inServer, unsigned long inSlot, const unsigned char* inData,
                               unsigned long inSize) = NULL;
 
+// FUNCTION: LLE 0x10048637
+// Reads one pending client packet and passes it to the recorder with its client slot
 void NESynchronousServer::ProcessPendingPlayerInputs()
 {
     unsigned char theBuffer[0x200];

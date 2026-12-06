@@ -27,6 +27,13 @@ static uint64_t EEModJoinGet(const unsigned char* inBytes, int inCount)
     return theValue;
 }
 
+static void EEModJoinAppend(std::string& ioBytes, uint64_t inValue, int inCount)
+{
+    unsigned char theBytes[8];
+    EEModJoinPut(theBytes, inValue, inCount);
+    ioBytes.append((const char*)theBytes, inCount);
+}
+
 // A received section read with every count checked against what is left
 class EEModJoinReader {
 public:
@@ -184,21 +191,17 @@ std::string EEModEncodeJoinSettings(const std::vector<EEModJoinSetting>& inSetti
             outLeftOut.push_back(theSetting.mKey + " of " + theSetting.mModID);
             continue;
         }
-        unsigned char theLength[4];
-        EEModJoinPut(theLength, theSetting.mModID.size(), 1);
-        theEntries.append((const char*)theLength, 1);
+        EEModJoinAppend(theEntries, theSetting.mModID.size(), 1);
         theEntries += theSetting.mModID;
-        EEModJoinPut(theLength, theSetting.mKey.size(), 1);
-        theEntries.append((const char*)theLength, 1);
+        EEModJoinAppend(theEntries, theSetting.mKey.size(), 1);
         theEntries += theSetting.mKey;
-        EEModJoinPut(theLength, theSetting.mValue.size(), 4);
-        theEntries.append((const char*)theLength, 4);
+        EEModJoinAppend(theEntries, theSetting.mValue.size(), 4);
         theEntries += theSetting.mValue;
         theCount++;
     }
-    unsigned char theCountBytes[2];
-    EEModJoinPut(theCountBytes, theCount, 2);
-    return std::string((const char*)theCountBytes, 2) + theEntries;
+    std::string theSection;
+    EEModJoinAppend(theSection, theCount, 2);
+    return theSection + theEntries;
 }
 
 bool EEModDecodeJoinSettings(const std::string& inSection, std::vector<EEModJoinSetting>& outSettings,
@@ -236,9 +239,8 @@ bool EEModDecodeJoinSettings(const std::string& inSection, std::vector<EEModJoin
 
 std::string EEModMakeJoinPackage(const std::string& inSettings, const std::string& inFiles)
 {
-    unsigned char theSize[4];
-    EEModJoinPut(theSize, inSettings.size(), 4);
-    std::string thePackage((const char*)theSize, 4);
+    std::string thePackage;
+    EEModJoinAppend(thePackage, inSettings.size(), 4);
     thePackage += inSettings;
     thePackage += inFiles;
     return thePackage;
@@ -367,7 +369,7 @@ bool EEModJoinReceiver::TakeData(const EEModJoinData& inData, uint32_t inNow, EE
         this->mHave.assign(this->mPieceCount, false);
         this->mAskedAt.assign(this->mPieceCount, this->mLastAsk);
         this->mState = kReceiving;
-        this->mBegan = this->mLastProgress = this->mLastAsk = inNow;
+        this->mBegan = this->mLastProgress = inNow;
         ioLink.Note("began: " + std::to_string(this->mTotal) + " bytes in " + std::to_string(this->mPieceCount) +
                     " pieces, id " + EEModJoinHex(this->mID));
     } else if (inData.mID != this->mID || inData.mTotal != this->mTotal || inData.mDigest != this->mDigest) {
@@ -454,7 +456,7 @@ void EEModJoinReceiver::Pump(uint32_t inNow, EEModJoinLink& ioLink)
     // (each run of the pieces asked for a wait ago and not here asked for again, so a piece that only comes late is
     // never asked for twice within a wait)
     bool theIsAgain = false;
-    const uint32_t theEnd = std::min(this->mAsked, this->mPrefix + kJoinWindow);
+    const uint32_t theEnd = this->mAsked;
     for (uint32_t theFrom = this->mPrefix; theFrom < theEnd;) {
         if (this->mHave[theFrom] || inNow - this->mAskedAt[theFrom] < this->mWait) {
             theFrom++;
@@ -632,8 +634,10 @@ void EEModJoinSimulate(const std::string& inPackage, const EEModJoinChannel& inC
             if (theFlight.mIsToHost) {
                 EEModJoinAsk theAsk;
                 if (EEModParseJoinAsk(theBytes, theSize, theAsk)) {
+                    const bool theWasDone = outRun.mOffer.mIsDone;
                     outRun.mOffer.OnAsk(theAsk, theNow, theHost);
-                    outRun.mIsEndHeard = outRun.mIsEndHeard || (theAsk.mKind == kJoinEnd && outRun.mOffer.mIsDone);
+                    if (!theWasDone && theAsk.mKind == kJoinEnd && outRun.mOffer.mIsDone)
+                        outRun.mIsEndHeard = true;
                 }
             } else if (theBytes[1] == kJoinDataType)
                 outRun.mReceiver.TakeDatagram(theBytes, theSize, theNow, thePlayer);

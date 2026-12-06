@@ -3897,10 +3897,9 @@ generalization; entries that change how data is held follow the form of "Data in
   reference to F (a call, a virtual table's entry, an address taken) is the new F's. The mark is the only list:
   nothing names a marked function anywhere else, and nothing knows a mod. A module overrides F by defining a function
   of F's decorated name and signature; its build finds such definitions in its units' IR and writes its table;
-  the loader checks it before the module's `EEModMain` runs (a name
-  that is not marked, a cosmetic mod's function that is not
-  presentation: the mod is left out, logged; the module's static initialisers and `DllMain` have run at its load)
-  and sets the slots once `EEModMain` succeeded.
+  the loader checks it before the module's `EEModMain` runs (a name that is not marked, a cosmetic mod's function
+  that is not presentation: the mod is left out, logged; the module's static initialisers and `DllMain` have run at
+  its load) and sets the slots once `EEModMain` succeeded.
 - **Several mods, one function (2026-12-05, for Age of AI, which adds to functions Art of Conquest's module
   overrides):** the overrides of one function lie over one another in load order. A module's build gives each of
   its overrides a variable `F$next`, which the loader fills in with what was underneath: the override of the mod
@@ -5469,13 +5468,13 @@ no line here.
 
 Age of AI (Grille's mod: its own computer player, and rules of its own for movement, combat, walls, sight and map
 generation) adds to functions of the game: its code runs, and calls the function underneath (`F$next`,
-`include/ee/EEModOverride.h`), so it lies over Art of Conquest's override where both mods run. Each function below
-is one Age of AI adds to and was not marked before; the mark is the only change to its unit (the function's text is
-as it was, and with no mod running its slot holds that text: one indirect jump, and the body no longer put into
-its callers). The kinds are chosen by what the game's own text writes: a function that writes anything the
-simulation reads is marked simulation, also where Age of AI's own use of it only shows something. Where Age of AI
-acts at one call of a function that has others, it tells the call by its override of the caller, which is marked
-too (here or in the ledger above). 84 functions:
+`include/ee/EEModOverride.h`), so it lies over Art of Conquest's override where both mods run. Each function below is
+one Age of AI adds to and was not marked before; the mark, the `DEVIATION` line above it and, where the unit lacked it,
+the include of `ee/EEModOverride.h` are the only changes to its unit (the function's text is as it was, and with no mod
+running its slot holds that text: one indirect jump, and the body no longer put into its callers). The kinds are chosen
+by what the game's own text writes: a function that writes anything the simulation reads is marked simulation, also
+where Age of AI's own use of it only shows something. Where Age of AI acts at one call of a function that has others, it
+tells the call by its override of the caller, which is marked too (here or in the ledger above). 84 functions:
 
 - `EEAIGPGModifierLandAttackSubGroupRoutePlanner::GetCost` (`src/Empire Earth/AI
   Thread/EEAIAStarBoundedPathGoalModifiers.cpp`, Empire Earth.exe 0x4141e8; marked ai): Age of AI takes the game's
@@ -5527,32 +5526,31 @@ too (here or in the ledger above). 84 functions:
   the test stands between Compute's loop and Add's first read, where nothing is raised or looked up; a NULL test in
   the text itself would retire the override.
 - `EECPAttackCommander::TakeUnit` (`src/Empire Earth/AI Thread/EECPAttackCommander.cpp`, Empire Earth.exe 0x450e07;
-  marked ai): Age of AI answers not taken, without the game's text, while it calls its groups off and for a unit its
-  own land army, fleet or transports hold; otherwise the game's text runs and a unit taken is counted in its census.
-  No general form carries it: the refusal must come before the game's text places the unit in a group or makes a new
-  one, and both callers (EECPPersonnel.cpp:534, EECPAttackSubGroup.cpp:1019) call the member directly.
-- `EECPAttackSubGroup::BuildMoveMask` (`src/Empire Earth/AI Thread/EECPAttackSubGroup.cpp`, Empire Earth.exe
-  0x45ad2f; marked ai): Age of AI takes the member records without a unit out of the sub-group's member vector, then
-  runs the game's text, which reads `mUnits[i]->GetUnit()->mUnitClass` unchecked for every member. No general form
-  carries it: the guard must run directly before the loop inside the virtual method, which is called only as
-  `this->BuildMoveMask()` from RefreshUnits (line 1995); `EECPASGLand` has a text of its own, which this mark does
-  not reach.
+  marked ai): Age of AI answers not taken, without the game's text, while it calls its groups off and for a unit its own
+  land army, fleet or transports hold; otherwise the game's text runs and a unit taken is counted in its census. No
+  general form carries it: the refusal must come before the game's text places the unit in a group or makes a new one,
+  and both callers (EECPPersonnel::DraftUnit, EECPAttackSubGroup::Disband) call the member directly.
+- `EECPAttackSubGroup::BuildMoveMask` (`src/Empire Earth/AI Thread/EECPAttackSubGroup.cpp`, Empire Earth.exe 0x45ad2f;
+  marked ai): Age of AI takes the member records without a unit out of the sub-group's member vector, then runs the
+  game's text, which reads `mUnits[i]->GetUnit()->mUnitClass` unchecked for every member. No general form carries it:
+  the guard must run directly before the loop inside the virtual method, which is called only as `this->BuildMoveMask()`
+  from RefreshUnits; `EECPASGLand` has a text of its own, which this mark does not reach.
 - `EECPAttackSubGroup::GiveGoal` (`src/Empire Earth/AI Thread/EECPAttackSubGroup.cpp`, Empire Earth.exe 0x45cbea;
   marked ai): Age of AI returns false (the callers delete the goal) while its landing leads the sub-group or its
   fleet, massing, expansion, cover or transport code holds the unit; otherwise it may redirect a march, runs the
   game's text and counts the order. No general form carries it: the function is the one place the orders of the land
   and sea sub-groups to their units pass (`EECPASGAir` has a text of its own), every call of it is virtual, and its
   answer decides whether the goal is set.
-- `EECPBuildManager::BuildingAbandoned` (`src/Empire Earth/AI Thread/EECPBuildManager.cpp`, Empire Earth.exe
-  0x468218; marked ai): Age of AI checks first that the building's type's technology has a node in the player's tech
-  tree and, without one, skips the game's text and raises a notice; the game's text takes `GetTechTree()->Get(theID)`
-  and calls `theNode->GetCost` on it unchecked for the refund (lines 1415-1418). No general form carries it: the test
-  must stand before the body of this one member, which EEUGBuildRepair.cpp:603 calls directly.
+- `EECPBuildManager::BuildingAbandoned` (`src/Empire Earth/AI Thread/EECPBuildManager.cpp`, Empire Earth.exe 0x468218;
+  marked ai): Age of AI checks first that the building's type's technology has a node in the player's tech tree and,
+  without one, skips the game's text and raises a notice; the game's text takes `GetTechTree()->Get(theID)` and calls
+  `theNode->GetCost` on it unchecked for the refund. No general form carries it: the test must stand before the body of
+  this one member, which EEUGBuildRepair::Abandon calls directly.
 - `EECPCivilizationManager::GetFishingBoatClass` (`src/Empire Earth/AI Thread/EECPCivilizationManager.cpp`, Empire
   Earth.exe 0x46d209; marked ai): Age of AI runs the game's text, then for its own players returns the newest fishing
-  boat type the player's tech tree has available, keeping the game's answer when there is none. No general form
-  carries it: the choice is three unit types written in the code by epoch (0x6c, 0x6d, 0xd3), read by the two callers
-  in EECPUnitManager.cpp (lines 496 and 611), not a table a mod could fill.
+  boat type the player's tech tree has available, keeping the game's answer when there is none. No general form carries
+  it: the choice is three unit types written in the code by epoch (0x6c, 0x6d, 0xd3), read by the two callers
+  (EECPUnitManager::GetNumWorkers and RequestFishingBoats), not a table a mod could fill.
 - `EECPCombatManager::RespondToUnit` (`src/Empire Earth/AI Thread/EECPCombatManager.cpp`, Empire Earth.exe 0x472bc1;
   marked ai): When a wonder is started the game's computer player defends an own or allied one or sends its groups at
   an enemy's; Age of AI leaves that answer out for the players it runs unless its `wonder_reactions` setting is on
@@ -6911,17 +6909,17 @@ too (here or in the ledger above). 84 functions:
   host's settings travel in the join package since 2026-12-06, "A mod's synced files" below);
   `EEModManager::GetHostSettings`, `SetHostSettings`, `EndHostSettings` and `ApplyLiveOptions` (`Mods/EEModOptions.cpp`)
   and `GetModsChecksum` (`Mods/EEModManager.cpp`); the openings: `EEServer::ProcessConnectionRequest`
-  (`Communications/EEServer.cpp`: the host's own join ends a game's host settings, a joining player of ours is
-  offered the host's join package), `EELobbyGame::GetJoinGameRequestHook` and `HandleJoinGameRequestHook`
-  (`WONAPI/WONLobby/GameCode/EmpireEarth/EELobbyGame.cpp`: our players' simulation mods after a join request's
-  original fields, written and checked), `StagingLogic::JoinGame` (`WONAPI/WONLobby/StagingLogic.cpp`: whether the
-  refusing host is a retail game), `EEClient::EEClient` (`Communications/EEClient.cpp`: a join beginning ends them),
+  (`Communications/EEServer.cpp`: the host's own join ends a game's host settings),
+  `EELobbyGame::GetJoinGameRequestHook` and `HandleJoinGameRequestHook`
+  (`WONAPI/WONLobby/GameCode/EmpireEarth/EELobbyGame.cpp`: our players' simulation mods after a join request's original
+  fields, written and checked), `StagingLogic::JoinGame` (`WONAPI/WONLobby/StagingLogic.cpp`: whether the refusing host
+  is a retail game), `EEClient::EEClient` (`Communications/EEClient.cpp`: a join beginning ends them),
   `EEUIEMSEOpen::ProcessEvent` (`UI Events/EEUIEMainScreenEvents.cpp`: the main menu ends them),
   `LobbyGame::HandleJoinRequest` and `HandleJoinReply` (`WONAPI/WONLobby/LobbyModel.cpp`: the host's simulation mods
-  after a refused join's status for a wrong version or other files, written and read), `EELobbyGame::GetStatusStringHook`
-  (`WONAPI/WONLobby/GameCode/EmpireEarth/EELobbyGame.cpp`: the text of a refusal for a wrong version or other files),
-  `EEMessage::RegisterKnownMessages` (`Communications/EEMessage.cpp`: the factory it gives the network engine asks the
-  registry `gMessageClasses` first, `ee/EEMessage.h`).
+  after a refused join's status for a wrong version or other files, written and read),
+  `EELobbyGame::GetStatusStringHook` (`WONAPI/WONLobby/GameCode/EmpireEarth/EELobbyGame.cpp`: the text of a refusal for
+  a wrong version or other files), `EEMessage::RegisterKnownMessages` (`Communications/EEMessage.cpp`: the factory it
+  gives the network engine asks the registry `gMessageClasses` first, `ee/EEMessage.h`).
 - **The original's behaviour:** a host refuses a player whose version text or join checksum is not its own; the
   lobby's refusal is a status number alone (`LobbyGame::GetJoinReply`), shown as "wrong version" or "other files".
   The game's messages are made by one factory, `EEMessage::BuildEEMessage`, for the kinds 0x41..0xfd.
@@ -6932,17 +6930,16 @@ too (here or in the ledger above). 84 functions:
   (`EEModReadJoinRequest`). A request with no marker is a retail player's, taken by the retail identity alone. The
   host keeps by name which players' last join request was one of ours (`EEModIsOurPlayer`). The settings of a
   running simulation mod that apply at once are not in the checksum (its Startup settings are: they were read as the
-  data loaded and cannot be given to a joining player). Since 2026-12-06 the host's values of them go in the joining
-  player's join package, its settings section before the synced files, on the game's socket outside the
-  communications ticks ("A mod's synced files" below; the message kind 0xfd that carried them in the ticks, in pieces
-  of at most 0x200 bytes, is gone): a section of at most 0x40000 bytes, 1024 settings, a mod's Id and a key of at
-  most 64 characters (`EEModManager::kLongestName`; a mod with a longer one does not run), a value of at most 0x10000
-  bytes with no 0 in it (`ee/EEModJoinWire.h`); a setting beyond them is left out and logged by the host. The joining
-  player's game takes them (`SetHostSettings`) on the loading thread as the game is made, once the whole package came
-  and its digest is right (`EEModSealSyncedFiles`), before `EEGameState::Create`: the values are written only while
-  no game runs, and the game's other threads, which read them with no lock (`GetSetting`), read them only once it
-  does. He plays them until a game of his own starts, another join begins (`EEClient`'s constructor) or the main menu
-  opens; his own values are kept beside them, and the Mods page shows and changes his own.
+  data loaded and cannot be given to a joining player). The host's values of them go in the joining player's join
+  package, its settings section before the synced files, on the game's socket outside the communications ticks ("A mod's
+  synced files" below): a section of at most 0x40000 bytes, 1024 settings, a mod's Id and a key of at most 64 characters
+  (`EEModManager::kLongestName`; a mod with a longer one does not run), a value of at most 0x10000 bytes with no 0 in it
+  (`ee/EEModJoinWire.h`); a setting beyond them is left out and logged by the host. The joining player's game takes them
+  (`SetHostSettings`) on the loading thread as the game is made, once the whole package came and its digest is right
+  (`EEModSealSyncedFiles`), before `EEGameState::Create`: the values are written only while no game runs, and the game's
+  other threads, which read them with no lock (`GetSetting`), read them only once it does. He plays them until a game of
+  his own starts, another join begins (`EEClient`'s constructor) or the main menu opens; his own values are kept beside
+  them, and the Mods page shows and changes his own.
   The host's answer to a refused join in the lobby carries the names and versions of its running simulation mods and
   their checksum after a refusal for a wrong version or other files; the refused player's game reads them and the
   lobby's text says what differs: the mods (the host's and his own by name) or, with the same checksum, the game's
@@ -9522,9 +9519,8 @@ nothing else and are gone.
   `ee.civilization`, `ee.civilization_tag`, `ee.trait`, `ee.civ_builder.category`, the player's `tags`, `has_tag`,
   `add_tag`, `give_trait`, `replace_unit` (`EEModScript.cpp`); `EEModHost::mAddCivilizationCategory`
   (`ee/EEModNative.h`); the mods block's section 2 (`ee/EEModSaveBlock.h`); the message kind 0xfc
-  (`kMessageCivilizationTags`, `ee/EEModJoin.h`; `ee/EEMessage.h`: a mod's own kinds are 0xaf..0xfa, 0xfb..0xfd kept
-  for the mod layer). The original's
-  functions, each with its `DEVIATION` line:
+  (`kMessageCivilizationTags`, `ee/EEModJoin.h`; `ee/EEMessage.h`: a mod's own kinds are 0xaf..0xfb and 0xfd). The
+  original's functions, each with its `DEVIATION` line:
   - `EECivilizationManager::Load` (Empire Earth.exe 0x669292): no longer marked `EE_OVERRIDABLE`, its ledger line gone;
     after the file's categories it adds the mods' (`EEModMakeCivilizationCategories`), numbered after the last the file
     added, and a category has all 60 levels while a mod adds one (`mLevelCount`), else the file's 37.
@@ -9694,8 +9690,8 @@ nothing else and are gone.
     host's join package, its settings that apply at once and its synced files (`EEModOpenJoinTransfer`); a
     connection request he sends again keeps the package and its id.
   - `NESynchronousClient::Receive` (`Low-Level Engine/Network Engine/NESynchronousClient.cpp`): each datagram received
-    is shown to a hook first (`gNEClientDatagramHook`, NULL until the game sets it), which takes the join package's
-    kinds 0xfe and 0xff; every other goes on to the factory as before.
+    is shown to a hook first (`gNEClientDatagramHook`, NULL unless a simulation mod runs), which takes the join
+    package's kinds 0xfe and 0xff; every other goes on to the factory as before.
   - `NESynchronousServer::ProcessPendingPlayerInputs` (`Low-Level Engine/Network Engine/NESynchronousServer.cpp`): the
     same, with the sender's slot (`gNEServerDatagramHook`).
   - `EELobbyGame::GetJoinGameReplyHook` and `HandleJoinGameReplyHook`
@@ -9711,55 +9707,51 @@ nothing else and are gone.
     left or refused in the lobby, where the original keeps its `EEClient`) forgets what that host sent
     (`EEModEndHostSettings`, as a new client's constructor does): its settings too, which were kept before. The lobby's
     join then takes the lobby answer's word (`EEModBeginLobbyJoin`): whether the host is ours and a package comes.
-  - `NESynchronousServer::ProcessCommunicationsTickResponse` (`Low-Level Engine/Network Engine/NESynchronousServer.cpp`):
-    an input in a client's tick response that names the host's slot (0xfe) as its sender is dropped. A client's game
-    names its own slot, which the host never gives it as 0xfe; such an input reached every player as the host's own,
-    so a player could pass for the host (his files, his settings, any input the game takes from the host alone).
+  - `NESynchronousServer::ProcessCommunicationsTickResponse` (`Low-Level Engine/Network
+    Engine/NESynchronousServer.cpp`): an input in a client's tick response that names the host's slot (0xfe) as its
+    sender is dropped. A client's game names its own slot, which the host never gives it as 0xfe; such an input reached
+    every player as the host's own, so a player could pass for the host (any input the game takes from the host alone).
 - **The original's behaviour:** a game is created from the options alone; a joining player receives the game's
   options and the players, and nothing of any file. A datagram of a kind its factory does not know is dropped
   (`NEMessage::ConvertMemoryToMessage`).
-- **What we do:** a running simulation mod may name files in its mod.ini (`Sync`) that its play depends on and a
-  player may change. As a game is created the game puts together their set: the host's and a player alone take their
-  own, a player of ours who joined a host of ours through the lobby the host's. As he connects, the host makes his
-  join package: `u32 S`, its settings section of S bytes (the host's settings, "A game with other players" above),
-  then the synced files' stream (only the bytes of files whose digest his join request did not list). It goes as raw
-  datagrams on the game's socket, to his slot alone, outside the communications ticks: DATA (0xfe, 26 bytes and a
-  piece of at most 550, so at most 0x240 bytes, the player's receive buffer) from the host, REQUEST and END (0xff, 16
-  bytes) from the player. The player asks and the host only answers. As the host's datagrams come (its ticks among
-  them) the player's receive thread asks for the first piece (a REQUEST of the id 0, answered with that piece
-  alone, so a forged sender gets one datagram an ask), every 500 ms until it comes; then for the pieces after it, at most 30 asked for and not here, asking for more once 8 are free, and again for
-  each piece not here a wait after it was asked for (500 ms, then twice the time answers take within 200..2000 ms,
-  doubled when it runs out until a new piece comes). The host sends the pieces asked for, at most 30 an ask and
-  nothing unasked, and drops the package at his END, past a budget of 8 sends a piece and 60, or after 120 s with
-  nothing from him (at most 16 packages at once). The player places pieces by number and checks the whole against
-  its 64-bit digest. His loading thread waits for it before the game is made, at most 15 s with nothing new and
-  120 s in all, or until the join ends (the player left the game), and sends nothing (the connection is the receive
-  thread's: the main thread may close and free it);
-  the other players wait at their loading screens meanwhile. The files and settings stay in memory; nothing received is
-  written, run or loaded; every datagram is read within its true length, every length and count against the limits
-  (a package of at most 4 + 0x40000 + the stream's limit), the received stream within its bytes and every received
-  path must be one the player's own mod.ini names, of an extension that is no code's. The mods read the set through
-  `EEModHost`. The settings now reach the player's game on the loading thread rather than its receive thread: they
-  are still written only while no game runs. TEST ONLY: `EE_TEST_MOD_JOIN_DIRECT` makes a join without the lobby (a
-  test's direct join) one of ours on both sides, `EE_TEST_MOD_JOIN_DROP=N` drops every Nth datagram of the transfer
-  that comes.
-- **What a retail game sees:** nothing: the 5 bytes after a lobby answer go only to a player whose join was one of
-  ours; the host makes a package only for such a player and sends its pieces only as a REQUEST asks, which no retail
-  game sends (so a retail player who joins with the name of an earlier player of ours is sent nothing either); and a
-  player asks only a host whose lobby answer was ours. The digests are after the bytes a retail host reads. Nothing
-  of it enters a tick, so no other player, retail or ours, sees a byte. Neither original game has a constructor for
-  0xfe or 0xff, so a stray one would be dropped. The message kinds 0xfb and 0xfd, which carried the files and the
-  settings in the host's ticks (and so to every player of the game, a retail one too), are gone.
-- **Consequences:** with no running simulation mod, no package and no wait: the hooks take only the kinds 0xfe and
-  0xff, which no factory makes, and a lobby answer to one of our players still carries the 5 bytes (no package said
-  to come). With one, a joining player of ours waits as his game loads for his package: a few
-  datagrams when he has the host's files, about a second for Age of AI's 154 KB of personalities (the test's channel,
-  30 ms each way: 0.8 s with no loss, 5 to 6 s at 10 % lost, about 17 s at 30 %), about 11 s for the 2.4 MB limit at
-  30 ms each way and 49 s at 250 ms there and back, 92 s with 3 % lost there (it took about 25 minutes in the
-  ticks). The host and a player alone read their files again as each game is made (a restart, a
-  load); the host who sent them to a joining player plays those he sent. Every PC of a game reads the same files; a
-  player whose host's package does not come whole and right leaves the game as it loads with the message, instead of
-  playing out of step. A player who joined without the lobby (a test's direct join) plays his own files and
-  settings, as one at a retail host does. Unproven without two machines: the transfer over a real network and
-  through a NAT (the package goes to the address the game's own datagrams use).
+- **What we do:** a running simulation mod may name files in its mod.ini (`Sync`) that its play depends on and a player
+  may change. As a game is created the game puts together their set: the host's and a player alone take their own, a
+  player of ours who joined a host of ours through the lobby the host's. As he connects, the host makes his join
+  package: `u32 S`, its settings section of S bytes (the host's settings, "A game with other players" above), then the
+  synced files' stream (only the bytes of files whose digest his join request did not list). It goes as raw datagrams on
+  the game's socket, to his slot alone, outside the communications ticks: DATA (0xfe, 26 bytes and a piece of at most
+  550, so at most 0x240 bytes, the player's receive buffer) from the host, REQUEST and END (0xff, 16 bytes) from the
+  player. The player asks and the host only answers. As the host's datagrams come (its ticks among them) the player's
+  receive thread asks for the first piece (a REQUEST of the id 0, answered with that piece alone, so a forged sender
+  gets one datagram an ask), every 500 ms until it comes; then for the pieces after it, at most 30 asked for and not
+  here, asking for more once 8 are free, and again for each piece not here a wait after it was asked for (500 ms, then
+  twice the time answers take within 200..2000 ms, doubled when it runs out until a new piece comes). The host sends the
+  pieces asked for, at most 30 an ask and nothing unasked, and drops the package at his END, past a budget of 8 sends a
+  piece and 60, or after 120 s with nothing from him (at most 16 packages at once). The player places pieces by number
+  and checks the whole against its 64-bit digest. His loading thread waits for it before the game is made, at most 15 s
+  with nothing new and 120 s in all, or until the join ends (the player left the game), and sends nothing (the
+  connection is the receive thread's: the main thread may close and free it); the other players wait at their loading
+  screens meanwhile. The files and settings stay in memory; nothing received is written, run or loaded; every datagram
+  is read within its true length, every length and count against the limits (a package of at most 4 + 0x40000 + the
+  stream's limit), the received stream within its bytes and every received path must be one the player's own mod.ini
+  names, of an extension that is no code's. The mods read the set through `EEModHost`. TEST ONLY:
+  `EE_TEST_MOD_JOIN_DIRECT` makes a join without the lobby (a test's direct join) one of ours on both sides,
+  `EE_TEST_MOD_JOIN_DROP=N` drops every Nth datagram of the transfer that comes.
+- **What a retail game sees:** nothing: the 5 bytes after a lobby answer go only to a player whose join was one of ours;
+  the host makes a package only for such a player and sends its pieces only as a REQUEST asks, which no retail game
+  sends (so a retail player who joins with the name of an earlier player of ours is sent nothing either); and a player
+  asks only a host whose lobby answer was ours. The digests are after the bytes a retail host reads. Nothing of it
+  enters a tick, so no other player, retail or ours, sees a byte. Neither original game has a constructor for 0xfe or
+  0xff, so a stray one would be dropped.
+- **Consequences:** with no running simulation mod, no package and no wait: the hooks stay unset, and a lobby answer to
+  one of our players still carries the 5 bytes (no package said to come). With one, a joining player of ours waits as
+  his game loads for his package: a few datagrams when he has the host's files, about a second for Age of AI's 154 KB of
+  personalities (the test's channel, 30 ms each way: 0.8 s with no loss, 5 to 6 s at 10 % lost, about 17 s at 30 %),
+  about 11 s for the 2.4 MB limit at 30 ms each way and 49 s at 250 ms there and back, 92 s with 3 % lost there. The
+  host and a player alone read their files again as each game is made (a restart, a load); the host who sent them to a
+  joining player plays those he sent. Every PC of a game reads the same files; a player whose host's package does not
+  come whole and right leaves the game as it loads with the message, instead of playing out of step. A player who joined
+  without the lobby (a test's direct join) plays his own files and settings, as one at a retail host does. Unproven
+  without two machines: the transfer over a real network and through a NAT (the package goes to the address the game's
+  own datagrams use).
 - **Off switch:** none; a mod without `Sync` has none (its package carries its settings alone).

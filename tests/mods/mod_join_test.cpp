@@ -185,7 +185,7 @@ static void TestData()
         std::vector<unsigned char> theBytes(theLength + 1);
         for (unsigned long k = 0; k < theLength; k++)
             theBytes[k] = (unsigned char)Random();
-        if (theLength > 2) {
+        if (theLength > 3) {
             theBytes[1] = kJoinDataType;
             theBytes[2] = kJoinData;
             theBytes[3] = 0;
@@ -346,7 +346,9 @@ static void Feed(EEModJoinReceiver& ioReceiver, uint32_t inID, uint64_t inDigest
     unsigned char theDatagram[kJoinLongestDatagram];
     const unsigned long theSize = EEModMakeJoinData(theDatagram, inID, inDigest, inPackage, inPiece);
     EEModJoinData theData;
-    if (EEModParseJoinData(theDatagram, theSize, theData))
+    const bool theIsParsed = EEModParseJoinData(theDatagram, theSize, theData);
+    CHECK(theIsParsed);   // (every caller feeds a piece inside its package)
+    if (theIsParsed)
         ioReceiver.TakeData(theData, inNow, ioLink);
 }
 
@@ -591,12 +593,14 @@ static void TestSettings()
         CHECK(!EEModDecodeJoinSettings(theSection.substr(0, n), theBack, theWhy));
     CHECK(!EEModDecodeJoinSettings(theSection + "x", theBack, theWhy));
     CHECK(!EEModDecodeJoinSettings(std::string("\xff\xff", 2), theBack, theWhy));
+    // (one setting "m" "k" "v": a u16 count, a u8 length and "m" (byte 3), a u8 length and "k", a u32 value length)
     std::string theHuge = EEModEncodeJoinSettings(std::vector<EEModJoinSetting>(1, Setting("m", "k", "v")), theLeftOut);
     Put32((unsigned char*)&theHuge[2 + 1 + 1 + 1 + 1], 0xffffffff);
     CHECK(!EEModDecodeJoinSettings(theHuge, theBack, theWhy));
-    std::string theZero = EEModEncodeJoinSettings(std::vector<EEModJoinSetting>(1, Setting("m", "k", "v")), theLeftOut);
-    theZero[3] = '\n';
-    CHECK(!EEModDecodeJoinSettings(theZero, theBack, theWhy));
+    std::string theBadName =
+        EEModEncodeJoinSettings(std::vector<EEModJoinSetting>(1, Setting("m", "k", "v")), theLeftOut);
+    theBadName[3] = '\n';
+    CHECK(!EEModDecodeJoinSettings(theBadName, theBack, theWhy));
     CHECK(!EEModDecodeJoinSettings(std::string(kLongestSettingsSection + 1, '\0'), theBack, theWhy));
     for (int i = 0; i < 20000; i++) {
         std::string theBytes = theSection.substr(0, 40 + Random() % 40);

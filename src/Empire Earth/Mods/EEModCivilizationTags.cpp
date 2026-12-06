@@ -29,7 +29,10 @@
 static const unsigned char kFileMark[8] = {'E', 'E', 'M', 'O', 'D', 'C', 'I', 'V'};
 // The longest tag a file or a message carries (its length is one byte)
 static const size_t kLongestTag = 255;
-// The longest tags message: under what the host takes into one communications tick
+// The longest tags message. The host takes an input into a communications tick only while its size, the tick's and
+// 0x1c stay under 0x240 (NESynchronousServer::SendCommunicationsTick), so one of 535 bytes or more would never leave
+// its queue; 0x200 is under that, and is the host's own receive buffer
+// (NESynchronousServer::ProcessPendingPlayerInputs)
 static const unsigned long kLongestTagsMessage = 0x200;
 
 // The Civilization Builder's civilization's tags

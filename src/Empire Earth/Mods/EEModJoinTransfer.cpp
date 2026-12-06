@@ -23,7 +23,7 @@
 
 #include "lle/LowLevelEngine.h"
 #include "lle/NEConnection.h"
-#include "lle/NEMessage.h"
+#include "lle/NEMessageID.h"
 #include "lle/NEServer.h"
 #include "lle/NESynchronousCommunications.h"
 
@@ -36,8 +36,8 @@
 #include "ee/wonapi/WONBuffer.h"
 
 // The engine's hooks (NESynchronousClient::Receive, NESynchronousServer::ProcessPendingPlayerInputs)
-extern bool (*gNEClientDatagramHook)(NEConnection* inConnection, unsigned char* ioData, unsigned long inSize);
-extern bool (*gNEServerDatagramHook)(NEServer* inServer, unsigned long inSlot, unsigned char* ioData,
+extern bool (*gNEClientDatagramHook)(NEConnection* inConnection, const unsigned char* inData, unsigned long inSize);
+extern bool (*gNEServerDatagramHook)(NEServer* inServer, unsigned long inSlot, const unsigned char* inData,
                                      unsigned long inSize);
 
 static_assert(kLongestJoinName == EEModManager::kLongestName, "a mod's id and a setting's key go whole");
@@ -54,7 +54,7 @@ static std::map<unsigned long, EEModJoinOffer> sOffers;     // the host's packag
 static uint32_t sMadeCount;                                 // the host: packages made (their ids)
 static EEModJoinReceiver sReceiver;                         // the joining player's package
 static uint32_t sJoinCount;                                 // joins ended (EEModEndJoinTransfer): a wait's join is gone
-static bool sIsHostOurs;                                   // the joining player: this game's host is one of ours
+static bool sIsHostOurs;                                    // the joining player: this game's host is one of ours
 static bool sIsReplyOurs;                                   // the last lobby join's answer was a host of ours'
 static bool sIsReplyPackage;                                // and it said a package comes
 static unsigned long sDropCount;                            // TEST ONLY (EE_TEST_MOD_JOIN_DROP)
@@ -136,10 +136,11 @@ static void EEModDropOffers(uint32_t inNow)
 // The hook of NESynchronousServer::ProcessPendingPlayerInputs (the host's connection thread): a REQUEST or an END
 // taken, a stray DATA dropped; any other datagram goes on to the engine. The host sends a piece only as a REQUEST
 // asks, which no retail game sends.
-static bool EEModHostDatagram(NEServer* inServer, unsigned long inSlot, unsigned char* ioData, unsigned long inSize)
+static bool EEModHostDatagram(NEServer* inServer, unsigned long inSlot, const unsigned char* inData,
+                              unsigned long inSize)
 {
     // (a datagram of 1 byte has no kind: the buffer's next byte is an earlier datagram's)
-    if (inSize < 2 || (ioData[1] != kJoinAskType && ioData[1] != kJoinDataType))
+    if (inSize < 2 || (inData[1] != kJoinAskType && inData[1] != kJoinDataType))
         return false;
     std::lock_guard<std::mutex> theLock(sTransferLock);
     const uint32_t theNow = EEModJoinNow();
@@ -149,8 +150,8 @@ static bool EEModHostDatagram(NEServer* inServer, unsigned long inSlot, unsigned
     std::map<unsigned long, EEModJoinOffer>::iterator theOffer = inSlot < kSlotServer ? sOffers.find(inSlot)
                                                                                      : sOffers.end();
     EEModJoinAsk theAsk;
-    if (ioData[1] == kJoinAskType && theOffer != sOffers.end() && !EEModJoinTestDrop() &&
-        EEModParseJoinAsk(ioData, inSize, theAsk)) {
+    if (inData[1] == kJoinAskType && theOffer != sOffers.end() && !EEModJoinTestDrop() &&
+        EEModParseJoinAsk(inData, inSize, theAsk)) {
         EEModHostLink theLink(inServer, inSlot);
         theOffer->second.OnAsk(theAsk, theNow, theLink);
         EEModDropOffers(theNow);
@@ -234,21 +235,21 @@ void EEModWriteJoinReply(WONAPI::WriteBuffer& outBuffer, const char* inName)
 
 // The hook of NESynchronousClient::Receive (the receive thread): a DATA taken, a stray REQUEST or END dropped; any
 // other datagram (the host's ticks among them) is a moment to ask for what is missing, and goes on to the engine
-static bool EEModClientDatagram(NEConnection* inConnection, unsigned char* ioData, unsigned long inSize)
+static bool EEModClientDatagram(NEConnection* inConnection, const unsigned char* inData, unsigned long inSize)
 {
     // (a datagram of 1 byte has no kind: the buffer's next byte is an earlier datagram's)
     if (inSize < 2)
         return false;
     std::lock_guard<std::mutex> theLock(sTransferLock);
     EEModPlayerLink theLink(inConnection);
-    if (ioData[1] == kJoinDataType) {
+    if (inData[1] == kJoinDataType) {
         if (!EEModJoinTestDrop()) {
-            sReceiver.TakeDatagram(ioData, inSize, EEModJoinNow(), theLink);
+            sReceiver.TakeDatagram(inData, inSize, EEModJoinNow(), theLink);
             sTransferChanged.notify_all();
         }
         return true;
     }
-    if (ioData[1] == kJoinAskType)
+    if (inData[1] == kJoinAskType)
         return true;
     sReceiver.Pump(EEModJoinNow(), theLink);
     return false;

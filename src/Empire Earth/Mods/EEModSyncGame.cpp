@@ -29,7 +29,7 @@
 
 static std::mutex sLock;
 static bool sHasOwn;                                    // sOwn read since the last game was forgotten
-static bool sHasSent;                                   // the host: sOwn sent to a joining player since then
+static bool sHasSent;                                   // the host: sOwn put in a joining player's package since then
 static std::vector<EEModSyncedMod> sOwn;                // this PC's own synced files (the host's: what it sends)
 static bool sIsSealed;                                  // the files of the game made stand (EEModSealSyncedFiles)
 static std::vector<EEModSyncedMod> sSealed;             // they, by mod
@@ -151,7 +151,7 @@ static std::string EEModSyncFailure(const std::string& inWhy)
 }
 
 // EEModSealSyncedFiles' work, under sLock (inFiles: the stream of the host's package, NULL when none came)
-static bool EEModSealUnderLock(const std::vector<EEModSyncDeclaration>& theMods, const std::string* inFiles,
+static bool EEModSealUnderLock(const std::vector<EEModSyncDeclaration>& inMods, const std::string* inFiles,
                                std::string& outWhy)
 {
     const bool theIsJoining = gCommunications != NULL && gCommunications->IsClient();
@@ -166,18 +166,16 @@ static bool EEModSealUnderLock(const std::vector<EEModSyncDeclaration>& theMods,
     if (sIsSealed)
         return true;
     sSealed.clear();
-    if (theMods.empty()) {
+    if (inMods.empty()) {
         sIsSealed = true;
         return true;
     }
-    EEModSyncReadOwnOnce(theMods);
+    EEModSyncReadOwnOnce(inMods);
     const bool theIsReceived = theIsJoining && inFiles != NULL;
     if (theIsReceived) {
         std::string theWhy;
         std::vector<EEModSyncedMod> theSet;
-        if (EEModSyncDecode(*inFiles, theSet, theWhy) && EEModSyncResolve(theSet, theMods, sOwn, theWhy))
-            theWhy.clear();
-        if (!theWhy.empty()) {
+        if (!EEModSyncDecode(*inFiles, theSet, theWhy) || !EEModSyncResolve(theSet, inMods, sOwn, theWhy)) {
             gModManager.Log("synced files: the host's cannot be used: %s", theWhy.c_str());
             outWhy = EEModSyncFailure(theWhy);
             return false;

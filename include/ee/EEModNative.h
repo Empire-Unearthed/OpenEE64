@@ -51,7 +51,7 @@
 //   - its handlers of the events: dropped, its native module's and its scripts' (EEModDropRegistrations; a failed
 //     script's state is closed, and the scripts that run again make the other mods' handlers again);
 //   - its classes (ee/EEClassRegistry.h): dropped; the kinds are the game's own again, or an earlier mod's;
-//   - its overrides of the game's marked functions (ee/EEModOverride.h): dropped; the game's own texts again;
+//   - its overrides of the game's marked functions (ee/EEModOverride.h): dropped; what lay under them again;
 //   - the writer and the reader of its own saved state (ee/EEModSavedState.h): dropped; neither is called again, and
 //     a save holds no bytes of the mod;
 //   - what its module asks of EEModHost after that: refused (mOn, mRegisterClass, mRegisterSaveLayout and

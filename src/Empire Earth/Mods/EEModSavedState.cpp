@@ -21,6 +21,16 @@ static std::vector<EEModOwnState> sOwnStates;
 // The mods of the save being loaded (EEModReadOwnStates), for EEModKeepSavedOwnStates
 static std::vector<EEModSavedMod> sSavedMods;
 
+// The registration of the mod inModID -> its index in sOwnStates, -1 when it has none
+static long EEModFindOwnState(const std::string& inModID)
+{
+    for (size_t i = 0; i < sOwnStates.size(); i++) {
+        if (PlatStrICmp(sOwnStates[i].mModID.c_str(), inModID.c_str()) == 0)
+            return (long)i;
+    }
+    return -1;
+}
+
 bool EEModHasOwnStates()
 {
     return !sOwnStates.empty();
@@ -29,11 +39,9 @@ bool EEModHasOwnStates()
 bool EEModRegisterOwnState(const std::string& inModID, EEModWriteStateFunction inWrite, EEModReadStateFunction inRead,
                            std::string& outWhy)
 {
-    for (size_t i = 0; i < sOwnStates.size(); i++) {
-        if (PlatStrICmp(sOwnStates[i].mModID.c_str(), inModID.c_str()) == 0) {
-            outWhy = "the mod registered its writer and its reader already";
-            return false;
-        }
+    if (EEModFindOwnState(inModID) >= 0) {
+        outWhy = "the mod registered its writer and its reader already";
+        return false;
     }
     EEModOwnState theState = {inModID, inWrite, inRead};
     sOwnStates.push_back(theState);
@@ -42,23 +50,17 @@ bool EEModRegisterOwnState(const std::string& inModID, EEModWriteStateFunction i
 
 void EEModDropOwnState(const std::string& inModID)
 {
-    for (size_t i = 0; i < sOwnStates.size(); i++) {
-        if (PlatStrICmp(sOwnStates[i].mModID.c_str(), inModID.c_str()) == 0) {
-            sOwnStates.erase(sOwnStates.begin() + i);
-            return;
-        }
-    }
+    const long theIndex = EEModFindOwnState(inModID);
+    if (theIndex >= 0)
+        sOwnStates.erase(sOwnStates.begin() + theIndex);
 }
 
 void EEModWriteOwnState(const std::string& inModID, std::vector<unsigned char>& outState)
 {
     outState.clear();
-    for (size_t i = 0; i < sOwnStates.size(); i++) {
-        if (PlatStrICmp(sOwnStates[i].mModID.c_str(), inModID.c_str()) == 0) {
-            sOwnStates[i].mWrite(outState);
-            return;
-        }
-    }
+    const long theIndex = EEModFindOwnState(inModID);
+    if (theIndex >= 0)
+        sOwnStates[theIndex].mWrite(outState);
 }
 
 void EEModReadOwnStates(const std::vector<EEModSavedMod>& inMods)

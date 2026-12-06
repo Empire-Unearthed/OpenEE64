@@ -15,9 +15,6 @@
 
 #include "ee/EEModSync.h"
 
-// The longest mod Id a stream carries (EEModManager::kLongestName: a longer one keeps its mod from running)
-static const size_t kLongestSyncedID = 64;
-
 static std::string EEModSyncTrim(const std::string& inText)
 {
     size_t theFirst = inText.find_first_not_of(" \t\r\n");
@@ -245,10 +242,13 @@ static bool EEModSyncReadFile(const std::string& inPath, std::string& outBytes, 
         return false;
     }
     const uint32_t theSize = PlatFileGetSize(theFile);
-    bool theOK = theSize != 0xFFFFFFFFu && theSize <= kLongestSyncedFile;
-    outWhy = theOK ? "" : (theSize == 0xFFFFFFFFu ? "its size cannot be read"
-                                                  : "it is longer than " + std::to_string(kLongestSyncedFile) + " bytes");
-    if (theOK) {
+    const std::string theTooLong = "it is longer than " + std::to_string(kLongestSyncedFile) + " bytes";
+    bool theOK = false;
+    if (theSize == 0xFFFFFFFFu)
+        outWhy = "its size cannot be read";
+    else if (theSize > kLongestSyncedFile)
+        outWhy = theTooLong;
+    else {
         outBytes.assign(theSize, '\0');
         uint32_t theRead = 0;
         theOK = theSize == 0 || (PlatFileRead(theFile, &outBytes[0], theSize, &theRead) && theRead == theSize);
@@ -259,7 +259,7 @@ static bool EEModSyncReadFile(const std::string& inPath, std::string& outBytes, 
         uint32_t theMoreRead = 0;
         if (theOK && PlatFileRead(theFile, &theMore, 1, &theMoreRead) && theMoreRead != 0) {
             theOK = false;
-            outWhy = "it is longer than " + std::to_string(kLongestSyncedFile) + " bytes";
+            outWhy = theTooLong;
         }
     }
     PlatFileClose(theFile);
@@ -312,7 +312,8 @@ void EEModSyncReadOwn(const std::vector<EEModSyncDeclaration>& inMods, std::vect
             for (size_t i = 0; i < theSynced.mFiles.size() && !theIsTwin; i++)
                 theIsTwin = EEModSyncSameIgnoringCase(theSynced.mFiles[i].mPath, *it);
             if (theIsTwin) {
-                outNotes.push_back(theMod.mID + ": " + *it + " differs from another file only by its letters' case: left out");
+                outNotes.push_back(theMod.mID + ": " + *it +
+                                   " differs from another file only by its letters' case: left out");
                 continue;
             }
             EEModSyncedFile theFile;

@@ -58,8 +58,9 @@
 //     override that adds to what F does (it runs F, then changes what F gave; or it does a case of its own and
 //     leaves the rest to F) calls F$next, so that it works over another mod's override as it does over the game's
 //     text; F$base is for an override that wants the game's own text whatever other mods run. F$next is a variable
-//     of the module, which its build defines and the game fills in before any override of the module can be
-//     called: declared as a pointer to a function of F$base's form, by the decorated name with "$next" after it:
+//     of the module, which its build defines and the game fills in once the module's EEModMain succeeded (NULL until
+//     then: an override the module itself calls from its static initialisers or its EEModMain finds F$next NULL):
+//     declared as a pointer to a function of F$base's form, by the decorated name with "$next" after it:
 //         extern "C" long (*EEThingSomethingNext)(EEThing* inThis, long inArg)
 //             __asm__(EE_MOD_DECORATED("?Something@EEThing@@QEAAJJ@Z$next", "_ZN7EEThing9SomethingEl$next"));
 //     An override that calls neither replaces F: what the mods before it in the load order made of F does not run.
@@ -81,8 +82,9 @@
 // functions through their slots). The module is not tied to a build of the game: its table names the functions,
 // and a build that marks them takes it.
 // Refused, each leaving the mod out with the reason in Mods\mods.log: a table that counts
-// overrides and holds none; a definition the table names that is not a marked function of this build; a cosmetic
-// mod's function that is not presentation.
+// overrides and holds none; a definition the table names that is not a marked function of this build; a function
+// the table names twice; an override without its F$next (a module not built as a mod's); a cosmetic mod's function
+// that is not presentation.
 //
 // THE MODS' CHECKSUM. What a mod's module overrides does not count in it: the mod's id and version stand
 // for its code (EEModManager::GetModsChecksum). The decorated names differ per platform (Microsoft's on Windows,

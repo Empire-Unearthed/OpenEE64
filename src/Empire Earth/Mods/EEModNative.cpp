@@ -285,7 +285,7 @@ static bool EEModHostReadSyncedFile(const EEMod& inMod, unsigned long inIndex, v
 {
     unsigned long theSize = 0;
     const bool theIsThere = EEModHostIsGiven(inMod, "a synced file") && EEModHostIsRunning(inMod) &&
-                            EEModReadSyncedFile(inMod.mID, inIndex, outData, outData != NULL ? inSize : 0, theSize);
+                            EEModReadSyncedFile(inMod.mID, inIndex, outData, inSize, theSize);
     if (outSize != NULL)
         *outSize = theIsThere ? theSize : 0;
     return theIsThere;

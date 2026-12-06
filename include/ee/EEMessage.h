@@ -44,8 +44,8 @@ public:
 // (EERegisterMessageClasses, ee/EEModJoin.h), a kind neither original game has; Art of Conquest's build registers its
 // own four as it starts (its Communications/EEMessage.cpp).
 // A mod's own kind is one byte, with no list of who has which: the games' kinds are 0x41..0xae (ee/EEMessageID.h;
-// Art of Conquest's own are 0xab..0xae), 0xfb..0xfd are kept for the mod layer (0xfc its civilization tags) and the
-// join package's datagrams are 0xfe and 0xff (ee/EEModJoinWire.h), so a mod's own takes one of 0xaf..0xfa. Two mods
+// Art of Conquest's own are 0xab..0xae), 0xfc is the mod layer's (its civilization tags) and the join package's
+// datagrams are 0xfe and 0xff (ee/EEModJoinWire.h), so a mod's own takes one of 0xaf..0xfb or 0xfd. Two mods
 // that register one kind are not refused: the later one's function makes it (the registry's log says so).
 // A mod's function for a game kind (0x4c, say) only changes how a received message of the kind is read: the game's
 // senders still build the game's own message (its bytes, its size), so a wider message of a game kind needs its

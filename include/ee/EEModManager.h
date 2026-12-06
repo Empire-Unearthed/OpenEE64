@@ -285,7 +285,7 @@ extern EEModManager gModManager;
 // classes its native module registered (ee/EEClassRegistry.h), its fields of the saved property store with their
 // values (ee/EEModProperties.h), its save layout (ee/EEModSaveLayout.h), the writer and the reader of its own saved
 // state (ee/EEModSavedState.h) and the slots of the marked functions its native module overrides
-// (ee/EEModOverride.h: the game's own texts again). The one call for a mod left out of this start
+// (ee/EEModOverride.h: what lay under them again). The one call for a mod left out of this start
 // (EEModManager::LeaveOut, a failed script: ee/EEModNative.h): a new kind of registration is dropped here.
 void EEModDropRegistrations(const std::string& inModID);
 

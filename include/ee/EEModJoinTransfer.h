@@ -41,8 +41,7 @@ class ReadBuffer;
 class WriteBuffer;
 }
 
-// The engine's two hooks set (EERegisterMessageClasses): with nothing to send or take they take only the kinds 0xfe and
-// 0xff, which the engine's factory drops anyway
+// The engine's two hooks set, when a simulation mod runs (EERegisterMessageClasses): they take the kinds 0xfe and 0xff
 void EEModInstallJoinTransfer();
 
 // The host: after a lobby join's answer to the player named inName (the lobby's name, in the game's form), the

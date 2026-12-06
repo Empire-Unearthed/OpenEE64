@@ -252,7 +252,7 @@ private:
 // so a run is the same on every system. The host's other datagrams (a tick) come every 350 ms, and the joining
 // player's side runs only as the host's datagrams come, as in the game.
 struct EEModJoinChannel {
-    EEModJoinChannel() : mSeed(1), mLoss(0), mRepeat(0), mDelay(20), mJitter(0), mLimit(120000) {}
+    EEModJoinChannel() : mSeed(1), mLoss(0), mRepeat(0), mDelay(20), mJitter(0), mLimit(kJoinAwaitLimit) {}
     uint32_t mSeed;
     unsigned mLoss;                 // percent of datagrams lost, each way
     unsigned mRepeat;               // percent sent twice

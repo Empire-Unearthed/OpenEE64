@@ -447,17 +447,16 @@ import native_mod
 AOC_MOD_NAME = data_mod.MOD["folder"]
 
 
-def native_head(folder, opt, includes=(), module="exe", src=None, options=None):
+def native_head(folder, opt, includes, module, src, options):
     """The compiler's command for a native module's unit, up to its files -> (the command, the INCLUDE variable): the
     game's own units' flags (the exe module's, or `module`'s: its view of the headers) for a module: no EE_STATIC (the
     engine's classes are imported, LLE_API), EE_MOD_NATIVE (EE_DATA imports the game's variables); the mod folder's
     headers, then `includes`. options: the module's own (native_mod.unit_options): its include folders, every member
     reachable for its C++ units (Access = all); a C unit (`src`) is standard C with the game's float model and the
     module's CFlags, none of the game's C++ dialect."""
-    options = options or {"access": False, "include": [], "cflags": []}
     folders = [f"/I{folder}", *[f"/I{d}" for d in (*includes, *options["include"])]]
     iflags, inc = verify.include_paths(None)
-    if src is not None and native_mod.is_c_unit(src):
+    if native_mod.is_c_unit(src):
         return [str(CLANG), "--target=x86_64-pc-windows-msvc", "/nologo", "/c", "/TC", "/GS-", "-MT", "-fwrapv",
                 "-ferror-limit=0", "-fno-color-diagnostics", *["/clang:" + f for f in clang_build.FLOAT_MODEL],
                 *opt.split(), "-DEE_MOD_NATIVE", *iflags, *folders,
@@ -541,7 +540,8 @@ class WindowsModule(native_mod.Platform):
         code_, log = run([str(LLD_LINK), "/nologo", "/DLL", "/INCREMENTAL:NO", "/OPT:REF", "/MACHINE:X64",
                           "/NODEFAULTLIB", "/DEBUG", f"/OUT:{dll.name}", f"/MAP:{name}.map", f"/PDB:{name}.pdb",
                           "/ERRORLIMIT:0", *[str(o) for o in objs], str(implib), *lib_paths(), *SDK_LIBS,
-                          *[x for x in self.options["libs.windows"] if x.lower() not in SDK_LIBS], *RUNTIME_LIBS], work)
+                          *[x for x in native_mod.link_libs(self.folder) if x.lower() not in SDK_LIBS],
+                          *RUNTIME_LIBS], work)
         log = "\n".join(l for l in log.splitlines() if "ignoring section .debug$S with unrecognized magic" not in l)
         (work / "link.log").write_text(log)
         if code_ or not dll.exists():

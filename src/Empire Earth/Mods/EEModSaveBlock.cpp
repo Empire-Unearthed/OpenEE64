@@ -38,7 +38,8 @@ long EEModWriteSaveBlock(FSFile& inFile)
         EEModPutText(theBody, theMod.mName);
         EEModPutText(theBody, theMod.mVersion);
         // (the mod's own saved state, as its module's writer gives it: ee/EEModSavedState.h. A block longer than
-        // kLongestBlock is not read: a state that would take this one there is left out)
+        // kLongestBlock is not read: a state that would take this one there is left out. The 8 is the state's
+        // length and the mods' count, both of which the block's length counts)
         std::vector<unsigned char> theState;
         EEModWriteOwnState(theMod.mID, theState);
         if (theBody.size() + theState.size() + 8 > kLongestBlock) {

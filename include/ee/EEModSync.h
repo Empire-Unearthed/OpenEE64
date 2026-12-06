@@ -11,8 +11,8 @@
 // name in which '*' stands for any run of characters, ending in an extension of its own ("*.eeai", "rules.txt").
 // A part holds letters, digits and the characters  ._-()[]+&',!#@=~ only (no '%', '$', quotes, braces, none a
 // system keeps for itself, no control character, nothing past ASCII), does not start with '.', and is no device
-// name of Windows; a path is at most kLongestSyncedPath bytes. The extension may not be one of code: what a program or a
-// script runs (EEModSyncIsCodeExtension: .dll, .exe, .lua, .bat ...). A mod.ini whose Sync breaks one of these rules
+// name of Windows; a path is at most kLongestSyncedPath bytes. The extension may not be one of code: what a program or
+// a script runs (EEModSyncIsCodeExtension: .dll, .exe, .lua, .bat ...). A mod.ini whose Sync breaks one of these rules
 // keeps its mod from running (EEMod::mProblem says why). A cosmetic mod's Sync is not read (nothing of a cosmetic mod
 // changes a game).
 //
@@ -63,10 +63,13 @@ static const size_t kMostSyncedFiles = 256;
 static const size_t kMostSyncedBytes = 2u << 20;
 static const size_t kLongestSyncedFile = 1u << 20;
 static const size_t kLongestSyncedPath = 200;
+// The longest mod Id a stream carries (EEModManager::kLongestName: a longer one keeps its mod from running)
+static const size_t kLongestSyncedID = 64;
 // The longest stream a host can send: the bytes, and each file's path, size, digest and carried byte, and each mod's
 // id and file count (EEModSyncEncode)
 static const size_t kLongestSyncedStream =
-    kMostSyncedBytes + kMostSyncedFiles * (2 + kLongestSyncedPath + 4 + 8 + 1) + 4 + kMostSyncedFiles * (1 + 255 + 4);
+    kMostSyncedBytes + kMostSyncedFiles * (2 + kLongestSyncedPath + 4 + 8 + 1) + 4 +
+    kMostSyncedFiles * (1 + kLongestSyncedID + 4);
 
 // A synced file: its path below its mod's folder ('/' between parts), its bytes, their digest
 struct EEModSyncedFile {

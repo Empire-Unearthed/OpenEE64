@@ -399,13 +399,13 @@ void NESynchronousClient::ProcessMessage(NEMessage* inMessage)
     }
 }
 
+// DEVIATION (mods' synced files): when set, shown each datagram received before the factory, true when it took it
+// (the join package's kinds 0xfe and 0xff: Mods/EEModJoinTransfer.cpp). NULL until the game sets it.
+bool (*gNEClientDatagramHook)(NEConnection* inConnection, const unsigned char* inData, unsigned long inSize) = NULL;
+
 // FUNCTION: LLE 0x10046cdf
 // Client receive thread: reads game packets and file transfers, reports a lost connection after 75 s silence
 // (warning every 10 s before)
-// DEVIATION (mods' synced files): when set, shown each datagram received before the factory, true when it took it
-// (the join package's kinds 0xfe and 0xff: Mods/EEModJoinTransfer.cpp). NULL until the game sets it.
-bool (*gNEClientDatagramHook)(NEConnection* inConnection, unsigned char* ioData, unsigned long inSize) = NULL;
-
 unsigned long NESynchronousClient::Receive(void* inClientObject)
 {
     bool theExit = false;

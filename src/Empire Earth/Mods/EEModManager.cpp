@@ -530,7 +530,7 @@ void EEModDropRegistrations(const std::string& inModID)
     EEModDropCivilizations(inModID);     // its script's civilization tags and traits
     EEModDropSaveLayout(inModID);        // its native module's save layout: the game writes its own again
     EEModDropOwnState(inModID);          // its native module's writer and reader of its own saved state
-    EEModDropOverrides(inModID);         // its native module's overrides: the game's own texts again (ee/EEModOverride.h)
+    EEModDropOverrides(inModID);         // its module's overrides: what lay under them again (ee/EEModOverride.h)
 }
 
 std::vector<std::string> EEMod::GetRoots() const

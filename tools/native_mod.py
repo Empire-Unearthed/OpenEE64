@@ -2,10 +2,10 @@
 """A mod's native module, one step for every platform: the Art of Conquest mod's (src/Art of Conquest/Mod) is built
 with it by tools/build.py on Windows and by tools/xbuild.py on Linux and macOS.
 
-What the step is, on each platform alike: the module's own units (every .cpp of the mod folder, its mod.ini's [Mod]
-Native naming the module); the texts of the game's marked functions in the source tree its build description names
-(module.build's Overrides: tools/override_texts.py); its override table (tools/override_entry.py); the program it is
-for (EEModProgram, read by src/Empire Earth/Mods/EEModNative.cpp); then the mod's other files copied beside the
+What the step is, on each platform alike: the module's own units (every .cpp and .c of the mod folder, its mod.ini's
+[Mod] Native naming the module); the texts of the game's marked functions in the source tree its build description
+names (module.build's Overrides: tools/override_texts.py); its override table (tools/override_entry.py); the program it
+is for (EEModProgram, read by src/Empire Earth/Mods/EEModNative.cpp); then the mod's other files copied beside the
 module into <out>/mods/<its folder>.
 
 What a platform gives it (a Platform): how a unit is compiled and its IR emitted (the compiler and its flags), the
@@ -104,7 +104,7 @@ def native_description(folder):
 def unit_options(folder):
     """How the native module of the mod folder `folder` compiles its own units, from its build description ->
     {"access": its C++ units reach every member, "include": its include folders (absolute), "cflags": its C units'
-    own flags, "libs.windows": the Windows libraries it links besides the game's}; exits on an Access other than all."""
+    own flags}; exits on an Access other than all."""
     folder = pathlib.Path(folder)
     description = native_description(folder)
     access = description.get("access", "").lower()
@@ -113,9 +113,14 @@ def unit_options(folder):
     return {"access": access == "all",
             "include": [str((folder / d.strip()).resolve()) for d in description.get("include", "").split(",")
                         if d.strip()],
-            "cflags": description.get("cflags", "").split(),
-            "libs.windows": [x.strip() if x.strip().lower().endswith(".lib") else x.strip() + ".lib"
-                             for x in description.get("libs.windows", "").split(",") if x.strip()]}
+            "cflags": description.get("cflags", "").split()}
+
+
+def link_libs(folder):
+    """The Windows libraries the native module of the mod folder `folder` links besides the game's, from its build
+    description (Libs.windows = a, b: a.lib, b.lib)"""
+    return [x.strip() if x.strip().lower().endswith(".lib") else x.strip() + ".lib"
+            for x in native_description(folder).get("libs.windows", "").split(",") if x.strip()]
 
 
 def is_c_unit(src):
@@ -298,7 +303,8 @@ def compile_units(plat, work, name, sources, jobs, scan=True, includes=None, vie
         src = pathlib.Path(src)
         inc = (includes or {}).get(src, ())
         view = (views or {}).get(src, "exe")
-        obj = src.with_suffix(plat.obj_suffix) if includes and src in includes else work / (object_name(src) + plat.obj_suffix)
+        obj = (src.with_suffix(plat.obj_suffix) if includes and src in includes
+               else work / (object_name(src) + plat.obj_suffix))
         ir = obj.with_suffix(".ll")
         text = None
         tables = []

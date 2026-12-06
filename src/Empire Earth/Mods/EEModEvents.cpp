@@ -818,30 +818,30 @@ static bool EEModIsEditingScenario()
     return EEModIsInScenarioEditor() && !gWorld.mGameScreenActive;
 }
 
-// No test of gLoadingSavedGame in the two: the game announces them where its load is over and the flag false again
-// (it is set while a scenario or a campaign loads too: ee/EEModEvents.h). The handlers run under the world's write
-// lock, which is not taken twice by one thread: it is taken here unless the caller holds it
-void EEModAnnounceGameStarted(bool inLocked)
+// game_started or game_loaded (inName): not while the scenario editor edits its world (nor for a file it loads back
+// into it: its quick load, its scenario after a test). The handlers run under the world's write lock, which is not
+// taken twice by one thread: it is taken here unless the caller holds it
+static void EEModAnnounceGameBegins(const char* inName, bool inLocked)
 {
     if (EEModIsEditingScenario())
         return;
     if (!inLocked)
         gWorld.mLock->WriteLock();
-    EEModFireEvent("game_started");
+    EEModFireEvent(inName);
     if (!inLocked)
         gWorld.mLock->WriteUnlock();
 }
 
+// No test of gLoadingSavedGame in the two: the game announces them where its load is over and the flag false again
+// (it is set while a scenario or a campaign loads too: ee/EEModEvents.h)
+void EEModAnnounceGameStarted(bool inLocked)
+{
+    EEModAnnounceGameBegins("game_started", inLocked);
+}
+
 void EEModAnnounceGameLoaded(bool inLocked)
 {
-    // (nor for a file the scenario editor loads back into its world: its quick load, its scenario after a test)
-    if (EEModIsEditingScenario())
-        return;
-    if (!inLocked)
-        gWorld.mLock->WriteLock();
-    EEModFireEvent("game_loaded");
-    if (!inLocked)
-        gWorld.mLock->WriteUnlock();
+    EEModAnnounceGameBegins("game_loaded", inLocked);
 }
 
 // No test of gLoadingSavedGame: nothing is saved while a game loads. The scenario editor's saves are announced too

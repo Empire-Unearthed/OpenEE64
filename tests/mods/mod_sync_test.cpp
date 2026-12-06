@@ -296,7 +296,7 @@ static void TestOwnAndStream()
     std::string theWhy;
     CHECK(EEModSyncDecode(theStream, theReceived, theWhy));
     CHECK(theReceived.size() == 1 && theReceived[0].mFiles.size() == theHost[0].mFiles.size());
-    // (sent: ritter, which he has otherwise, and haendler, which he lacks; fuchs, empty and computer he has)
+    // (sent: ritter, which he has otherwise, and haendler, which he lacks; fuchs, its copy, empty and computer he has)
     size_t theCarried = 0;
     for (size_t f = 0; f < theReceived[0].mFiles.size(); f++)
         theCarried += theReceived[0].mFiles[f].mIsCarried ? 1 : 0;
@@ -489,14 +489,12 @@ static void TestOwnAndStream()
             bool theKnown = true;
             for (size_t f = 0; f < theSet[0].mFiles.size(); f++) {
                 const EEModSyncedFile& theFile = theSet[0].mFiles[f];
-                const EEModSyncedFile* theHosts = FindFile(theHost, theFile.mPath);
-                const EEModSyncedFile* theOwn = FindFile(thePlayer, theFile.mPath);
                 bool theIsOne = false;
                 for (size_t k = 0; k < theHost[0].mFiles.size(); k++)
                     theIsOne = theIsOne || theHost[0].mFiles[k].mBytes == theFile.mBytes;
                 for (size_t k = 0; k < thePlayer[0].mFiles.size(); k++)
                     theIsOne = theIsOne || thePlayer[0].mFiles[k].mBytes == theFile.mBytes;
-                theKnown = theKnown && (theIsOne || theHosts != NULL || theOwn != NULL);
+                theKnown = theKnown && theIsOne;
             }
             CHECK(theKnown);
         }
@@ -535,7 +533,7 @@ static void TestLimits()
     theMore.mPath = "d/zzz.txt";
     theOver[0].mFiles.push_back(theMore);
     CHECK(!EEModSyncDecode(EEModSyncEncode(theOver, NULL), theBack, theWhy));
-    // (bytes over the limit in all: two files each under a file's limit)
+    // (bytes over the limit in all: three files each at a file's limit are refused, two are taken)
     std::vector<EEModSyncedMod> theHeavy(1);
     theHeavy[0].mID = "heavy";
     for (int i = 0; i < 3; i++) {

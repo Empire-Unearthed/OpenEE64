@@ -1,7 +1,5 @@
 // EEModJoin: the mods of a game with other players (new unit, not in the original game; ee/EEModJoin.h).
 #include <windows.h>
-#include <stdio.h>
-#include <string.h>
 #include <stdint.h>
 #include <string>
 #include <vector>
@@ -10,8 +8,6 @@
 
 #include "lle/LowLevelEngine.h"
 #include "lle/NEMessage.h"
-#include "lle/NEMessageID.h"
-#include "lle/NESynchronousCommunications.h"
 
 #include "ee/EEMessage.h"
 #include "ee/EEClassRegistry.h"
@@ -52,11 +48,12 @@ void EERegisterMessageClasses()
 {
     // (only when a simulation mod runs this start: with none the kind is the original's, which the game's factory
     // alone makes, and a retail player's game may be in this one. The running mods were fixed before this by
-    // EEModDatabase::Start, which runs EEModManager::Startup ahead of the registrations)
-    if (EEModRunsSimulation())
+    // EEModDatabase::Start, which runs EEModManager::Startup ahead of the registrations; and the engine's datagram
+    // hooks stay unset)
+    if (EEModRunsSimulation()) {
         gMessageClasses.RegisterOwn(kMessageCivilizationTags, EEModBuildTagsMessage);
-    // (always: with no package to send or take, the hooks take only kinds no factory makes, ee/EEModJoinTransfer.h)
-    EEModInstallJoinTransfer();
+        EEModInstallJoinTransfer();   // (the join package's datagrams, ee/EEModJoinTransfer.h)
+    }
 }
 
 void EEModEndHostSettings()
