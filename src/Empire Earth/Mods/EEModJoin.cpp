@@ -21,6 +21,7 @@
 #include "ee/EEModCivilizations.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModJoin.h"
+#include "ee/EEModCommands.h"
 #include "ee/EEJoinIdentity.h"
 #include "ee/wonapi/WONBuffer.h"
 #include "platform/PlatString.h"
@@ -261,6 +262,14 @@ static NEMessage* EEModBuildSettingsMessage(unsigned char* inMemory)
     return new EEMModSettings(inMemory);
 }
 
+static NEMessage* EEModBuildModCommandMessage(unsigned char* inMemory)
+{
+    // (as the settings message: the original's kind again once every simulation mod is left out)
+    if (!EEModRunsSimulation())
+        return EEMessage::BuildEEMessage(inMemory);
+    return EEModBuildCommandMessage(inMemory);
+}
+
 static NEMessage* EEModBuildTagsMessage(unsigned char* inMemory)
 {
     // (as the settings message: the original's kind again once every simulation mod is left out)
@@ -277,6 +286,7 @@ void EERegisterMessageClasses()
     if (EEModRunsSimulation()) {
         gMessageClasses.RegisterOwn(kMessageModSettings, EEModBuildSettingsMessage);
         gMessageClasses.RegisterOwn(kMessageCivilizationTags, EEModBuildTagsMessage);
+        gMessageClasses.RegisterOwn(kMessageModCommand, EEModBuildModCommandMessage);
     }
 }
 

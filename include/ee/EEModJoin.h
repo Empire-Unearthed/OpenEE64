@@ -59,8 +59,9 @@ class WriteBuffer;
 
 // The mod layer's messages (EERegisterMessageClasses registers them with the game's message kinds, ee/EEMessage.h):
 // the last of the game's range 0x41..0xfd, kinds neither original game sends or knows. The host's settings for a
-// joining player (below); a player's made civilization's tags (ee/EEModCivilizations.h)
-enum { kMessageModSettings = 0xfd, kMessageCivilizationTags = 0xfc };
+// joining player (below); a player's made civilization's tags (ee/EEModCivilizations.h); a mod's command
+// (ee/EEModCommands.h)
+enum { kMessageModSettings = 0xfd, kMessageCivilizationTags = 0xfc, kMessageModCommand = 0xfb };
 
 // The host: its running simulation mods' settings that apply at once sent to the player of the slot inSlot -> how
 // many messages (0 when it has none: nothing is sent)

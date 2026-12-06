@@ -252,6 +252,7 @@
 #include "ee/EEModPlayers.h"
 #include "ee/EEModProperties.h"
 #include "ee/EEModUI.h"
+#include "ee/EEModCommands.h"
 #include "ee/EEUnitRoles.h"
 
 #include "lua.h"
@@ -1918,6 +1919,60 @@ static int EEModScript_On(lua_State* inState)
     return 0;
 }
 
+// ee.command("name", function(player, ...) end): the handler of the mod's command "name", run in the game's tick on
+// every machine when a player sends it (ee.ui.send), with the sending player's number and the values it carries
+// (ee/EEModCommands.h). A simulation mod's alone, asked while its scripts first run
+static int EEModScript_Command(lua_State* inState)
+{
+    const char* theName = luaL_checkstring(inState, 1);
+    luaL_checktype(inState, 2, LUA_TFUNCTION);
+    if (!EEModScriptIsFirstRun())
+        return luaL_error(inState, "ee.command(\"%s\") from a handler: a mod declares its commands while its scripts "
+                          "first run", theName);
+    if (!sRunningMod->mIsSimulation)
+        return luaL_error(inState, "ee.command(\"%s\"): a cosmetic mod has no commands (it may run on one machine of "
+                          "a game and not on another): Kind = simulation in its mod.ini", theName);
+    lua_pushvalue(inState, 2);
+    const int theReference = luaL_ref(inState, LUA_REGISTRYINDEX);
+    std::string theError;
+    if (!EEModAddCommand(sRunningMod->mID, theName, inState, theReference, theError)) {
+        luaL_unref(inState, LUA_REGISTRYINDEX, theReference);
+        return luaL_error(inState, "ee.command(\"%s\"): %s", theName, theError.c_str());
+    }
+    gModManager.Log("%s: has the command %s", sRunningMod->mFolder.c_str(), theName);
+    return 0;
+}
+
+void EEModCallCommand(void* inState, int inReference, const std::string& inModID, const char* inLabel, long inPlayer,
+                      const std::vector<EEModCommandValue>& inValues)
+{
+    const EEMod* theMod = gModManager.FindActive(inModID);
+    if (theMod == NULL)
+        return;
+    EEModScriptRun theRun(theMod, inLabel);
+    lua_State* theState = (lua_State*)inState;
+    const int theTop = lua_gettop(theState);
+    lua_rawgeti(theState, LUA_REGISTRYINDEX, inReference);
+    lua_pushinteger(theState, (lua_Integer)inPlayer);
+    for (size_t i = 0; i < inValues.size(); i++) {
+        const EEModCommandValue& theValue = inValues[i];
+        if (theValue.mKind == EEModCommandValue::kWhole)
+            lua_pushinteger(theState, (lua_Integer)theValue.mValue);
+        else if (theValue.mKind == EEModCommandValue::kNumber)
+            lua_pushnumber(theState, (lua_Number)theValue.mValue);
+        else if (theValue.mKind == EEModCommandValue::kYesNo)
+            lua_pushboolean(theState, theValue.mValue != 0.0);
+        else
+            lua_pushlstring(theState, theValue.mText.data(), theValue.mText.size());
+    }
+    if (lua_pcall(theState, 1 + (int)inValues.size(), 0, 0) != LUA_OK) {
+        const char* theProblem = lua_tostring(theState, -1);
+        gModManager.Log("%s: its handler of %s failed: %s", theMod->mFolder.c_str(), inLabel,
+                        theProblem != NULL ? theProblem : "?");
+    }
+    lua_settop(theState, theTop);
+}
+
 // A question's whole answer, the range the game takes: its long as the original has it, 32 bits, on every platform (a
 // long of 64 bits would take answers a long of 32 refuses, and the players of one game would differ)
 static const lua_Integer kWholeAnswerLeast = -2147483647 - 1;
@@ -2109,7 +2164,8 @@ static int EEModScript_UIOn(lua_State* inState)
         return luaL_error(inState, "ee.ui.on(\"%s\", \"%s\") from a handler: a mod asks for its events while its "
                           "scripts first run", theTarget, theWhat);
     EEModUIHandler theHandler;
-    theHandler.mIsForm = strcmp(theWhat, "open") == 0 || strcmp(theWhat, "close") == 0;
+    theHandler.mIsForm = strcmp(theWhat, "open") == 0 || strcmp(theWhat, "close") == 0 ||
+                         strcmp(theWhat, "command") == 0;
     std::string theError;
     if (!EEModUIFindTrigger(theWhat, theHandler.mIsForm, theHandler.mTrigger, theError))
         return luaL_error(inState, "ee.ui.on(\"%s\"): %s", theTarget, theError.c_str());
@@ -2315,6 +2371,50 @@ static int EEModScript_UIRaise(lua_State* inState)
     return 0;
 }
 
+// ee.ui.send("name", ...): this machine's player sends the mod's command "name" with up to five values, each a whole
+// number, a number, true / false or a text (ee/EEModCommands.h). Its handler (ee.command) runs in a tick to come, on
+// every machine of the game
+static int EEModScript_UISend(lua_State* inState)
+{
+    const char* theName = luaL_checkstring(inState, 1);
+    EEModCheckUIHandler(inState, "ee.ui.send");
+    std::vector<EEModCommandValue> theValues;
+    const int theTop = lua_gettop(inState);
+    for (int i = 2; i <= theTop; i++) {
+        EEModCommandValue theValue;
+        theValue.mValue = 0.0;
+        if (lua_isboolean(inState, i)) {
+            theValue.mKind = EEModCommandValue::kYesNo;
+            theValue.mValue = lua_toboolean(inState, i) ? 1.0 : 0.0;
+        } else if (lua_isinteger(inState, i)) {
+            const lua_Integer theWhole = lua_tointeger(inState, i);
+            if (theWhole < INT32_MIN || theWhole > INT32_MAX)
+                return luaL_error(inState, "ee.ui.send(\"%s\"): a whole number is from -2147483648 to 2147483647",
+                                  theName);
+            theValue.mKind = EEModCommandValue::kWhole;
+            theValue.mValue = (double)theWhole;
+        } else if (lua_type(inState, i) == LUA_TNUMBER) {
+            const lua_Number theNumber = lua_tonumber(inState, i);
+            if (!(theNumber >= -DBL_MAX && theNumber <= DBL_MAX))
+                return luaL_error(inState, "ee.ui.send(\"%s\"): a number is finite", theName);
+            theValue.mKind = EEModCommandValue::kNumber;
+            theValue.mValue = (double)theNumber;
+        } else if (lua_type(inState, i) == LUA_TSTRING) {
+            size_t theLength = 0;
+            const char* theText = lua_tolstring(inState, i, &theLength);
+            theValue.mKind = EEModCommandValue::kText;
+            theValue.mText.assign(theText, theLength);
+        } else
+            return luaL_error(inState, "ee.ui.send(\"%s\"): a command carries whole numbers, numbers, true / false "
+                              "and texts, not a %s", theName, luaL_typename(inState, i));
+        theValues.push_back(theValue);
+    }
+    std::string theError;
+    if (!EEModSendCommand(sRunningMod->mID, theName, theValues, theError))
+        return luaL_error(inState, "ee.ui.send(\"%s\"): %s", theName, theError.c_str());
+    return 0;
+}
+
 // ee.ui.player(): the number of the player this machine watches, nil when no game is in play
 static int EEModScript_UIPlayer(lua_State* inState)
 {
@@ -2341,6 +2441,7 @@ static const luaL_Reg kUIFunctions[] = {
     {"alert", EEModScript_UIAlert},
     {"top_button", EEModScript_UITopButton},
     {"raise", EEModScript_UIRaise},
+    {"send", EEModScript_UISend},
     {"player", EEModScript_UIPlayer},
     {NULL, NULL}};
 
@@ -3888,6 +3989,8 @@ static lua_State* EEModNewState(const EEMod& inMod)
     lua_setfield(theState, -2, "mods");
     lua_pushcfunction(theState, EEModScript_On);
     lua_setfield(theState, -2, "on");
+    lua_pushcfunction(theState, EEModScript_Command);
+    lua_setfield(theState, -2, "command");
     lua_newtable(theState);
     lua_pushcfunction(theState, EEModScript_StoreGet);
     lua_setfield(theState, -2, "get");
@@ -4004,6 +4107,7 @@ static int EEModScript_RunAll(lua_State* inState)
 void EEModCloseScripts()
 {
     EEModDropScriptHandlers();
+    EEModDropCommands();   // (their handlers are functions of the states)
     for (std::map<std::string, lua_State*>::iterator it = sStates.begin(); it != sStates.end(); ++it)
         lua_close(it->second);
     sStates.clear();

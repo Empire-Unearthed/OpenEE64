@@ -63,6 +63,7 @@
 #include "ee/EEUIManager.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModUI.h"
+#include "ee/EEModCommands.h"
 
 #include "EEModDatabase.h"
 #include "EEModTable.h"
@@ -89,9 +90,13 @@ static const EEModUITrigger kControlTriggers[] = {
     {"over", kControlTriggerMouseOver},
     {"out", kControlTriggerMouseOut},
 };
+// "command": no event of the game's tables, but the form's update (UIForm::CopyData, each time the form is drawn),
+// which runs the handlers only after a command of their mod has run in the game (ee/EEModCommands.h)
+static const unsigned long kModUIFormCommand = 0x1000;
 static const EEModUITrigger kFormTriggers[] = {
     {"open", kUIEventFormOpen},
     {"close", kUIEventFormClose},
+    {"command", kModUIFormCommand},
 };
 
 bool EEModUIFindTrigger(const std::string& inWhat, bool inIsForm, unsigned long& outTrigger, std::string& outError)
@@ -375,6 +380,7 @@ struct EEModUIEventGroup {
     unsigned long mTrigger;
     unsigned long mGameEvent;             // the game's own event id, 0 for none
     bool mAlerts;                         // the main game form's open: the alerts put as raised
+    long mCommandGroup;                   // a form's open: the place of its "command" group, -1 for none
     std::vector<unsigned long> mHandlers; // places in sHandlers
 };
 static std::vector<EEModUIEventGroup> sGroups;   // by place: the event id kModUIEventFirst + the place
@@ -390,6 +396,7 @@ static EEModUIEventGroup& EEModUIGroupFor(bool inIsForm, double inOwner, unsigne
     theGroup.mTrigger = inTrigger;
     theGroup.mGameEvent = 0;
     theGroup.mAlerts = false;
+    theGroup.mCommandGroup = -1;
     sGroups.push_back(theGroup);
     return sGroups.back();
 }
@@ -461,13 +468,22 @@ void EEModUIWriteEvents()
             EEModUIGroupFor(true, (double)kFormMainGame, kUIEventFormOpen).mAlerts = true;
             break;
         }
+    // (a form's "command" handlers are set going by its open: its update event is ours from then on)
+    for (unsigned long i = 0; i < sGroups.size(); i++)
+        if (sGroups[i].mIsForm && sGroups[i].mTrigger == kModUIFormCommand) {
+            const double theOwner = sGroups[i].mOwner;
+            EEModUIGroupFor(true, theOwner, kUIEventFormOpen).mCommandGroup = (long)i;
+        }
     for (unsigned long i = 0; i < sGroups.size(); i++) {
         std::string theError;
+        if (sGroups[i].mIsForm && sGroups[i].mTrigger == kModUIFormCommand)
+            continue;   // (no row: its form's open group names it)
         if (!EEModUIWriteGroup(sGroups[i], i, theError)) {
             gModManager.Log("the mods' event %lu (%s %.0f) is left out: %s", i, sGroups[i].mIsForm ? "form" : "control",
                             sGroups[i].mOwner, theError.c_str());
             sGroups[i].mHandlers.clear();
             sGroups[i].mAlerts = false;
+            sGroups[i].mCommandGroup = -1;
             continue;
         }
         for (size_t j = 0; j < sGroups[i].mHandlers.size(); j++) {
@@ -481,6 +497,38 @@ void EEModUIWriteEvents()
 }
 
 // ---- the screens
+
+// A form's update while it is drawn: its "command" handlers, each run once a command of its mod has run in the game
+// since it last looked (the count of the mod's commands, ee/EEModCommands.h)
+class EEModUICommandEvent : public UIEvent {
+public:
+    EEModUICommandEvent(unsigned long inPlace) : mPlace(inPlace)
+    {
+        const EEModUIEventGroup& theGroup = sGroups[inPlace];
+        for (size_t i = 0; i < theGroup.mHandlers.size(); i++)
+            this->mSeen.push_back(EEModCommandsRun(sHandlers[theGroup.mHandlers[i]].mModID));
+    }
+    virtual long ProcessEvent(UIForm* inForm, UIEntity* inEntity)
+    {
+        if (this->mPlace >= sGroups.size())
+            return kErrorOK;
+        const EEModUIEventGroup& theGroup = sGroups[this->mPlace];
+        for (size_t i = 0; i < theGroup.mHandlers.size() && i < this->mSeen.size(); i++) {
+            if (theGroup.mHandlers[i] >= sHandlers.size())
+                continue;
+            const EEModUIHandler& theHandler = sHandlers[theGroup.mHandlers[i]];
+            const unsigned long theRun = EEModCommandsRun(theHandler.mModID);
+            if (theRun == this->mSeen[i])
+                continue;
+            this->mSeen[i] = theRun;
+            EEModCallUIHandler(theHandler);
+        }
+        return kErrorOK;
+    }
+
+    unsigned long mPlace;
+    std::vector<unsigned long> mSeen;   // by handler: the count of its mod's commands when it last ran
+};
 
 // The mods' event of a trigger: the game's own event first, then the handlers
 class EEModUIEvent : public UIEvent {
@@ -511,6 +559,11 @@ public:
         if (this->mPlace >= sGroups.size())
             return theResult;
         const EEModUIEventGroup& theGroup = sGroups[this->mPlace];
+        if (theGroup.mCommandGroup >= 0 && inForm != NULL) {
+            UIEvent* theUpdate = new EEModUICommandEvent((unsigned long)theGroup.mCommandGroup);
+            inForm->SetFormUpdateEvent(theUpdate);
+            theUpdate->Dereference();
+        }
         if (theGroup.mAlerts)
             for (size_t i = 0; i < sAlerts.size(); i++)
                 if (sAlerts[i].mLine == kModUIAlert)
