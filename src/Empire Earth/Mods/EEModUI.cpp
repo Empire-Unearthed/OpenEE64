@@ -1405,7 +1405,7 @@ private:
         }
         return std::string();
     }
-    // A texture as the image controls load theirs (UIControlsTable::CreateBitmap), each loaded once
+    // A texture as the image controls load theirs (UIControlsTable::CreateBitmap), each loaded once and referenced
     GETexture* LoadTexture(const std::string& inName)
     {
         for (size_t i = 0; i < this->mTextures.size(); i++)
@@ -1431,6 +1431,9 @@ private:
             theTexture->SetStageMipFilterMode(kMipFilterPoint, -1);
             theTexture->SetStageMipMapBias(-0.75f, -1);
             theTexture->SetStageTextureAddressingMode(kAddressingClamp, -1);
+            // held while the control is: the manager lets a texture go with the last reference outside it, which
+            // the layers' bitmaps give up each time they are made anew
+            theTexture->Reference();
         }
         this->mTextures.push_back(std::make_pair(inName, theTexture));
         return theTexture;
