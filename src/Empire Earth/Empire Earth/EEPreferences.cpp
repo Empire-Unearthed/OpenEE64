@@ -61,7 +61,11 @@ EEGameSettings::EEGameSettings()
     this->mMaxNumberOfSounds = 1.0f;
     this->mUnitScaleFactor = 1.0f;
     this->mZoomLock = 1.0f;
+#ifdef __ANDROID__
+    this->mZoomStyle = 2;   // DEVIATION (Android): the isometric zoom, which looks down 35 degrees at every zoom
+#else
     this->mZoomStyle = 0;
+#endif
     this->mScreenMode = 1;
     this->mGameBitDepth = 16;
     this->mGameWindowHeight = 600;
@@ -89,7 +93,11 @@ EEGameSettings::EEGameSettings()
     this->mL5BC = 1;
     this->mAnimationSmoothing = true;
     this->mDisplayClouds = true;
+#ifdef __ANDROID__
+    this->mShadowQuality = 0;   // DEVIATION (Android): no sun shadows by default (see EEGraphicsEffects.cpp)
+#else
     this->mShadowQuality = 2;   // DEVIATION: was mDisplayShadows = true (EEGamePreferences.h); the sun shadows
+#endif
     this->mDisplayBattlefieldAmbients = true;
     this->mB5C6 = false;
     this->mUnitLighting = true;

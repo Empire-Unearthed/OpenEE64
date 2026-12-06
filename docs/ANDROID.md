@@ -57,21 +57,22 @@ Everything else is `#ifdef __ANDROID__`, or Android-only files.
 * **Pointer speed** (`RTSMouse.cpp`, `EEAndroidPointerSpeed`). The touch controls move the pointer as the original
   moved it for a mouse's raw motion: (bounds over desktop × Mouse Sensitivity + 1/16) × 4 per pixel. This is the feel
   of the empire_earth_next port.
-* **Camera** (`EECameraControl.cpp`). The original's 30-degree horizontal field of view is far too narrow on a wide
-  phone. On Android the vertical field of view is the one a 0.80 rad horizontal field gives at 1920x1080, widened
-  to the screen's shape, and the pitch is a steady 35 degrees at every zoom.
-* **3D effects** (`GXEffects.cpp`). Antialiasing, occlusion, per-pixel light, sun shadows and fire light are off.
-  They lost the GPU device on a Mali-G76 as a game's first frames were drawn.
+* **Camera** (`EECameraControl.cpp`, `EEPreferences.cpp`). Settings, not fixed values (see `docs/DEVIATIONS.md`).
+  config.ini `[Game]` `Wide View` is 1 by default on Android: the vertical field of view a 0.80 rad horizontal field
+  gives at 1920x1080, widened to the screen's shape. Hor+ would crop a phone's height, which makes some players sick.
+  Set it to 0 for Hor+, as on every other platform. `ZoomStyle` defaults to 2, the isometric zoom, which looks down
+  35 degrees at every zoom.
+* **3D effects** (`EEGraphicsEffects.cpp`, `EEPreferences.cpp`). Their config.ini defaults are 0 on Android:
+  Anti Aliasing, Ambient Occlusion, Pixel Lighting, Fire Light, Shadow Quality. They lost the GPU device on a
+  Mali-G76 as a game's first frames were drawn. config.ini lists them, and a player can turn each on.
 * **Surface lifetime** (`GX.cpp`). Android destroys and recreates the `ANativeWindow` when the app goes to the
   background and on restarts, so the surface is looked up again on every present.
   - It is made again when the window changed, or when getting a frame fails.
   - Before this, a stale surface left a black screen after the player came back to the app.
 * **Orientation**. Landscape only (`SDL_HINT_ORIENTATIONS`). SDL otherwise allows every orientation for a resizable
   window, which gave a portrait window when the phone was held upright at start.
-* **Focus loss** (`EEUserInterface.cpp`). The game isn't minimised on Android: the editor's dialogs take focus, and
-  minimising sent the player to the home screen.
-* **Audio** (`Mixer.cpp`). `PIMIsValid` does not open and close a stream: an AAudio stream closed at once races its
-  callback thread and aborts.
+* **Focus loss** (`PlatWindow.cpp`). `PlatWindowMinimizeInBackground` does nothing on Android: the editor's dialogs
+  take focus, and minimising sent the player to the home screen.
 * **Logging**. stdout and stderr go to logcat (tag `EE`), together with an abort's call stack and the renderer's
   `GXLog`.
 * **Lockstep**. `-fsigned-char`: AArch64 Android makes a plain `char` unsigned, while x86-64 makes it signed. The
@@ -123,7 +124,8 @@ adb push EE_Setup.exe /sdcard/Android/data/net.openee64.game/files/
 ```
 
 Art of Conquest's native module is in the APK as `lib/arm64-v8a/libmod_aoc.so`: Android loads code only from the
-app's lib folder, so `PlatLibraryOpen` falls back to that name when the mod folder's copy cannot be opened.
+app's lib folder, so `PlatLibraryOpen` falls back to that name when the mod folder's copy cannot be opened. A mod's
+native module therefore has to be built into the APK: a mod installed later cannot bring one on Android.
 
 ### A personal APK with the data in it
 

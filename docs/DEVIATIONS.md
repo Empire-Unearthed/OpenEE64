@@ -15,7 +15,12 @@ is not listed (it goes back to the original's behaviour).
 - **What we do:** the angle is widened to keep 4:3's vertical coverage at the view's aspect,
   `fov' = 2 * atan(tan(fov / 2) * aspect / (4 / 3))`. The view's height sets the scale; a wider view shows more at the
   sides and nothing is stretched. The viewport builds its planes from the angle, so its culling widens with it.
-- **Off switch:** none.
+- **Wide View (Android).** config.ini `[Game]` `Wide View=1` (`EEFieldOfView`) uses a different angle: the vertical
+  field a 0.80 rad horizontal angle gives at 16:9, widened to the view's shape (a 19.5:9 phone: about 0.95 rad), so a
+  small, wide screen is not zoomed in; some players are made sick by the cropped height. The default is 0 (Hor+) on
+  every platform but Android, where it is 1. It shows more of the map than Hor+ does at the same zoom, so a player
+  who wants the same view as a desktop opponent sets it to 0.
+- **Off switch:** `Wide View=0` for the wide view; none for Hor+.
 
 ## Max Zoom
 
@@ -363,7 +368,8 @@ is not listed (it goes back to the original's behaviour).
 - **What we do:** a windowed game stays on screen. A full-screen game is minimised only once the foreground has gone
   to something that is not such an overlay: a watch looks every 200 ms and drops the request when the game is in
   front again. The rest of the original's handling (input suspended, the pointer recentred and its thread stopped) is
-  unchanged. On Linux and macOS the window is not minimised at all.
+  unchanged. On Linux, macOS and Android the window is not minimised at all (`PlatWindowMinimizeInBackground` does
+  nothing there): on Android the controls editor's dialogs take the focus, and minimising would send the player home.
 - **Off switch:** none.
 
 ## The pointer follows the system's pointer
@@ -9090,3 +9096,15 @@ nothing else and are gone.
   points and its size go with it (where an armed building's shots leave, the height effects show at); the footprint
   and the collision sphere are the class's own. Every machine of a game runs the same mods, so they agree.
 - **Off switch:** none.
+
+## Android's defaults: effects off, the isometric zoom
+
+- **Code:** `kSwitches` in `src/Empire Earth/Empire Earth/EEGraphicsEffects.cpp`;
+  the settings' defaults in `src/Empire Earth/Empire Earth/EEPreferences.cpp` (`mShadowQuality`, `mZoomStyle`).
+- **The original's behaviour:** no platform defaults. The effects and the sun shadows are on by default here (the
+  macOS entry above changes the anti-aliasing the same way).
+- **What we do:** on Android the defaults of `[Graphics]` Anti Aliasing, Ambient Occlusion, Pixel Lighting, Fire Light
+  and Shadow Quality are 0, because turning them on lost the GPU device on a Mali-G76 as a game's first frames were
+  drawn. `[Game]` `ZoomStyle` defaults to 2, the isometric zoom, which looks down 35 degrees at every zoom (see "The
+  isometric zoom looks down 35 degrees"). config.ini lists these values, and a player can change each.
+- **Off switch:** the settings themselves.

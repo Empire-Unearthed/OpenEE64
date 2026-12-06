@@ -1454,7 +1454,7 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
         sLastHeight = inSource->mHeight;
     }
 #ifdef __ANDROID__
-    {   // port: Android destroys and recreates the window on rotation and when the activity restarts; a surface kept
+    {   // Android destroys and recreates the window on rotation and when the activity restarts; a surface kept
         // over the old ANativeWindow makes wgpu panic in configure. The window is looked up again on every present.
         PlatNativeWindow theNow = {};
         if (!PlatWindowGetNative(this->mWindow, &theNow) || !theNow.mWindow) {
@@ -1565,7 +1565,7 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
         wgpuSurfaceCapabilitiesFreeMembers(theCaps);
     }
     if (this->mSwapFormat == WGPUTextureFormat_Undefined) {
-        // port: the game's colours are already gamma encoded, so the swap chain must be a plain (UNORM) format. An sRGB
+        // the game's colours are already gamma encoded, so the swap chain must be a plain (UNORM) format. An sRGB
         // one encodes them a second time: washed out, grey blacks. Android's Vulkan surfaces offer RGBA8 (often the
         // sRGB variant first) and no BGRA8, so prefer BGRA8Unorm, then RGBA8Unorm, then any non-sRGB format.
         WGPUSurfaceCapabilities theCaps = {};
@@ -1612,7 +1612,7 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
             wgpuTextureRelease(theTexture.texture);
         this->mSwapWidth = 0;   // reconfigure next time
 #ifdef __ANDROID__
-        // port: after the app comes back the old surface can stay lost or outdated for good (a reconfigure keeps
+        // after the app comes back the old surface can stay lost or outdated for good (a reconfigure keeps
         // failing, nothing is shown but the Java overlay): the surface is made again from the window next frame
         static unsigned long sFailures;
         if ((sFailures++ % 60) == 0)

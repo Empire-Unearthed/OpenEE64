@@ -382,8 +382,8 @@ extern "C" int PlatSystemStartAgain(void)
         theEnvp.push_back(&s[0]);
     theEnvp.push_back(NULL);
     pid_t theChild;
-#if defined(__ANDROID__) && __ANDROID_API__ < 28
-    (void)theChild;   // port (Android): an app cannot start a second copy of itself (and no posix_spawn before API 28)
+#ifdef __ANDROID__
+    (void)theChild;   // an app cannot start a second copy of itself
     return 0;
 #else
     if (posix_spawn(&theChild, theArgv[0], NULL, NULL, theArgv.data(), theEnvp.data()) != 0)

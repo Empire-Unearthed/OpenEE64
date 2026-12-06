@@ -28,8 +28,11 @@ extern "C" PlatLibrary* PlatLibraryOpen(const char* inPath)
     }
     void* theHandle = dlopen(theNative.c_str(), RTLD_NOW | RTLD_LOCAL);
 #ifdef __ANDROID__
+    std::string theFirstError;
     if (theHandle == NULL) {
-        // port (Android): an app may not load code from its data folder (a mod's module there is refused); the APK
+        const char* theMessage = dlerror();
+        theFirstError = theMessage != NULL ? theMessage : "";
+        // an app may not load code from its data folder (a mod's module there is refused); the APK
         // carries each mod's module in its own lib folder as libmod_<name>.so (tools/android_apk.py), which the
         // loader finds by that name
         size_t theSlash = theNative.find_last_of('/');
@@ -37,8 +40,13 @@ extern "C" PlatLibrary* PlatLibraryOpen(const char* inPath)
         theHandle = dlopen(("libmod_" + theName).c_str(), RTLD_NOW | RTLD_LOCAL);
     }
 #endif
-    if (theHandle == NULL)
+    if (theHandle == NULL) {
+#ifdef __ANDROID__
+        SetError(inPath, theFirstError.empty() ? dlerror() : theFirstError.c_str());   // the real error, not the retry's
+#else
         SetError(inPath, dlerror());
+#endif
+    }
     return (PlatLibrary*)theHandle;
 }
 

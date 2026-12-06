@@ -17,6 +17,7 @@
 #include "GEWindow.h"
 #include "lle/GEScreen.h"
 #include "lle/GEViewport.h"
+#include "lle/UConfig.h"
 #include "lle/GEVertexArray.h"
 #include "lle/GERasterizer.h"
 #include "lle/GERhombus.h"
@@ -124,6 +125,39 @@ static float EEHorPlusAngle(const GEViewport& inViewport, float inFieldOfView)
     if (inViewport.GetHalfWidth() <= 0.0f || inViewport.GetHalfHeight() <= 0.0f)
         return inFieldOfView;
     return 2.0f * atanf(tanf(inFieldOfView * 0.5f) * (inViewport.GetHalfWidth() / inViewport.GetHalfHeight() / kDesignAspect));
+}
+
+// DEVIATION (Wide View): config.ini [Game] "Wide View" = 1 keeps the vertical field a 0.80 rad horizontal angle gives at
+// 16:9 and widens the horizontal one to the view's shape (a phone's 19.5:9: about 0.95 rad), so a small, wide screen
+// is not zoomed in. Off (0) is Hor+ above. The default is 0 everywhere but Android, where it is 1: a view that crops
+// the height makes some players sick
+#ifdef __ANDROID__
+static const long kDefaultWideView = 1;
+#else
+static const long kDefaultWideView = 0;
+#endif
+
+static bool EEWideView()
+{
+    static int sWideView = -1;
+    if (sWideView < 0) {
+        UConfig theConfig;
+        long theValue = 0;
+        if (theConfig.GetValue("Game", "Wide View", theValue) != kErrorOK) {
+            theValue = kDefaultWideView;   // missing: the default, written so that the file lists it
+            theConfig.SetValue("Game", "Wide View", theValue);
+        }
+        sWideView = theValue > 0 ? 1 : 0;
+    }
+    return sWideView == 1;
+}
+
+static float EEFieldOfView(const GEViewport& inViewport, float inFieldOfView)
+{
+    if (!EEWideView() || inViewport.GetHalfWidth() <= 0.0f || inViewport.GetHalfHeight() <= 0.0f)
+        return EEHorPlusAngle(inViewport, inFieldOfView);
+    float theAspect = inViewport.GetHalfWidth() / inViewport.GetHalfHeight();
+    return 2.0f * atanf(tanf(0.80f * 0.5f) * (1080.0f / 1920.0f) * theAspect);
 }
 
 // DEVIATION (Max Zoom): the settings' Max Zoom lets the playing camera zoom out farther than the original's farthest.
@@ -554,10 +588,6 @@ float EECameraControl::GetPitch(float inZoom, long inMode)
     GEVector theUp(0.0f, 1.0f, 0.0f);
     GEVector theRotated;
     float theResult = 0.0f;
-#ifdef __ANDROID__
-    if (inMode == 0 || inMode == 1)
-        return kCameraDegreesToRadians * -35.0f;   // port (Android): a steady 35 degree pitch at every zoom
-#endif
     if (inMode == 0)
         return (sCameraPitchFar - sCameraPitchNear) * (1.0f - (float)pow(1.0f - inZoom, 1.0)) + sCameraPitchNear;
     if (inMode == 1)
@@ -1200,19 +1230,7 @@ theUpdate:
         gViewport.SetOrthographicRectangle(theRectangle);
     }
     gWorld.SetCameraTransformation(this->mView);
-#ifdef __ANDROID__
-    {
-        // port (Android): the original 30 degree horizontal view on a wide phone shows too little height and
-        // makes players sick. Keep the view a 0.80 rad horizontal field gives on a 1920x1080 screen: the same
-        // vertical field, the horizontal one widened to this screen's shape (2340x1080: about 0.95 rad).
-        float theHalfWidth = gViewport.GetHalfWidth();
-        float theHalfHeight = gViewport.GetHalfHeight();
-        float theAspect = theHalfHeight > 0.0f ? theHalfWidth / theHalfHeight : 1920.0f / 1080.0f;
-        gViewport.SetFieldOfView(2.0f * atanf(tanf(0.80f * 0.5f) * (1080.0f / 1920.0f) * theAspect));
-    }
-#else
-    gViewport.SetFieldOfView(EEHorPlusAngle(gViewport, sCameraFieldOfView));   // DEVIATION: Hor+ (was sCameraFieldOfView)
-#endif
+    gViewport.SetFieldOfView(EEFieldOfView(gViewport, sCameraFieldOfView));   // DEVIATION: Hor+ (was sCameraFieldOfView), or the Wide View setting's angle
     this->SetClippingDistances();
     if (gMiniMap != NULL)
         gMiniMap->RefreshView();

@@ -933,7 +933,7 @@ extern "C" void PlatWindowMinimizeInBackground(PlatWindow* inWindow)
     if (theWindow != NULL && sMinimizePending.exchange(theWindow) == NULL)
         SDL_AddTimer(200, MinimizeWatch, NULL);
 #else
-    (void)inWindow;
+    (void)inWindow;   // Linux, macOS and Android: the window is not minimised
 #endif
 }
 

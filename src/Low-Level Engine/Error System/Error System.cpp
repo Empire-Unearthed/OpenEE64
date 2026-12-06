@@ -5,7 +5,6 @@
 // Complete: the debug-output filter (0x100016fb), the shutdown hook (0x100019cc), the globals' init chains
 // (0x1000144b..0x100014f4) and the 0x10001a96.. COMDATs included.
 #ifdef __ANDROID__
-#include <android/log.h>
 #include <unwind.h>
 #endif
 #include <windows.h>
@@ -195,7 +194,7 @@ static const char* ESFrameModule(void* inAddress, char* outName, size_t inSize, 
 }
 
 #if defined(__ANDROID__) && !defined(EE_HAVE_BACKTRACE)
-// port (Android): bionic has no backtrace() before API 33; the unwinder the NDK links in walks the stack instead
+// bionic has no backtrace() before API 33; the unwinder the NDK links in walks the stack instead
 struct ESUnwindState {
     void** mFrames;
     int mCount, mMax;
@@ -233,10 +232,6 @@ static void ESRecordAbortStack(const char* inWhy)
         const char* theModule = ESFrameModule(theFrames[i], theName, sizeof(theName), theOffset);
         fprintf(stderr, "  %s+0x%llx\n", theModule, theOffset);
         ESReportMessage("  %s+0x%llx\n", theModule, theOffset);
-#ifdef __ANDROID__
-        // port (Android): stderr goes nowhere on a phone: each frame to the system log too
-        __android_log_print(ANDROID_LOG_FATAL, "EE", "abort (%s) #%02d %s+0x%llx", inWhy, i, theModule, theOffset);
-#endif
     }
     fflush(stderr);
 }
@@ -428,9 +423,6 @@ void ESVerify(const char* inFile, unsigned long inLine, const char* inExpression
         return;
     gInVerify = true;
     sprintf(theText, "%s (%ld) : Verification failure (%s)", inFile, inLine, inExpression);
-#ifdef __ANDROID__
-    __android_log_write(ANDROID_LOG_FATAL, "EE", theText);   // the only place a phone shows it
-#endif
     ESShowVerification(theText);
 }
 
