@@ -12,3 +12,6 @@ mod_join_needs_same_mods = Una partita accetta solo giocatori con le sue mod di 
 
 ; An upgrade into a unit a mod gives a civilization in place of another (%s: the unit's name)
 mod_upgrade_to = Migliora in %s
+
+; A joining player's host's synced files that did not come whole (ee/EEModSync.h; %s: what is wrong, in English)
+mod_sync_failed = I file delle mod della partita non sono arrivati interi dall'host: questo PC non giocherebbe la stessa partita degli altri e la abbandona (%s).

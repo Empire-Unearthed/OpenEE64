@@ -74,6 +74,7 @@
 #include "ee/EEAction.h"
 #include "ee/EEAJoinOrHostAGame.h"
 #include "ee/EEStringIDs.h"
+#include "ee/EEModJoin.h"   // DEVIATION (mods' synced files): a join begins
 // FUNCTION: EXE 0x402086
 // Creates the join/host action for a mode, player name and game name
 EEAJoinOrHostAGame::EEAJoinOrHostAGame(long inMode, const UWideString& inPlayerName, const UWideString& inGameName)
@@ -114,6 +115,9 @@ void EEAJoinOrHostAGame::Virtual4()
                 gCommunications = new EEClient;
                 dynamic_cast<EEClient*>(gCommunications)->StartThreads();
             }
+            // DEVIATION (mods' synced files): a join begins on a client kept from the last (left or refused): what that
+            // host sent is forgotten, as a new client's constructor forgets it (ee/EEModJoin.h)
+            EEModEndHostSettings();
         } else {
             if (gCommunications) {
                 delete gCommunications;

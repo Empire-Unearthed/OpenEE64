@@ -80,6 +80,7 @@
 #include "platform/PlatWindow.h"
 #include "ee/wonapi/EELobbyGameCode.h"
 #include "ee/wonapi/EELobbySound.h"
+#include "ee/EEModJoin.h"   // DEVIATION (mods' synced files): a join begins
 
 using namespace WONAPI;
 
@@ -747,6 +748,9 @@ void EELobbyJoinGame()
         gCommunications = new EEClient;
         dynamic_cast<EEClient*>(gCommunications)->StartThreads();
     }
+    // DEVIATION (mods' synced files): a join begins on a client kept from the last (left or refused): what that host
+    // sent is forgotten, as a new client's constructor forgets it (ee/EEModJoin.h)
+    EEModEndHostSettings();
     if (gCommunications) {
         gGameOptions.mLock->WriteLock();
         gGameOptions = gLobbyGameOptions;

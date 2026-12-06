@@ -63,6 +63,8 @@ EXTRA_UNITS = {"lle": PLATFORM_UNITS + OPEN_FORMAT_UNITS + MUSIC_UNITS + LAYOUT_
                        "Empire Earth/Mods/EEModSavedState.cpp",
                        # the mods of a game with other players (include/ee/EEModJoin.h)
                        "Empire Earth/Mods/EEModJoin.cpp",
+                       # the files of a mod every player of a game reads alike (include/ee/EEModSync.h)
+                       "Empire Earth/Mods/EEModSync.cpp", "Empire Earth/Mods/EEModSyncGame.cpp",
                        # the version text and join checksum the game presents (include/ee/EEJoinIdentity.h)
                        "Empire Earth/Communications/EEJoinIdentity.cpp",
                        # TEST ONLY: the POSIX test driver's in-process UI fixture (EE_TEST_UI; tools/harness/posix_game.py)

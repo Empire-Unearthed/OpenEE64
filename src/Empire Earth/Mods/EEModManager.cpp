@@ -20,6 +20,7 @@
 #include "ee/EEModProperties.h"
 #include "ee/EEModSaveLayout.h"
 #include "ee/EEModSavedState.h"
+#include "ee/EEModSync.h"
 
 EEModManager gModManager;
 
@@ -208,6 +209,17 @@ void EEModManager::FindMods()
             if (!theID.empty())
                 theMod.mRequires.push_back(theID);
             theStart = theComma + 1;
+        }
+        // (the files every player of a game reads alike, ee/EEModSync.h: a simulation mod's only, as nothing of a
+        // cosmetic mod changes a game; an entry against the rules keeps the mod from running)
+        const std::string theSync = theIni.Get("Mod", "Sync", "");
+        std::string theSyncWhy;
+        if (!theSync.empty() && !theMod.mIsSimulation)
+            this->Log("%s: Sync is a simulation mod's, and the mod is cosmetic: not read", theMod.mFolder.c_str());
+        else if (!EEModSyncParseEntries(theSync, theMod.mSync, theSyncWhy)) {
+            theMod.mSync.clear();
+            if (theMod.mProblem.empty())
+                theMod.mProblem = "its Sync: " + theSyncWhy;
         }
         this->ReadOptions(theMod);
         this->mMods.push_back(theMod);

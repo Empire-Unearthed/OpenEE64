@@ -12,3 +12,6 @@ mod_join_needs_same_mods = 游戏只接受使用相同模拟模组且顺序相�
 
 ; An upgrade into a unit a mod gives a civilization in place of another (%s: the unit's name)
 mod_upgrade_to = 升级为%s
+
+; A joining player's host's synced files that did not come whole (ee/EEModSync.h; %s: what is wrong, in English)
+mod_sync_failed = 未能从主机完整收到游戏模组的文件：此电脑无法与其他玩家进行相同的游戏，因此离开游戏（%s）。

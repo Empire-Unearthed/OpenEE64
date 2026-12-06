@@ -56,7 +56,7 @@
 //     a save holds no bytes of the mod;
 //   - what its module asks of EEModHost after that: refused (mOn, mRegisterClass, mRegisterSaveLayout and
 //     mKeepSavedState log it and register nothing; mDeclareProperty declares nothing; mGetSetting answers as for a
-//     mod that has no such setting); mLog still writes its line;
+//     mod that has no such setting; mCountSyncedFiles answers -1); mLog still writes its line;
 //   - its Data folders, its own and those its script chose (ee.mod.use): not searched (EEModAddDataDirectories);
 //   - its Config folders, the same ones: not read (EEModManager::PatchConfigText, FindConfigFile);
 //   - the key it keeps for the lobby (Mods\<folder>.ini's [Lobby]): not given (EEModGetLobbyKey);
@@ -156,6 +156,22 @@ struct EEModHost {
     // not from inMod's EEModMain (above), inMod was left out or is cosmetic (a cosmetic mod puts nothing in a saved
     // game), a function is NULL, the mod registered its two already)
     bool (*mKeepSavedState)(const EEMod& inMod, EEModWriteStateFunction inWrite, EEModReadStateFunction inRead);
+    // The mod's synced files of the game being made or played (mod.ini's Sync, ee/EEModSync.h: the host's in a game
+    // of ours with other players, this PC's own else), the same on every PC of the game, from as the game is made
+    // (an override of EEGameState::Create, a handler of game_started) until the next game -> how many; -1 when no
+    // game was made since the last ended, the mod has no Sync, was left out (above), or inMod is not the EEMod the
+    // game gave a module. A module reads its synced files through these alone, never from its folder: the folder is
+    // this PC's, the synced files are the game's. They are bytes another PC sent: a module reads them as it reads
+    // what a player wrote, and never runs them.
+    long (*mCountSyncedFiles)(const EEMod& inMod);
+    // The inIndex-th synced file's path below the mod's folder ('/' between its parts: "data/a.txt"; in the order of
+    // the paths' bytes), at most inSize - 1 bytes of it into outPath -> its whole length; 0 past the last one (or
+    // where mCountSyncedFiles gives -1)
+    unsigned long (*mGetSyncedFileName)(const EEMod& inMod, unsigned long inIndex, char* outPath, unsigned long inSize);
+    // The inIndex-th synced file's bytes, at most inSize of them into outData (NULL: none) -> true and its size into
+    // *outSize; false past the last one (or where mCountSyncedFiles gives -1)
+    bool (*mReadSyncedFile)(const EEMod& inMod, unsigned long inIndex, void* outData, unsigned long inSize,
+                            unsigned long* outSize);
 };
 
 // A module's registration of its function for a kind, in the registry's own form F (EEModHost::mRegisterClass)

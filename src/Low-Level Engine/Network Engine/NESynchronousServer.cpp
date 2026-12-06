@@ -398,6 +398,12 @@ void NESynchronousServer::ProcessCommunicationsTickResponse(NEMCommunicationsTic
     NEMessage* theInput;
     for (unsigned long i = 0; i < inMessage->GetNumberOfPlayerInputs(); i++)
         if (inMessage->GetPlayerInput(i, theInput) == kErrorOK) {
+            // DEVIATION (mods' synced files): a client's input that names the host as its sender is dropped. A
+            // client's game names its own slot (NESynchronousClient), which is never the host's; one naming the host
+            // would reach the others as the host's own (the files and settings a joining player takes from the host
+            // alone, ee/EEModSync.h)
+            if (theInput->GetOriginatingSlot() == kSlotServer)
+                continue;
             theInput->Reference();
             this->mRecordPlayback->Process(theInput);
         }

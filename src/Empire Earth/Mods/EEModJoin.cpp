@@ -21,6 +21,7 @@
 #include "ee/EEModCivilizations.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModJoin.h"
+#include "ee/EEModSync.h"
 #include "ee/EEJoinIdentity.h"
 #include "ee/wonapi/WONBuffer.h"
 #include "platform/PlatString.h"
@@ -261,6 +262,14 @@ static NEMessage* EEModBuildSettingsMessage(unsigned char* inMemory)
     return new EEMModSettings(inMemory);
 }
 
+static NEMessage* EEModBuildSyncedFilesMessage(unsigned char* inMemory)
+{
+    // (as the settings message: the original's kind again once every simulation mod is left out)
+    if (!EEModRunsSimulation())
+        return EEMessage::BuildEEMessage(inMemory);
+    return EEModBuildFilesMessage(inMemory);
+}
+
 static NEMessage* EEModBuildTagsMessage(unsigned char* inMemory)
 {
     // (as the settings message: the original's kind again once every simulation mod is left out)
@@ -277,6 +286,7 @@ void EERegisterMessageClasses()
     if (EEModRunsSimulation()) {
         gMessageClasses.RegisterOwn(kMessageModSettings, EEModBuildSettingsMessage);
         gMessageClasses.RegisterOwn(kMessageCivilizationTags, EEModBuildTagsMessage);
+        gMessageClasses.RegisterOwn(kMessageModFiles, EEModBuildSyncedFilesMessage);
     }
 }
 
@@ -336,6 +346,7 @@ void EEModEndHostSettings()
 {
     sIsJoining = false;     // (a value the last join left in pieces is no longer coming)
     gModManager.EndHostSettings();
+    EEModEndSyncedFiles();  // (and the last game's synced files, ee/EEModSync.h)
 }
 
 // ---- a join request
@@ -351,6 +362,7 @@ void EEModWriteJoinRequest(WONAPI::WriteBuffer& outBuffer)
 {
     outBuffer.AppendLong((int32_t)kOurJoinMarker);
     outBuffer.AppendLong((int32_t)gModManager.GetModsChecksum());
+    EEModWriteSyncedDigests(outBuffer);
 }
 
 short EEModReadJoinRequest(WONAPI::ReadBuffer& inBuffer, const char* inName)
@@ -366,6 +378,8 @@ short EEModReadJoinRequest(WONAPI::ReadBuffer& inBuffer, const char* inName)
     }
     if (theIsOurs && (uint32_t)inBuffer.ReadLong() != (uint32_t)gModManager.GetModsChecksum())
         return 10002;   // (the original's refusal for other files: EEModJoinRefusalText says the mods differ)
+    if (theIsOurs)
+        EEModReadSyncedDigests(inBuffer, inName);
     return 0;
 }
 

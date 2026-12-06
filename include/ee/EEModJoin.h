@@ -7,7 +7,8 @@
 // Our players' join request. In the lobby, a join request carries the original's fields (the version text and the
 // join checksum, EELobbyGame::GetJoinGameRequestHook) and, after them, a marker and the player's simulation mods'
 // checksum (EEModWriteJoinRequest; EEModManager::GetModsChecksum: their ids and versions, their Startup settings and
-// their registrations, in load order). A retail host reads the original's fields and nothing after them. Ours, once
+// their registrations, in load order), then the digests of his synced files (ee/EEModSync.h: so that the host sends
+// only those he lacks). A retail host reads the original's fields and nothing after them. Ours, once
 // the original's check has passed (EELobbyGame::HandleJoinGameRequestHook), reads what follows
 // (EEModReadJoinRequest): a request with no marker is a retail player's, taken whatever mods the host runs (he plays
 // the retail game the identity says); one with it is one of ours, refused as for other files when the mods' checksum
@@ -59,7 +60,8 @@ class WriteBuffer;
 
 // The mod layer's messages (EERegisterMessageClasses registers them with the game's message kinds, ee/EEMessage.h):
 // the last of the game's range 0x41..0xfd, kinds neither original game sends or knows. The host's settings for a
-// joining player (below); a player's made civilization's tags (ee/EEModCivilizations.h)
+// joining player (below); a player's made civilization's tags (ee/EEModCivilizations.h); the host's synced files for
+// a joining player (kMessageModFiles = 0xfb, ee/EEModSync.h)
 enum { kMessageModSettings = 0xfd, kMessageCivilizationTags = 0xfc };
 
 // The host: its running simulation mods' settings that apply at once sent to the player of the slot inSlot -> how

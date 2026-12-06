@@ -24,6 +24,10 @@
 //                                    meet in; the game's own when missing)
 //     DefaultOn = 1                 (1: switched on the first time the game finds the mod; 0 or missing: off. After
 //                                    that the player's choice in [Mods] stands)
+//     Sync = data/*.txt, data/x/*.txt
+//                                   (a simulation mod's files below its folder that every player of a game reads
+//                                    alike, the host's: its native module reads them from the game, never from its
+//                                    folder. Data only, never code: ee/EEModSync.h. None when missing)
 // WindowTitle, GameVersion, JoinChecksums and Community are taken from the running simulation mods that state one (a
 // cosmetic mod's are not: the version decides whom a game may play with); where two do, the later in the load
 // order's, and Mods\mods.log says so. With no such mod the game's own.
@@ -116,6 +120,7 @@ public:
     std::string mGameVersion;               // mod.ini's GameVersion (empty: none stated)
     std::string mJoinChecksums;             // mod.ini's JoinChecksums, as written (empty: none stated)
     std::string mCommunity;                 // mod.ini's Community (empty: none stated)
+    std::vector<std::string> mSync;         // mod.ini's Sync, its entries (ee/EEModSync.h; a cosmetic mod's: none)
     bool mIsSimulation;
     bool mIsEnabled;
     bool mIsDefaultOn;                      // mod.ini's DefaultOn: on the first time the game finds it

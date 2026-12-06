@@ -18,6 +18,7 @@
 #include "ee/EEModProperties.h"
 #include "ee/EEModSaveLayout.h"
 #include "ee/EEModSavedState.h"
+#include "ee/EEModSync.h"
 #include "ee/EEModTables.h"
 
 #include "EEModDatabase.h"
@@ -256,10 +257,45 @@ static bool EEModHostKeepSavedState(const EEMod& inMod, EEModWriteStateFunction 
     return false;
 }
 
+// (a mod left out has no synced files: its module reads none, as a mod without a Sync)
+static long EEModHostCountSyncedFiles(const EEMod& inMod)
+{
+    if (!EEModHostIsGiven(inMod, "its synced files") || !EEModHostIsRunning(inMod))
+        return -1;
+    return EEModCountSyncedFiles(inMod.mID);
+}
+
+static unsigned long EEModHostGetSyncedFileName(const EEMod& inMod, unsigned long inIndex, char* outPath,
+                                                unsigned long inSize)
+{
+    std::string thePath;
+    if (!EEModHostIsGiven(inMod, "a synced file's name") || !EEModHostIsRunning(inMod) ||
+        !EEModGetSyncedFileName(inMod.mID, inIndex, thePath))
+        thePath.clear();
+    if (inSize > 0 && outPath != NULL) {
+        size_t theCount = thePath.size() < inSize - 1 ? thePath.size() : inSize - 1;
+        memcpy(outPath, thePath.c_str(), theCount);
+        outPath[theCount] = 0;
+    }
+    return (unsigned long)thePath.size();
+}
+
+static bool EEModHostReadSyncedFile(const EEMod& inMod, unsigned long inIndex, void* outData, unsigned long inSize,
+                                    unsigned long* outSize)
+{
+    unsigned long theSize = 0;
+    const bool theIsThere = EEModHostIsGiven(inMod, "a synced file") && EEModHostIsRunning(inMod) &&
+                            EEModReadSyncedFile(inMod.mID, inIndex, outData, outData != NULL ? inSize : 0, theSize);
+    if (outSize != NULL)
+        *outSize = theIsThere ? theSize : 0;
+    return theIsThere;
+}
+
 static const EEModHost kModHost = {EEModHostOn, EEModHostLog, EEModHostGetSetting, EEModHostRegisterClass,
                                    EEModHostDeclareProperty, EEModHostGetProperty, EEModHostSetProperty,
                                    EEModHostRegisterSaveLayout, EEModHostFindString, EEModHostAddCivilizationCategory,
-                                   EEModHostKeepSavedState};
+                                   EEModHostKeepSavedState, EEModHostCountSyncedFiles, EEModHostGetSyncedFileName,
+                                   EEModHostReadSyncedFile};
 
 // TEST ONLY: the native probe's partners handed to its module, and the override probe's calls of the marked
 // functions once the modules started (EETestFixture.cpp)

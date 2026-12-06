@@ -118,6 +118,7 @@
 #include "ee/EEPlayer.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModOverride.h"
+#include "ee/EEModSync.h"
 #include "ee/EEUIEWheelZoom.h"
 #include "platform/PlatFile.h"
 #include "platform/PlatLibrary.h"
@@ -295,6 +296,19 @@ void EETestFixtureSeed(int32_t& ioSeed)
         return;
     fprintf(stderr, "TEST seed pin: %ld -> %s\n", (long)ioSeed, theSeed);
     ioSeed = (int32_t)strtol(theSeed, NULL, 10);
+}
+
+// EE_TEST_MOD_SYNC_LOOPBACK: as a game is made, its mods' synced files sent to a joining player and put together on
+// his side through the messages' bytes, in this one process (ee/EEModSync.h EEModSyncLoopback); the result goes to
+// stderr and Mods\mods.log (EEModSealSyncedFiles calls it once the game's files stand)
+void EETestFixtureModSyncLoopback()
+{
+    if (getenv("EE_TEST_MOD_SYNC_LOOPBACK") == NULL)
+        return;
+    std::string theReport;
+    const bool theOK = EEModSyncLoopback(theReport);
+    fprintf(stderr, "TEST mod sync loopback: %s: %s\n", theOK ? "passed" : "FAILED", theReport.c_str());
+    gModManager.Log("TEST synced files loopback: %s: %s", theOK ? "passed" : "FAILED", theReport.c_str());
 }
 
 // EE_TEST_LOCKSTEP: the server issues a communications turn only when the simulation has run every tick of the

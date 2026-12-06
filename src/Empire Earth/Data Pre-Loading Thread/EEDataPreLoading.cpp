@@ -51,6 +51,7 @@
 #include "ee/EEDataPreLoading.h"
 #include "ee/EEModProperties.h"   // DEVIATION (AoC as a mod): the saved property store
 #include "ee/EEModEvents.h"   // DEVIATION (Age of AI, 2026-12-05): the mods' events
+#include "ee/EEModSync.h"   // DEVIATION (mods' synced files): the files every player reads alike
 // FUNCTION: EXE 0x4d3ff4
 // Creates the data pre-loading thread at the given priority and waits until it is running
 EEDataPreLoading::EEDataPreLoading(long inThreadPriority)
@@ -203,7 +204,15 @@ void EEDataPreLoading::LoadGame(bool inSkipGameMedia, bool inClearWorld)
         gLoadingSavedGame = true;
     } else
         theFlag = false;
-    bool theCreated = gGameState.Create(theOptions, theError);
+    // DEVIATION (mods' synced files): the running mods' synced files of this game put together before it is made,
+    // which the mods read as it is (ee/EEModSync.h); a joining player whose host's files did not come whole, or are
+    // not right, does not make it: the error's message says why
+    std::string theSyncWhy;
+    bool theCreated = EEModSealSyncedFiles(theSyncWhy);
+    if (!theCreated)
+        theError = theSyncWhy.c_str();
+    else
+        theCreated = gGameState.Create(theOptions, theError);
     if (theCreated) {
         if (inClearWorld == true) {
             gGraphics->PostReleaseScene();

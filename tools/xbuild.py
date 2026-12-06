@@ -1,6 +1,7 @@
 """Cross-platform builds: the platform layer's tests, the portable test programs and the Linux/macOS compile census.
 
   python -I tools/xbuild.py test     [--target T] [--no-run] [--no-network]     platform layer tests (tests/platform)
+  python -I tools/xbuild.py synctest [--target T] [--no-run] [--fuzz SECONDS]   mods' synced files (tests/mods)
   python -I tools/xbuild.py fonttest [--target T] [--no-run]                    text rasteriser test (PlatFont)
   python -I tools/xbuild.py tcptest  [--target T] [--no-run]                    TCP/IP plug-in loopback (tools/tcp_test)
   python -I tools/xbuild.py wontest  [--target T] [--no-run]                    WON wire format and sockets (tests/won)
@@ -253,6 +254,70 @@ def cmd_test(a):
     if a.no_run:
         return 0
     return run_program(t, exe, ["--no-network"] if a.no_network else [])
+
+
+def cmd_synctest(a):
+    """The synced files' rules and stream (tests/mods/mod_sync_test.cpp: EEModSync.cpp and the platform layer); with
+    --fuzz SECONDS also the stream's reader under libFuzzer and AddressSanitizer (tests/mods/mod_sync_fuzz.cpp,
+    Windows and Linux)."""
+    t = Target(a.target)
+    why = t.can_build()
+    if why:
+        sys.exit(f"{t.name}: {why}")
+    core = ROOT / "src" / "Empire Earth" / "Mods" / "EEModSync.cpp"
+    srcs = [*platform_sources(t), core, ROOT / "tests" / "mods" / "mod_sync_test.cpp"]
+    libs = [] if t.os == "windows" else (["-ldl"] if t.os == "linux" else
+                                         ["-framework", "IOKit", "-framework", "CoreFoundation"])
+    includes = [PLATFORM_HEADERS, ROOT / "include", ROOT / "src" / "ThirdParty" / "stb", codepage_tables(t)]
+    exe = build_program(t, "mod_sync_test", srcs, includes=includes, libs=libs)
+    print(f"built {exe}")
+    if a.no_run:
+        return 0
+    result = run_program(t, exe)
+    if result or not a.fuzz:
+        return result
+    # (the reader alone, in a program of its own: libFuzzer brings its main, AddressSanitizer its own runtime)
+    out = t.out / "mod_sync_fuzz"
+    out.mkdir(parents=True, exist_ok=True)
+    fuzz = out / ("mod_sync_fuzz" + t.exe_suffix)
+    harness = ROOT / "tests" / "mods" / "mod_sync_fuzz.cpp"
+    if t.os == "windows":
+        objs = []
+        for src in [*platform_sources(t), core, harness]:
+            obj = out / (pathlib.Path(src).stem + ".obj")
+            # (every unit with AddressSanitizer: its annotations of the standard containers must agree)
+            # (and with the standard containers' annotations off, as libFuzzer's own library is built)
+            flags = WIN_CXX + ["/Zi", "-fsanitize=address", "/D_DISABLE_STRING_ANNOTATION",
+                               "/D_DISABLE_VECTOR_ANNOTATION"]
+            if src in (core, harness):
+                flags += ["-fsanitize=fuzzer"]
+            run([t.clang(), *flags, "/c", *[f"/I{i}" for i in includes], f"/Fo{obj}", src], env=windows_env())
+            objs.append(obj)
+        # (clang-cl links: it knows which of its sanitizers' runtimes go with /MT)
+        run([t.clang(), "--target=x86_64-pc-windows-msvc", "/nologo", "-fsanitize=fuzzer,address", "/MT", *objs,
+             f"/Fe{fuzz}", "/link", "/SUBSYSTEM:CONSOLE", "/DEBUG", *WIN32_SYSLIBS], env=windows_env())
+        rt = max((ee.LLVM.parent / "lib" / "clang").iterdir()) / "lib" / "windows"
+        for dll in (rt / "clang_rt.asan_dynamic-x86_64.dll", ee.LLVM / "clang_rt.asan_dynamic-x86_64.dll"):
+            if dll.exists():
+                shutil.copy2(dll, out)
+                break
+    elif t.os == "linux":
+        base = t.base_flags()
+        objs = []
+        for src in [*platform_sources(t), core, harness]:
+            obj = out / (pathlib.Path(src).stem + ".o")
+            flags = [*POSIX_CXX, *(["-fsanitize=fuzzer,address"] if src in (core, harness) else
+                                   ["-fsanitize=address"])]
+            run([t.clang(), *base, *flags, "-c", *[f"-I{i}" for i in includes], "-o", obj, src])
+            objs.append(obj)
+        run([t.clang(), *t.link_flags(), "-fsanitize=fuzzer,address", "-o", fuzz, *objs, "-ldl", "-lpthread"])
+    else:
+        print("mod_sync_fuzz: Windows and Linux only (not built)")
+        return 0
+    print(f"built {fuzz}")
+    corpus = out / "corpus"
+    corpus.mkdir(exist_ok=True)
+    return run_program(t, fuzz, [f"-max_total_time={a.fuzz}", "-max_len=4096", "-print_final_stats=1", str(corpus)])
 
 
 def font_dir():
@@ -1410,12 +1475,16 @@ def cmd_targets(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("test", "fonttest", "tcptest", "wontest", "sdl3", "sdltest", "census", "game", "icon", "targets"):
+    for name in ("test", "synctest", "fonttest", "tcptest", "wontest", "sdl3", "sdltest", "census", "game", "icon",
+                 "targets"):
         p = sub.add_parser(name)
         p.add_argument("--target", default=host_target_name(), choices=TARGETS)
         p.add_argument("-j", type=int, default=3)
-        if name in ("test", "fonttest", "tcptest", "wontest", "sdltest"):
+        if name in ("test", "synctest", "fonttest", "tcptest", "wontest", "sdltest"):
             p.add_argument("--no-run", action="store_true")
+        if name == "synctest":
+            p.add_argument("--fuzz", type=int, default=0, metavar="SECONDS",
+                           help="then the stream's reader under libFuzzer for SECONDS (Windows, Linux)")
         if name == "test":
             p.add_argument("--no-network", action="store_true")
         if name == "sdltest":
@@ -1437,7 +1506,7 @@ def main():
             p.add_argument("--only")
             p.add_argument("modules", nargs="*")
     a = ap.parse_args()
-    sys.exit({"test": cmd_test, "fonttest": cmd_fonttest, "tcptest": cmd_tcptest, "wontest": cmd_wontest, "sdl3": cmd_sdl3, "sdltest": cmd_sdltest,
+    sys.exit({"test": cmd_test, "synctest": cmd_synctest, "fonttest": cmd_fonttest, "tcptest": cmd_tcptest, "wontest": cmd_wontest, "sdl3": cmd_sdl3, "sdltest": cmd_sdltest,
               "census": cmd_census, "game": cmd_game, "icon": cmd_icon, "targets": cmd_targets}[a.cmd](a))
 
 

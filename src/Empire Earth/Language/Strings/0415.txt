@@ -12,3 +12,6 @@ mod_join_needs_same_mods = Gra przyjmuje tylko graczy z jej modami symulacji, w 
 
 ; An upgrade into a unit a mod gives a civilization in place of another (%s: the unit's name)
 mod_upgrade_to = Ulepsz do: %s
+
+; A joining player's host's synced files that did not come whole (ee/EEModSync.h; %s: what is wrong, in English)
+mod_sync_failed = Pliki modów gry nie dotarły od gospodarza w całości: ten komputer nie grałby w tę samą grę co pozostali i opuszcza ją (%s).

@@ -15,3 +15,6 @@ mod_join_needs_same_mods = A game takes only players with its simulation mods, i
 
 ; An upgrade into a unit a mod gives a civilization in place of another (%s: the unit's name)
 mod_upgrade_to = Upgrade to %s
+
+; A joining player's host's synced files that did not come whole (ee/EEModSync.h; %s: what is wrong, in English)
+mod_sync_failed = The host's files of the game's mods did not arrive whole, so this PC would not play the same game as the others, and it leaves the game (%s).

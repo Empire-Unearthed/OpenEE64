@@ -12,3 +12,6 @@ mod_join_needs_same_mods = 게임에는 같은 시뮬레이션 모드를 같은 
 
 ; An upgrade into a unit a mod gives a civilization in place of another (%s: the unit's name)
 mod_upgrade_to = %s(으)로 업그레이드
+
+; A joining player's host's synced files that did not come whole (ee/EEModSync.h; %s: what is wrong, in English)
+mod_sync_failed = 호스트로부터 게임 모드의 파일이 모두 도착하지 않았습니다. 이 PC는 다른 플레이어와 같은 게임을 할 수 없으므로 게임에서 나갑니다 (%s).
