@@ -9566,15 +9566,15 @@ nothing else and are gone.
     category's number never moves: one of the file's categories, or a mod's that asks for its number and has it (Art
     of Conquest's powers ask for 27, after its file's 27, as retail numbers them, and are placed before any other
     mod's category; logged when the number cannot be had); any other is left out, logged.
-  - A made civilization's tags travel in a message of their own (0xfc), sent before its purchase is requested, so
-    that the purchase finds them and applies their traits; one that comes after it applies them to the civilization
-    already applied. Only while a running mod declares a tag or a trait, and in a game with other players only when
-    its host is one of ours (`EEModHostIsOurs`, `ee/EEModJoinTransfer.h`: this PC is the host, or the lobby join's
-    answer carried our marker; since 2026-12-06): a retail host does not know the kind and would leave the game over
-    it, so a player of ours at a retail host sends none, logged ("civilization tags not sent"), and every player alike
-    plays his civilization without its tags. A player who joined without the lobby (a test's direct join) sends none
-    either. The saved game keeps the players' tags, given traits and replaced units in the mods block's section 2,
-    only when there is any.
+  - A made civilization's tags travel in a message of their own (0xfc), sent before its purchase is requested, so that
+    the purchase finds them and applies their traits; one that comes after it applies them to the civilization already
+    applied. Only while a running mod declares a tag or a trait, and in a game with other players only when its host is
+    one of ours (`EEModHostIsOurs`, `ee/EEModJoinTransfer.h`: this PC is the host, or the lobby join's answer carried
+    our marker; since 2026-12-06): a retail host does not know the kind and would leave the game over it, so a player of
+    ours at a retail host sends none, logged ("civilization tags not sent"), and every player alike plays his
+    civilization without its tags. A player who joined without the lobby (a test's direct join) sends none either, nor
+    one whose game moved to another player's host (`EEModForgetHostIsOurs`). The saved game keeps the players' tags,
+    given traits and replaced units in the mods block's section 2, only when there is any.
 - **Consequences:** none without a mod that declares a tag, a trait or a category (each opening tests that first): no
   message, no section, no file block, the 37 levels. Art of Conquest's powers are its category added the registry's
   way, with the same number (after the file's 25), ids, cost, levels and 60 levels a category, applied in the same
@@ -9711,6 +9711,10 @@ nothing else and are gone.
     Engine/NESynchronousServer.cpp`): an input in a client's tick response that names the host's slot (0xfe) as its
     sender is dropped. A client's game names its own slot, which the host never gives it as 0xfe; such an input reached
     every player as the host's own, so a player could pass for the host (any input the game takes from the host alone).
+  - `EEAServerMigration::Virtual4` (`Actions/EEAServerMigration.cpp`): a player whose game moves to another player's
+    host forgets that his host was one of ours (`EEModForgetHostIsOurs`): the new host is not known to be ours, so he
+    sends it no civilization tags (`EEModHostIsOurs`), as at a retail host. A player promoted to host is the host and
+    sends them as before.
 - **The original's behaviour:** a game is created from the options alone; a joining player receives the game's
   options and the players, and nothing of any file. A datagram of a kind its factory does not know is dropped
   (`NEMessage::ConvertMemoryToMessage`).

@@ -61,6 +61,9 @@ void EEModReadJoinReply(WONAPI::ReadBuffer& inBuffer);
 void EEModBeginLobbyJoin();
 // Whether this game's host is one of ours: this PC is the host, or the lobby's answer said so
 bool EEModHostIsOurs();
+// The joining player: the game moved to another player's host (EEAServerMigration::Virtual4), who is not known to be
+// one of ours: EEModHostIsOurs is false from then on (a player promoted to host needs nothing: it is the host)
+void EEModForgetHostIsOurs();
 // What a transfer holds forgotten, the host's and the joining player's (EEModEndSyncedFiles' places)
 void EEModEndJoinTransfer();
 // The joining player, as the game is made: the host's package waited for and taken, its settings set

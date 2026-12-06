@@ -286,6 +286,12 @@ bool EEModHostIsOurs()
     return sIsHostOurs;
 }
 
+void EEModForgetHostIsOurs()
+{
+    std::lock_guard<std::mutex> theLock(sTransferLock);
+    sIsHostOurs = false;
+}
+
 void EEModEndJoinTransfer()
 {
     std::lock_guard<std::mutex> theLock(sTransferLock);

@@ -73,6 +73,7 @@
 #include "ee/EEAction.h"
 #include "ee/EEAServerMigration.h"
 #include "ee/EEStringIDs.h"
+#include "ee/EEModJoinTransfer.h"   // DEVIATION (mods' synced files): the new host is not known to be ours
 extern unsigned short& gLagStatus;           // 0x5318d4 (cleared after a migration; provisional name)
 
 // FUNCTION: EXE 0x404a0b
@@ -166,6 +167,9 @@ void EEAServerMigration::Virtual4()
             else
                 (static_cast<EEServer*>(gCommunications))->StartWaitingForReconnects(theCount - 1);
         } else {
+            // DEVIATION (mods' synced files): the new host is not known to be ours: civilization tags no longer sent
+            // (ee/EEModJoinTransfer.h)
+            EEModForgetHostIsOurs();
             PlatSleep(7000);
             gResource->GetString(IDS_HOST_IS_GONE, theFormat);
             sprintf(theMessage, theFormat, (const char*)theDroppedName);
