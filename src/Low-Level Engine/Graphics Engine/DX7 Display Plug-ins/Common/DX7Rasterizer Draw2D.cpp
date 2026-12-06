@@ -286,6 +286,13 @@ long DX7Rasterizer::Draw(GEBitmap* inBitmap, unsigned long inScreen)
                                 theLimits[3]);
         }
         // DEVIATION: the bitmap's tone (GEBitmap::SetSaturation, SetIsRound), its ellipse the whole of its coordinates
+        // or the bounds it was given (in the texture's frame as its coordinates are)
+        if (const float* theRound = inBitmap->GetRoundBounds()) {
+            GETextureCoordinate theCorner = theUVSize != 1.0f ? theTexture->GetFrameTopLeftCorner() : GETextureCoordinate();
+            float theShift[2] = {theUVSize != 1.0f ? theCorner.GetU() : 0.0f, theUVSize != 1.0f ? theCorner.GetV() : 0.0f};
+            for (int i = 0; i < 4; i++)
+                theBounds[i] = theRound[i] * theUVSize + theShift[i & 1];
+        }
         float theTone[6] = {inBitmap->GetSaturation(), inBitmap->GetIsRound() ? 1.0f : 0.0f, theBounds[0], theBounds[1],
                             theBounds[2], theBounds[3]};
         bool theToned = theTone[0] != 1.0f || theTone[1] != 0.0f;

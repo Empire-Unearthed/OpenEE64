@@ -49,6 +49,7 @@
 #include "lle/UIButton.h"
 #include "lle/UIBlinkingButton.h"
 #include "lle/UIBitmap.h"
+#include "lle/UISlider.h"
 #include "lle/UIAnchor.h"
 #include "lle/UIControlsTable.h"
 #include "lle/NEMessage.h"
@@ -1096,9 +1097,15 @@ long EEModUIWatchingPlayer()
 
 // ---- art: a control a mod draws from pieces of textures (include/ee/EEModUI.h)
 
-static std::vector<std::pair<long, std::vector<EEModUIArtLayer> > > sArtDefines;   // by the control's id
+struct EEModUIArtDefine {
+    long mID;                               // the control's id
+    EEModUIArtOptions mOptions;
+    std::vector<EEModUIArtLayer> mLayers;
+};
+static std::vector<EEModUIArtDefine> sArtDefines;
 
-void EEModUISetArtDefine(const std::string& inControl, const std::vector<EEModUIArtLayer>& inLayers)
+void EEModUISetArtDefine(const std::string& inControl, const EEModUIArtOptions& inOptions,
+                         const std::vector<EEModUIArtLayer>& inLayers)
 {
     std::string theError;
     EEModTable* theControls = EEModUITable("dbuicontrols", theError);
@@ -1106,12 +1113,16 @@ void EEModUISetArtDefine(const std::string& inControl, const std::vector<EEModUI
     double theID;
     if (theRow < 0 || !EEModUIGet(theControls, theRow, "mID", theID, theError))
         return;
+    EEModUIArtDefine theDefine;
+    theDefine.mID = (long)theID;
+    theDefine.mOptions = inOptions;
+    theDefine.mLayers = inLayers;
     for (size_t i = 0; i < sArtDefines.size(); i++)
-        if (sArtDefines[i].first == (long)theID) {
-            sArtDefines[i].second = inLayers;
+        if (sArtDefines[i].mID == theDefine.mID) {
+            sArtDefines[i] = theDefine;
             return;
         }
-    sArtDefines.push_back(std::make_pair((long)theID, inLayers));
+    sArtDefines.push_back(theDefine);
 }
 
 static void EEModUIClearArt()
@@ -1119,60 +1130,129 @@ static void EEModUIClearArt()
     sArtDefines.clear();
 }
 
-// The control: an image control with no bitmap of its own, which draws a bitmap for each of its layers. Its layers are
-// the interface's (changed by the handlers); each time it is copied for drawing (CopyData) they are made into bitmaps
-// anew if they or its place changed, and the draw takes those, as an image control takes its one
+// The control: an image control with no bitmap of its own, which draws a bitmap or a text for each of its layers. Its
+// layers are the interface's (changed by the handlers); a layer changed is made anew (a bitmap, a text) the next time
+// the control is copied for drawing (CopyData), every layer when the control moved or scrolled, and the draw takes
+// what was made then, as an image control takes its one bitmap
 class EEModUIArt : public UIBitmap {
 public:
     EEModUIArt(unsigned long inID, const GERectangle& inRectangle, UIForm* inForm, unsigned long inIndex,
-               const std::vector<EEModUIArtLayer>& inLayers)
-        : UIBitmap(inID, NULL, inRectangle, inForm, inIndex), mLayers(inLayers), mChanged(true)
+               const EEModUIArtOptions& inOptions, const std::vector<EEModUIArtLayer>& inLayers, GEFont* inFont)
+        : UIBitmap(inID, NULL, inRectangle, inForm, inIndex), mOptions(inOptions), mFont(inFont)
     {
         this->mTint[0] = this->mTint[1] = this->mTint[2] = 1.0f;
         this->mTintSaturation = 1.0f;
+        this->mScroll[0] = this->mScroll[1] = 0.0f;
+        this->mLayers = inLayers;   // (not SetLayers: it marks the control dirty, which its form cannot yet)
+        this->mBuilt.resize(inLayers.size());
     }
     virtual ~EEModUIArt()
     {
-        EEModUIArt::Release(this->mPieces);
+        for (size_t i = 0; i < this->mBuilt.size(); i++)
+            EEModUIArt::Release(this->mBuilt[i]);
         EEModUIArt::Release(this->mCopied);
+        for (size_t i = 0; i < this->mCopiedTexts.size(); i++)
+            delete this->mCopiedTexts[i];
+        for (size_t i = 0; i < this->mTextures.size(); i++)
+            if (this->mTextures[i].second)
+                this->mTextures[i].second->Dereference();
+        if (this->mFont)
+            this->mFont->Dereference();
     }
-    void SetLayers(const std::vector<EEModUIArtLayer>& inLayers)
+    // The layers replaced: all of them, or inPart's alone (the new ones where its first was, else after the rest)
+    void SetLayers(const std::vector<EEModUIArtLayer>& inLayers, const std::string& inPart)
     {
-        this->mLayers = inLayers;
-        this->Changed();
+        size_t thePlace = 0;
+        if (inPart.empty()) {
+            for (size_t i = 0; i < this->mBuilt.size(); i++)
+                EEModUIArt::Release(this->mBuilt[i]);
+            this->mLayers.clear();
+            this->mBuilt.clear();
+        } else {
+            thePlace = this->mLayers.size();
+            for (size_t i = this->mLayers.size(); i-- > 0;)
+                if (this->mLayers[i].mPart == inPart) {
+                    EEModUIArt::Release(this->mBuilt[i]);
+                    this->mLayers.erase(this->mLayers.begin() + i);
+                    this->mBuilt.erase(this->mBuilt.begin() + i);
+                    thePlace = i;
+                }
+        }
+        std::vector<EEModUIArtLayer> theLayers = inLayers;
+        for (size_t i = 0; i < theLayers.size() && !inPart.empty(); i++)
+            theLayers[i].mPart = inPart;
+        this->mLayers.insert(this->mLayers.begin() + thePlace, theLayers.begin(), theLayers.end());
+        this->mBuilt.insert(this->mBuilt.begin() + thePlace, theLayers.size(), Built());
+        this->SetDirty(true);
     }
     bool Fill(const std::string& inLayer, float inFill)
     {
         bool theFound = false;
         for (size_t i = 0; i < this->mLayers.size(); i++)
             if (this->mLayers[i].mName == inLayer) {
-                this->mLayers[i].mFill = inFill;
+                if (this->mLayers[i].mFill != inFill) {
+                    this->mLayers[i].mFill = inFill;
+                    this->mBuilt[i].mIsDirty = true;
+                    this->SetDirty(true);
+                }
                 theFound = true;
             }
-        if (theFound)
-            this->Changed();
         return theFound;
     }
     void Tint(const float inColor[3], float inSaturation)
     {
         memcpy(this->mTint, inColor, sizeof(this->mTint));
         this->mTintSaturation = inSaturation;
-        this->Changed();
+        this->AllChanged();
     }
+    void Scroll(float inX, float inY)
+    {
+        if (inX == this->mScroll[0] && inY == this->mScroll[1])
+            return;
+        this->mScroll[0] = inX;
+        this->mScroll[1] = inY;
+        this->AllChanged();
+    }
+    // Its size in its layers' units
+    void GetSize(float& outWidth, float& outHeight) const
+    {
+        const float theScale = this->GetUnit();
+        outWidth = this->GetRectangle().GetWidth() / theScale;
+        outHeight = this->GetRectangle().GetHeight() / theScale;
+    }
+    const std::string& GetClicked() const { return this->mClicked; }
+
     virtual long CopyData()
     {
         long theResult = UIControl::CopyData();
         const GERectangle& theRectangle = this->GetRectangle();
-        if (this->mChanged || theRectangle.GetLeft() != this->mBuiltAt.GetLeft()
-            || theRectangle.GetTop() != this->mBuiltAt.GetTop()) {
-            this->Build();
+        if (theRectangle.GetLeft() != this->mBuiltAt.GetLeft() || theRectangle.GetTop() != this->mBuiltAt.GetTop()
+            || theRectangle.GetWidth() != this->mBuiltAt.GetWidth()
+            || theRectangle.GetHeight() != this->mBuiltAt.GetHeight()) {
+            for (size_t i = 0; i < this->mBuilt.size(); i++)
+                this->mBuilt[i].mIsDirty = true;
             this->mBuiltAt = theRectangle;
-            this->mChanged = false;
         }
         EEModUIArt::Release(this->mCopied);
-        this->mCopied = this->mPieces;
-        for (size_t i = 0; i < this->mCopied.size(); i++)
-            this->mCopied[i]->Reference();
+        size_t theTexts = 0;
+        for (size_t i = 0; i < this->mLayers.size(); i++) {
+            Built& theBuilt = this->mBuilt[i];
+            if (theBuilt.mIsDirty) {
+                EEModUIArt::Release(theBuilt);
+                this->Build(this->mLayers[i], theBuilt);
+                theBuilt.mIsDirty = false;
+            }
+            if (theBuilt.mBitmap) {
+                theBuilt.mBitmap->Reference();
+                this->mCopied.push_back(theBuilt.mBitmap);
+            }
+            if (theBuilt.mText) {
+                if (theTexts == this->mCopiedTexts.size())
+                    this->mCopiedTexts.push_back(new GEText(this->mFont));
+                *this->mCopiedTexts[theTexts++] = *theBuilt.mText;
+            }
+        }
+        this->mCopiedTextCount = theTexts;
         return theResult;
     }
     virtual long DrawPolygons()
@@ -1182,22 +1262,143 @@ public:
             theResult = this->GetRasterizer()->Draw(this->mCopied[i], this->GetScreenIndex());
         return theResult;
     }
+    virtual long DrawTextA()
+    {
+        long theResult = UIControl::DrawTextA();
+        for (size_t i = 0; i < this->mCopiedTextCount; i++)
+            this->GetForm()->DrawClippedText(this->mCopiedDrawRectangle, this->mCopiedTexts[i], this);
+        return theResult;
+    }
+    // The pointer on its areas: the one it is over (its tip), the one pressed, the one clicked (pressed and let go on)
+    virtual long MouseMove(const GE2DPoint& inLocation)
+    {
+        const std::string theOver = this->AreaAt(this->GetMouseLocation());
+        if (theOver != this->mOver) {
+            this->mOver = theOver;
+            if (this->GetForm()->GetMouseOverControl() == this)
+                this->GetForm()->RefreshMouseOverControl();
+        }
+        return kErrorOK;
+    }
+    virtual long MouseLButtonDown()
+    {
+        this->mPressed = this->AreaAt(this->GetMouseLocation());
+        return kErrorOK;
+    }
+    virtual long MouseLButtonUp()
+    {
+        const std::string theArea = this->AreaAt(this->GetMouseLocation());
+        const bool theClicked = !theArea.empty() && theArea == this->mPressed;
+        this->mPressed.clear();
+        if (theClicked) {
+            this->mClicked = theArea;
+            this->FireTriggerEvent(kControlTriggerButtonUp);
+        }
+        return kErrorOK;
+    }
+    virtual bool GetHelpString(UWideString& outString) const
+    {
+        const std::string theArea = this->AreaAt(this->GetMouseLocation());
+        for (size_t i = this->mLayers.size(); i-- > 0 && !theArea.empty();)
+            if (this->mLayers[i].mArea == theArea && !this->mLayers[i].mTip.empty()) {
+                outString = UWideString(EEModGameText(this->mLayers[i].mTip).c_str());
+                return true;
+            }
+        return false;
+    }
+    // The wheel moves the slider its option names, a page a turn (forward: toward its least), as a drag does
+    virtual long MouseWheelTurned(long inDelta)
+    {
+        UIControl* theControl;
+        long theFont;
+        std::string theError;
+        if (this->mOptions.mWheel.empty()
+            || !EEModUIFindControl(this->mOptions.mWheel, theControl, theFont, theError) || theControl == NULL)
+            return kErrorFailed;
+        UISlider* theSlider = dynamic_cast<UISlider*>(theControl);
+        if (theSlider == NULL)
+            return kErrorFailed;
+        const long theStep = (std::max)(1L, (long)theSlider->GetPageSize());
+        const long theValue = theSlider->GetCurrentRangeValue();
+        theSlider->SetCurrentRangeValue(theValue + inDelta * theStep);
+        if (theSlider->GetCurrentRangeValue() != theValue) {
+            theSlider->SetDirty(true);
+            theSlider->FireTriggerEvent(kControlTriggerRangeChanged);
+        }
+        return kErrorOK;
+    }
 
 private:
+    struct Built {
+        GEBitmap* mBitmap = NULL;
+        GEText* mText = NULL;
+        bool mIsDirty = true;
+    };
     static void Release(std::vector<GEBitmap*>& ioBitmaps)
     {
         for (size_t i = 0; i < ioBitmaps.size(); i++)
             ioBitmaps[i]->Dereference();
         ioBitmaps.clear();
     }
-    void Changed()
+    static void Release(Built& ioBuilt)
     {
-        this->mChanged = true;
+        if (ioBuilt.mBitmap)
+            ioBuilt.mBitmap->Dereference();
+        delete ioBuilt.mText;
+        ioBuilt.mBitmap = NULL;
+        ioBuilt.mText = NULL;
+        ioBuilt.mIsDirty = true;
+    }
+    void AllChanged()
+    {
+        for (size_t i = 0; i < this->mBuilt.size(); i++)
+            this->mBuilt[i].mIsDirty = true;
         this->SetDirty(true);
     }
-    // A texture as the image controls load theirs (UIControlsTable::CreateBitmap)
+    // Screen pixels to a unit of its layers
+    float GetUnit() const
+    {
+        return this->mOptions.mIsPixels ? 1.0f : UIAnchor::GetScale(this->GetForm());
+    }
+    // A place of inWidth x inHeight at inAt in the screen's pixels, its edges on whole pixels (so pieces laid edge to
+    // edge still meet): left, top, right, bottom
+    void Place(const float inAt[2], float inWidth, float inHeight, float outPlace[4]) const
+    {
+        const GERectangle& theRectangle = this->GetRectangle();
+        const float theUnit = this->GetUnit();
+        const float theX = inAt[0] - this->mScroll[0];
+        const float theY = inAt[1] - this->mScroll[1];
+        outPlace[0] = floorf(theRectangle.GetLeft() + theX * theUnit + 0.5f);
+        outPlace[1] = floorf(theRectangle.GetTop() + theY * theUnit + 0.5f);
+        outPlace[2] = floorf(theRectangle.GetLeft() + (theX + inWidth) * theUnit + 0.5f);
+        outPlace[3] = floorf(theRectangle.GetTop() + (theY + inHeight) * theUnit + 0.5f);
+    }
+    // The area under the point, the last laid over it ("" none); only what of an area is inside the control
+    std::string AreaAt(const GE2DPoint& inPoint) const
+    {
+        const GERectangle& theRectangle = this->GetRectangle();
+        if (inPoint.GetX() < theRectangle.GetLeft() || inPoint.GetX() >= theRectangle.GetRight()
+            || inPoint.GetY() < theRectangle.GetTop() || inPoint.GetY() >= theRectangle.GetBottom())
+            return std::string();
+        for (size_t i = this->mLayers.size(); i-- > 0;) {
+            const EEModUIArtLayer& theLayer = this->mLayers[i];
+            if (theLayer.mArea.empty())
+                continue;
+            float thePlace[4];
+            this->Place(theLayer.mAt, (std::max)(0.0f, theLayer.mSize[0]), (std::max)(0.0f, theLayer.mSize[1]),
+                        thePlace);
+            if (inPoint.GetX() >= thePlace[0] && inPoint.GetX() < thePlace[2] && inPoint.GetY() >= thePlace[1]
+                && inPoint.GetY() < thePlace[3])
+                return theLayer.mArea;
+        }
+        return std::string();
+    }
+    // A texture as the image controls load theirs (UIControlsTable::CreateBitmap), each loaded once
     GETexture* LoadTexture(const std::string& inName)
     {
+        for (size_t i = 0; i < this->mTextures.size(); i++)
+            if (this->mTextures[i].first == inName)
+                return this->mTextures[i].second;
         GETextureDescription theDescription;
         theDescription.mIs3DRenderable = false;
         theDescription.mIsTransparencyEnabled = false;
@@ -1219,104 +1420,155 @@ private:
             theTexture->SetStageMipMapBias(-0.75f, -1);
             theTexture->SetStageTextureAddressingMode(kAddressingClamp, -1);
         }
+        this->mTextures.push_back(std::make_pair(inName, theTexture));
         return theTexture;
     }
-    // Each layer a bitmap: its texture coordinates its rectangle's (the part filled: the rectangle's right end), its
-    // edges on whole pixels of the window (so pieces laid edge to edge still meet), its colour and tone
-    void Build()
+    // A layer made: a text, at its place in its colour; or a bitmap, its texture coordinates its rectangle's (the part
+    // filled: the rectangle's right end), at its place, what of it is outside the control cut away (a round one keeps
+    // its whole ellipse), in its colour and tone. Nothing for an area, or for a layer wholly outside
+    void Build(const EEModUIArtLayer& inLayer, Built& outBuilt)
     {
-        EEModUIArt::Release(this->mPieces);
         const GERectangle& theRectangle = this->GetRectangle();
-        const float theScale = UIAnchor::GetScale(this->GetForm());
-        const unsigned long theScreen = this->GetForm()->GetManager()->GetScreen();
-        for (size_t i = 0; i < this->mLayers.size(); i++) {
-            const EEModUIArtLayer& theLayer = this->mLayers[i];
-            const float theFill = (std::max)(0.0f, (std::min)(1.0f, theLayer.mFill));
-            if (theFill <= 0.0f)
-                continue;
-            GEBitmap* theBitmap = new GEBitmap;
-            float theRect[4];
-            memcpy(theRect, theLayer.mRect, sizeof(theRect));
-            float theTextureWidth, theTextureHeight;
-            if (theLayer.mButton >= 0) {
-                // the button's picture, its whole cell as the game cuts it (EEButtonObject::SetFaceBitmap)
-                static std::set<long> sHeld;
-                EEButtonObject* theButton = EEButtonObject::Get((unsigned long)theLayer.mButton);
-                if (theButton == NULL) {
-                    theBitmap->Dereference();
-                    continue;
-                }
-                if (sHeld.insert(theLayer.mButton).second)
-                    theButton->Acquire();
-                if (theButton->GetTexture() == NULL) {
-                    theBitmap->Dereference();
-                    continue;
-                }
-                theButton->SetFaceBitmap(theBitmap, theRectangle, theScreen);
-                GETextureCoordinate theCorners[4];
-                theBitmap->GetTextureCoordinatesPerVertex(theCorners[0], theCorners[1], theCorners[2], theCorners[3]);
-                theTextureWidth = theTextureHeight = 1.0f;
-                theRect[0] = theCorners[0].GetU();
-                theRect[1] = theCorners[0].GetV();
-                theRect[2] = theCorners[2].GetU();
-                theRect[3] = theCorners[2].GetV();
-            } else {
-                GETexture* theTexture = this->LoadTexture(theLayer.mTexture);
-                if (theTexture == NULL) {
-                    theBitmap->Dereference();
-                    continue;
-                }
-                theBitmap->SetTexture(theTexture, theScreen);
-                theTextureWidth = (float)(theTexture->GetWidth() << theTexture->GetNumMipLevelsToDrop());
-                theTextureHeight = (float)(theTexture->GetHeight() << theTexture->GetNumMipLevelsToDrop());
+        if (!inLayer.mArea.empty())
+            return;
+        if (!inLayer.mText.empty()) {
+            if (this->mFont == NULL)
+                return;
+            GEText* theText = new GEText(this->mFont);
+            theText->SetText(UWideString(EEModGameText(inLayer.mText).c_str()));
+            theText->SetFgColor(GEColor(inLayer.mColor[0] * this->mTint[0], inLayer.mColor[1] * this->mTint[1],
+                                        inLayer.mColor[2] * this->mTint[2]));
+            theText->SetIsTransparent(true);
+            float thePlace[4];
+            this->Place(inLayer.mAt, theText->GetTextExtent().GetWidth() / this->GetUnit(),
+                        theText->GetTextExtent().GetHeight() / this->GetUnit(), thePlace);
+            theText->SetLocation(thePlace[0], thePlace[1]);
+            if (thePlace[2] <= theRectangle.GetLeft() || thePlace[0] >= theRectangle.GetRight()
+                || thePlace[3] <= theRectangle.GetTop() || thePlace[1] >= theRectangle.GetBottom()) {
+                delete theText;
+                return;
             }
-            float theWidth = theLayer.mSize[0] >= 0.0f ? theLayer.mSize[0] : fabsf(theLayer.mRect[2] - theLayer.mRect[0]);
-            float theHeight = theLayer.mSize[1] >= 0.0f ? theLayer.mSize[1] : fabsf(theLayer.mRect[3] - theLayer.mRect[1]);
-            theRect[0] = theRect[2] - (theRect[2] - theRect[0]) * theFill;   // the art's right end at the fill's edge
-            theWidth *= theFill;
-            const float theLeft = floorf(theRectangle.GetLeft() + theLayer.mAt[0] * theScale + 0.5f);
-            const float theTop = floorf(theRectangle.GetTop() + theLayer.mAt[1] * theScale + 0.5f);
-            const float theRight = floorf(theRectangle.GetLeft() + (theLayer.mAt[0] + theWidth) * theScale + 0.5f);
-            const float theBottom = floorf(theRectangle.GetTop() + (theLayer.mAt[1] + theHeight) * theScale + 0.5f);
-            if (theRight <= theLeft || theBottom <= theTop) {
-                theBitmap->Dereference();
-                continue;
-            }
-            GETextureCoordinate theTopLeft(theRect[0] / theTextureWidth, theRect[1] / theTextureHeight);
-            GETextureCoordinate theTopRight(theRect[2] / theTextureWidth, theRect[1] / theTextureHeight);
-            GETextureCoordinate theBottomLeft(theRect[0] / theTextureWidth, theRect[3] / theTextureHeight);
-            GETextureCoordinate theBottomRight(theRect[2] / theTextureWidth, theRect[3] / theTextureHeight);
-            theBitmap->SetTextureCoordinates(theTopLeft, theTopRight, theBottomLeft, theBottomRight);
-            theBitmap->SetXYScale(1.0f, 1.0f);
-            theBitmap->SetXYScale((theRight - theLeft) / theBitmap->GetWidth(),
-                                  (theBottom - theTop) / theBitmap->GetHeight());
-            theBitmap->SetLocation(GE2DPoint(theLeft, theTop));
-            theBitmap->SetColor(GEColor(theLayer.mColor[0] * this->mTint[0], theLayer.mColor[1] * this->mTint[1],
-                                        theLayer.mColor[2] * this->mTint[2]));
-            theBitmap->SetOpacity(theLayer.mOpacity);
-            theBitmap->SetSaturation(theLayer.mSaturation * this->mTintSaturation);
-            theBitmap->SetIsRound(theLayer.mIsRound);
-            this->mPieces.push_back(theBitmap);
+            outBuilt.mText = theText;
+            return;
         }
+        const float theFill = (std::max)(0.0f, (std::min)(1.0f, inLayer.mFill));
+        if (theFill <= 0.0f)
+            return;
+        const unsigned long theScreen = this->GetForm()->GetManager()->GetScreen();
+        float theWidth = inLayer.mSize[0] >= 0.0f ? inLayer.mSize[0] : fabsf(inLayer.mRect[2] - inLayer.mRect[0]);
+        const float theHeight = inLayer.mSize[1] >= 0.0f ? inLayer.mSize[1] : fabsf(inLayer.mRect[3] - inLayer.mRect[1]);
+        theWidth *= theFill;
+        float thePlace[4];
+        this->Place(inLayer.mAt, theWidth, theHeight, thePlace);
+        const float theCut[4] = {(std::max)(thePlace[0], theRectangle.GetLeft()),
+                                 (std::max)(thePlace[1], theRectangle.GetTop()),
+                                 (std::min)(thePlace[2], theRectangle.GetRight()),
+                                 (std::min)(thePlace[3], theRectangle.GetBottom())};
+        if (thePlace[2] <= thePlace[0] || thePlace[3] <= thePlace[1] || theCut[2] <= theCut[0] || theCut[3] <= theCut[1])
+            return;
+        GEBitmap* theBitmap = new GEBitmap;
+        float theUV[4];   // the texture coordinates of the place's left, top, right and bottom
+        if (inLayer.mButton >= 0) {
+            // the button's picture, its whole cell as the game cuts it (EEButtonObject::SetFaceBitmap)
+            static std::set<long> sHeld;
+            EEButtonObject* theButton = EEButtonObject::Get((unsigned long)inLayer.mButton);
+            if (theButton == NULL) {
+                theBitmap->Dereference();
+                return;
+            }
+            if (sHeld.insert(inLayer.mButton).second)
+                theButton->Acquire();
+            if (theButton->GetTexture() == NULL) {
+                theBitmap->Dereference();
+                return;
+            }
+            theButton->SetFaceBitmap(theBitmap, theRectangle, theScreen);
+            GETextureCoordinate theCorners[4];   // in the order of the bitmap's corners: top left, top right, bottom
+            theBitmap->GetTextureCoordinatesPerVertex(theCorners[0], theCorners[1], theCorners[2], theCorners[3]);
+            theUV[0] = theCorners[0].GetU();   // left, bottom right
+            theUV[1] = theCorners[0].GetV();
+            theUV[2] = theCorners[3].GetU();
+            theUV[3] = theCorners[3].GetV();
+        } else {
+            GETexture* theTexture = this->LoadTexture(inLayer.mTexture);
+            if (theTexture == NULL) {
+                theBitmap->Dereference();
+                return;
+            }
+            theBitmap->SetTexture(theTexture, theScreen);
+            const float theTextureWidth = (float)(theTexture->GetWidth() << theTexture->GetNumMipLevelsToDrop());
+            const float theTextureHeight = (float)(theTexture->GetHeight() << theTexture->GetNumMipLevelsToDrop());
+            theUV[0] = inLayer.mRect[0] / theTextureWidth;
+            theUV[1] = inLayer.mRect[1] / theTextureHeight;
+            theUV[2] = inLayer.mRect[2] / theTextureWidth;
+            theUV[3] = inLayer.mRect[3] / theTextureHeight;
+        }
+        theUV[0] = theUV[2] - (theUV[2] - theUV[0]) * theFill;   // the art's right end at the fill's edge
+        const float theRound[4] = {(std::min)(theUV[0], theUV[2]), (std::min)(theUV[1], theUV[3]),
+                                   (std::max)(theUV[0], theUV[2]), (std::max)(theUV[1], theUV[3])};
+        float theCutUV[4];
+        for (int i = 0; i < 4; i++) {
+            const int theAxis = i & 1;
+            const float theAt = (theCut[i] - thePlace[theAxis]) / (thePlace[theAxis + 2] - thePlace[theAxis]);
+            theCutUV[i] = theUV[theAxis] + (theUV[theAxis + 2] - theUV[theAxis]) * theAt;
+        }
+        GETextureCoordinate theTopLeft(theCutUV[0], theCutUV[1]);
+        GETextureCoordinate theTopRight(theCutUV[2], theCutUV[1]);
+        GETextureCoordinate theBottomLeft(theCutUV[0], theCutUV[3]);
+        GETextureCoordinate theBottomRight(theCutUV[2], theCutUV[3]);
+        // (the corners in the bitmap's order, as EEButtonObject::SetFaceBitmap gives them)
+        theBitmap->SetTextureCoordinates(theTopLeft, theTopRight, theBottomLeft, theBottomRight);
+        theBitmap->SetXYScale(1.0f, 1.0f);
+        theBitmap->SetXYScale((theCut[2] - theCut[0]) / theBitmap->GetWidth(),
+                              (theCut[3] - theCut[1]) / theBitmap->GetHeight());
+        theBitmap->SetLocation(GE2DPoint(theCut[0], theCut[1]));
+        theBitmap->SetColor(GEColor(inLayer.mColor[0] * this->mTint[0], inLayer.mColor[1] * this->mTint[1],
+                                    inLayer.mColor[2] * this->mTint[2]));
+        theBitmap->SetOpacity(inLayer.mOpacity);
+        theBitmap->SetSaturation(inLayer.mSaturation * this->mTintSaturation);
+        theBitmap->SetIsRound(inLayer.mIsRound, theRound);
+        outBuilt.mBitmap = theBitmap;
     }
 
+    EEModUIArtOptions mOptions;
     std::vector<EEModUIArtLayer> mLayers;
+    std::vector<Built> mBuilt;              // each layer's bitmap or text, by its place in mLayers
+    GEFont* mFont;                          // its texts' (referenced), NULL: it shows none
     float mTint[3];
     float mTintSaturation;
-    bool mChanged;
+    float mScroll[2];
     GERectangle mBuiltAt;
-    std::vector<GEBitmap*> mPieces;         // the layers' bitmaps (the interface's)
-    std::vector<GEBitmap*> mCopied;         // as of the last CopyData (the draw's)
+    std::vector<std::pair<std::string, GETexture*> > mTextures;   // loaded, each referenced
+    std::vector<GEBitmap*> mCopied;         // the layers' bitmaps as of the last CopyData (the draw's)
+    std::vector<GEText*> mCopiedTexts;      // its texts as of then, the first mCopiedTextCount of them
+    size_t mCopiedTextCount = 0;
+    std::string mOver;                      // the area under the pointer
+    std::string mPressed;                   // the area the left button went down on
+    std::string mClicked;                   // the area last clicked
 };
 
 UIControl* EEModUICreateArtControl(const UIControlsTable& inTable, const GERectangle& inRectangle, UIForm* inForm)
 {
-    std::vector<EEModUIArtLayer> theLayers;
+    EEModUIArtDefine theDefine;
+    theDefine.mID = inTable.GetID();
     for (size_t i = 0; i < sArtDefines.size(); i++)
-        if (sArtDefines[i].first == inTable.GetID())
-            theLayers = sArtDefines[i].second;
+        if (sArtDefines[i].mID == inTable.GetID())
+            theDefine = sArtDefines[i];
+    // its texts' font, its row's: at its size in the screen's pixels, else scaled with its form as the game's are
+    // (UIControlsTable::SetupFont)
+    GEFont* theFont = NULL;
+    if (inTable.GetFontTableIndex() > 0) {
+        theFont = UIFontTable::GetFont(inTable.GetFontTableIndex());
+        const float theScale = UIAnchor::GetScale(inForm);
+        if (theFont != NULL && !theDefine.mOptions.mIsPixels && theScale != 1.0f) {
+            GEFont* theScaled = UIFontTable::CreateClosestFont(inTable.GetFontTableIndex(),
+                                                               UMFloor((float)theFont->GetHeight() * theScale));
+            theFont->Dereference();
+            theFont = theScaled;
+        }
+    }
     return new EEModUIArt((unsigned long)inTable.GetID(), inRectangle, inForm, (unsigned long)inTable.GetFormIndex(),
-                          theLayers);
+                          theDefine.mOptions, theDefine.mLayers, theFont);
 }
 
 // The art control inControl names, when its form is open
@@ -1335,12 +1587,13 @@ static bool EEModUIFindArt(const std::string& inControl, EEModUIArt*& outArt, st
     return true;
 }
 
-bool EEModUISetArt(const std::string& inControl, const std::vector<EEModUIArtLayer>& inLayers, std::string& outError)
+bool EEModUISetArt(const std::string& inControl, const std::vector<EEModUIArtLayer>& inLayers,
+                   const std::string& inPart, std::string& outError)
 {
     EEModUIArt* theArt;
     if (!EEModUIFindArt(inControl, theArt, outError))
         return false;
-    theArt->SetLayers(inLayers);
+    theArt->SetLayers(inLayers, inPart);
     return true;
 }
 
@@ -1362,6 +1615,73 @@ bool EEModUITint(const std::string& inControl, const float inColor[3], float inS
     if (!EEModUIFindArt(inControl, theArt, outError))
         return false;
     theArt->Tint(inColor, inSaturation);
+    return true;
+}
+
+bool EEModUIScroll(const std::string& inControl, float inX, float inY, std::string& outError)
+{
+    EEModUIArt* theArt;
+    if (!EEModUIFindArt(inControl, theArt, outError))
+        return false;
+    theArt->Scroll(inX, inY);
+    return true;
+}
+
+bool EEModUISize(const std::string& inControl, float& outWidth, float& outHeight, std::string& outError)
+{
+    EEModUIArt* theArt;
+    if (!EEModUIFindArt(inControl, theArt, outError))
+        return false;
+    theArt->GetSize(outWidth, outHeight);
+    return true;
+}
+
+bool EEModUIArea(const std::string& inControl, std::string& outArea, std::string& outError)
+{
+    EEModUIArt* theArt;
+    if (!EEModUIFindArt(inControl, theArt, outError))
+        return false;
+    outArea = theArt->GetClicked();
+    return true;
+}
+
+// The slider inControl names, when its form is open
+static bool EEModUIFindSlider(const std::string& inControl, UISlider*& outSlider, std::string& outError)
+{
+    UIControl* theControl;
+    long theFont;
+    outSlider = NULL;
+    if (!EEModUIFindControl(inControl, theControl, theFont, outError) || theControl == NULL)
+        return false;
+    outSlider = dynamic_cast<UISlider*>(theControl);
+    if (outSlider == NULL) {
+        outError = "the control \"" + inControl + "\" is not a slider";
+        return false;
+    }
+    return true;
+}
+
+bool EEModUIRange(const std::string& inControl, long inMin, long inMax, long inValue, long inStep,
+                  std::string& outError)
+{
+    UISlider* theSlider;
+    if (!EEModUIFindSlider(inControl, theSlider, outError))
+        return false;
+    if (inMax < inMin)
+        inMax = inMin;
+    theSlider->SetRange((unsigned long)inMin, (unsigned long)inMax);
+    theSlider->SetPageSize((unsigned long)(std::max)(1L, inStep));
+    theSlider->SetCurrentRangeValue(inValue);
+    theSlider->SetDirty(true);
+    return true;
+}
+
+bool EEModUIValue(const std::string& inControl, long& outValue, std::string& outError)
+{
+    UISlider* theSlider;
+    if (!EEModUIFindSlider(inControl, theSlider, outError))
+        return false;
+    outValue = theSlider->GetCurrentRangeValue();
     return true;
 }
 

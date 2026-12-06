@@ -897,8 +897,12 @@ is not listed (it goes back to the original's behaviour).
   - `GEBitmap` (`include/lle/GEBitmap.h`, `GEBitmap.cpp`): two members after the original's, a saturation (1) and a
     round flag (off), set by the art control alone; `DX7Rasterizer::Draw(GEBitmap*)` and the 2D batch (`DX7Rasterizer
     Draw2D.cpp`) give them to the device as stage states of ours (`GXTSS_SATURATION` .. `GXTSS_ROUNDMAXV`): the
-    texture's colour mixed toward its grey, and only the ellipse inside the bitmap's texture coordinates drawn. A
-    bitmap of the original's keeps both at their start and is drawn as before.
+    texture's colour mixed toward its grey, and only the ellipse inside the bitmap's texture coordinates drawn, or
+    inside the bounds the art control gives (a picture cut at the control's edge keeps its whole ellipse). A bitmap of
+    the original's keeps all of them at their start and is drawn as before.
+  - `UIForm::RefreshMouseOverControl` (`include/lle/UIForm.h`): public, the control under the pointer set again
+    (`SetMouseOverControl`, private), so the art control, whose areas each have their own tip, restarts the tip as
+    the pointer moves from one area to another. Nothing of the original calls it.
   - `UIStretchedTiledBackground` (`include/lle/UIStretchedTiledBackground.h`): its count of tiles across is read and
     set (`GetHorizontalCount`, `SetHorizontalCount`), so the resource bar's strip a mod shortens (`ee.ui.show_item`)
     keeps its tiles' width. Nothing of the original calls them.

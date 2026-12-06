@@ -69,11 +69,19 @@ public:
     void SetZ(float inZ);
     void SetZPerVertex(float inTopLeft, float inTopRight, float inBottomRight, float inBottomLeft);
     // DEVIATION: not in the original. How the texture is drawn beyond its colour and opacity (a mod's art, EEModUIArt):
-    // its saturation (1 as it is, 0 grey) and whether only the ellipse inside its texture coordinates is drawn
+    // its saturation (1 as it is, 0 grey) and whether only an ellipse is drawn: the one inside the texture coordinates
+    // given (a picture cut at an edge keeps its whole ellipse), or none given, inside its own
     float GetSaturation() const { return this->mSaturation; }
     bool GetIsRound() const { return this->mIsRound; }
+    const float* GetRoundBounds() const { return this->mHasRoundBounds ? this->mRoundBounds : 0; }
     void SetSaturation(float inSaturation) { this->mSaturation = inSaturation; }
-    void SetIsRound(bool inIsRound) { this->mIsRound = inIsRound; }
+    void SetIsRound(bool inIsRound, const float* inBounds = 0)
+    {
+        this->mIsRound = inIsRound;
+        this->mHasRoundBounds = inBounds != 0;
+        for (int i = 0; i < 4 && inBounds; i++)
+            this->mRoundBounds[i] = inBounds[i];
+    }
 private:
     virtual ~GEBitmap();
     void ComputeRotation();
@@ -89,6 +97,8 @@ private:
     unsigned long mTextureCount;            // +0x2c (the active rasterizer's screen count)
     float mSaturation;                      // DEVIATION: not in the original (SetSaturation)
     bool mIsRound;                          // DEVIATION: not in the original (SetIsRound)
+    bool mHasRoundBounds;
+    float mRoundBounds[4];                  // the lowest u and v, the highest u and v
 };
 
 #endif
