@@ -238,6 +238,18 @@ bool EEModUIPlaceControl(const std::string& inControl, const std::string& inForm
             outError = "no form has the id the control names";
         return false;
     }
+    // its group one the form has (a group past them is out of the form's list of groups)
+    double theGroup, theGroups;
+    if (!EEModUIGet(theControls, theRow, "mGroup", theGroup, outError)
+        || !EEModUIGet(theForms, theFormRow, "mControlGroupCount", theGroups, outError))
+        return false;
+    if (theGroup < 0 || theGroup >= theGroups) {
+        char theText[160];
+        snprintf(theText, sizeof(theText), "its group is %ld, and its form has %ld groups (the form's "
+                 "control_group_count)", (long)theGroup, (long)theGroups);
+        outError = theText;
+        return false;
+    }
     // the place: above every control the form has, so that no control the game places by its number is met (the
     // form's controls are an array of its control count: nothing of the game's lies above it)
     long thePlace = (long)theCount;
