@@ -2415,6 +2415,19 @@ static int EEModScript_UISend(lua_State* inState)
     return 0;
 }
 
+// ee.ui.show_item("resources", "iron", false): an item of a list of the HUD shown or hidden on this machine's screen,
+// the items after it closing up (EEModUIShowItem)
+static int EEModScript_UIShowItem(lua_State* inState)
+{
+    const char* theList = luaL_checkstring(inState, 1);
+    const char* theItem = luaL_checkstring(inState, 2);
+    EEModCheckUIHandler(inState, "ee.ui.show_item");
+    std::string theError;
+    if (!EEModUIShowItem(theList, theItem, lua_isnone(inState, 3) || lua_toboolean(inState, 3) != 0, theError))
+        return luaL_error(inState, "ee.ui.show_item(\"%s\", \"%s\"): %s", theList, theItem, theError.c_str());
+    return 0;
+}
+
 // ee.ui.player(): the number of the player this machine watches, nil when no game is in play
 static int EEModScript_UIPlayer(lua_State* inState)
 {
@@ -2442,6 +2455,7 @@ static const luaL_Reg kUIFunctions[] = {
     {"top_button", EEModScript_UITopButton},
     {"raise", EEModScript_UIRaise},
     {"send", EEModScript_UISend},
+    {"show_item", EEModScript_UIShowItem},
     {"player", EEModScript_UIPlayer},
     {NULL, NULL}};
 

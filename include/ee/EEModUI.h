@@ -75,6 +75,9 @@ void EEModUIWriteEvents();
 
 // The mods' factories added to the game's (EEUIManager's constructor)
 void EEModUIRegisterFactories(UIManager* inManager);
+// The HUD's lists laid out again as the mods asked, after the game showed every piece of the HUD
+// (EEUIFMainGame::ShowAllBackgrounds, as a cinematic ends)
+void EEModUIApplyHUDLists();
 
 // ---- from a handler of ee.ui.on (each -> false with outError)
 
@@ -94,6 +97,9 @@ bool EEModUIGroup(const std::string& inForm, long inGroup, bool inOn, std::strin
 // A mod's alert raised (shown, blinking) or not (hidden). It stays so while the game runs: the main game form's
 // controls, made anew each time it opens, are put so
 bool EEModUIRaise(const std::string& inAlert, bool inRaised, std::string& outError);
+// An item of a list of the HUD shown or hidden on this machine's screen; the items after it close up (the list
+// "resources": food, wood, stone, gold, iron, population). It stays so while the game runs, its form closed or open
+bool EEModUIShowItem(const std::string& inList, const std::string& inItem, bool inShown, std::string& outError);
 // An image control (control_type 0) shows the picture of the game's button inButton (a row of dbbuttons: what a
 // unit's or a technology's mButton names), cut from its texture as the game cuts it for its own buttons
 bool EEModUIPicture(const std::string& inControl, long inButton, std::string& outError);

@@ -125,10 +125,13 @@ unsigned long EEModUIAddHandler(const EEModUIHandler& inHandler)
 
 static void EEModUIClearAlerts();
 
+static void EEModUIClearLists();
+
 void EEModUIClearHandlers()
 {
     sHandlers.clear();
     EEModUIClearAlerts();
+    EEModUIClearLists();
 }
 
 // ---- the tables
@@ -367,6 +370,140 @@ static void EEModUIClearAlerts()
 // The alert's control shown and blinking, or hidden, as it is raised (its form not open: nothing to change)
 static void EEModUIShowAlert(const EEModUIAlert& inAlert);
 
+// ---- the HUD's lists a mod shows and hides items of
+//
+// The resource bar of the main game form: food, wood, stone, gold, iron, then the population, left to right at one
+// spacing over the bar's strip. Each is two pieces: its amount, a number label (a control), and its icon, a piece of
+// the form's background. A mod hides an item from its screen (ee.ui.show_item: what this machine's player sees, never
+// what the game counts); the items after it close up, each taking the place of the shown one before it. The places
+// are the game's own layout of the six, as the widescreen layout and the UI scale put them (lle/UIAnchor.h): taken
+// each time the form is laid out (its open, a new window size), before anything moves, so with every item shown no
+// piece moves at all.
+
+struct EEModUIListItem {
+    const char* mName;
+    unsigned long mControl;                 // the main game form's control of the item: its place on the form
+    unsigned long mBackground;              // the form's background piece of the item: its id
+};
+static const EEModUIListItem kResourceItems[] = {
+    {"food", 6, 121}, {"wood", 7, 120}, {"stone", 8, 118}, {"gold", 9, 119}, {"iron", 10, 122},
+    {"population", kMainGamePopulation, 123},
+};
+static const unsigned long kResourceItemCount = sizeof(kResourceItems) / sizeof(kResourceItems[0]);
+
+struct EEModUIListPlace {
+    GERectangle mControl;
+    GERectangle mBackground;
+};
+static bool sResourceHidden[kResourceItemCount];          // as the mods asked: kept while the game runs
+static bool sResourceWasHidden[kResourceItemCount];       // hidden here: shown again here once the mods ask (an item
+                                                          // never hidden is left as the game has it)
+static EEModUIListPlace sResourcePlaces[kResourceItemCount];
+static bool sHaveResourcePlaces;                           // taken since the form was last laid out
+
+// The main game form's pieces of an item -> false when the form is not open
+static bool EEModUIListPieces(UIForm* inForm, unsigned long inItem, UIControl*& outControl,
+                              UIBackground*& outBackground)
+{
+    outControl = inItem < kResourceItemCount && kResourceItems[inItem].mControl < inForm->GetControlCount()
+                     ? inForm->GetControl(kResourceItems[inItem].mControl) : NULL;
+    outBackground = inForm->GetBackgroundByID(kResourceItems[inItem].mBackground);
+    return outControl != NULL && outBackground != NULL;
+}
+
+// The places taken from the form as it was just laid out (its open, its relayout: before the items move)
+static void EEModUITakeListPlaces(UIForm* inForm)
+{
+    sHaveResourcePlaces = false;
+    for (unsigned long i = 0; i < kResourceItemCount; i++) {
+        UIControl* theControl;
+        UIBackground* theBackground;
+        if (!EEModUIListPieces(inForm, i, theControl, theBackground))
+            return;
+        sResourcePlaces[i].mControl = theControl->GetRectangle();
+        sResourcePlaces[i].mBackground = theBackground->GetRectangle();
+    }
+    sHaveResourcePlaces = true;
+}
+
+// The items shown or hidden, the shown ones each at the place of its rank among them
+static void EEModUILayOutLists(UIForm* inForm)
+{
+    if (!sHaveResourcePlaces)
+        return;
+    unsigned long theRank = 0;
+    for (unsigned long i = 0; i < kResourceItemCount; i++) {
+        UIControl* theControl;
+        UIBackground* theBackground;
+        if (!EEModUIListPieces(inForm, i, theControl, theBackground))
+            return;
+        if (sResourceHidden[i]) {
+            theControl->SetDisplayMode(kDisplayModeHidden);
+            theBackground->SetVisibility(false);
+            sResourceWasHidden[i] = true;
+            continue;
+        }
+        if (sResourceWasHidden[i]) {
+            theControl->SetDisplayMode(kDisplayModeShown);
+            theBackground->SetVisibility(true);
+            sResourceWasHidden[i] = false;
+        }
+        if (theControl->GetRectangle() != sResourcePlaces[theRank].mControl)
+            theControl->SetRectangle(sResourcePlaces[theRank].mControl);
+        if (theBackground->GetRectangle() != sResourcePlaces[theRank].mBackground)
+            theBackground->SetRectangle(sResourcePlaces[theRank].mBackground);
+        theRank++;
+    }
+    if (gUIManager->IsFormOnStack(inForm))
+        inForm->SetAllControlsDirty();
+}
+
+// The main game form laid out again (a new window size, a new UI scale): the places taken again, the items moved
+class EEModUIListRelayoutEvent : public UIEvent {
+public:
+    virtual long ProcessEvent(UIForm* inForm, UIEntity* inEntity)
+    {
+        EEModUITakeListPlaces(inForm);
+        EEModUILayOutLists(inForm);
+        return kErrorOK;
+    }
+};
+
+void EEModUIApplyHUDLists()
+{
+    UIForm* theForm = gUIManager != NULL ? gUIManager->GetFormByID(kFormMainGame) : NULL;
+    if (theForm != NULL && gUIManager->IsFormOnStack(theForm))
+        EEModUILayOutLists(theForm);
+}
+
+bool EEModUIShowItem(const std::string& inList, const std::string& inItem, bool inShown, std::string& outError)
+{
+    if (inList != "resources") {
+        outError = "there is no list \"" + inList + "\" (the lists: resources)";
+        return false;
+    }
+    for (unsigned long i = 0; i < kResourceItemCount; i++)
+        if (inItem == kResourceItems[i].mName) {
+            if (sResourceHidden[i] == !inShown)
+                return true;
+            sResourceHidden[i] = !inShown;
+            EEModUIApplyHUDLists();
+            return true;
+        }
+    std::string theNames;
+    for (unsigned long i = 0; i < kResourceItemCount; i++)
+        theNames += std::string(i == 0 ? "" : ", ") + kResourceItems[i].mName;
+    outError = "the list \"" + inList + "\" has no item \"" + inItem + "\" (its items: " + theNames + ")";
+    return false;
+}
+
+static void EEModUIClearLists()
+{
+    for (unsigned long i = 0; i < kResourceItemCount; i++)
+        sResourceHidden[i] = sResourceWasHidden[i] = false;
+    sHaveResourcePlaces = false;
+}
+
 // ---- the events
 //
 // A control holds one event for each of its triggers, a form one for each of its events: the game's own row and a
@@ -381,6 +518,7 @@ struct EEModUIEventGroup {
     unsigned long mGameEvent;             // the game's own event id, 0 for none
     bool mAlerts;                         // the main game form's open: the alerts put as raised
     long mCommandGroup;                   // a form's open: the place of its "command" group, -1 for none
+    bool mLists;                          // the main game form's open: the HUD's lists laid out (below)
     std::vector<unsigned long> mHandlers; // places in sHandlers
 };
 static std::vector<EEModUIEventGroup> sGroups;   // by place: the event id kModUIEventFirst + the place
@@ -397,6 +535,7 @@ static EEModUIEventGroup& EEModUIGroupFor(bool inIsForm, double inOwner, unsigne
     theGroup.mGameEvent = 0;
     theGroup.mAlerts = false;
     theGroup.mCommandGroup = -1;
+    theGroup.mLists = false;
     sGroups.push_back(theGroup);
     return sGroups.back();
 }
@@ -468,6 +607,9 @@ void EEModUIWriteEvents()
             EEModUIGroupFor(true, (double)kFormMainGame, kUIEventFormOpen).mAlerts = true;
             break;
         }
+    // (a mod's handler may hide an item of the HUD's lists: the main game form's open lays them out again)
+    if (!sHandlers.empty())
+        EEModUIGroupFor(true, (double)kFormMainGame, kUIEventFormOpen).mLists = true;
     // (a form's "command" handlers are set going by its open: its update event is ours from then on)
     for (unsigned long i = 0; i < sGroups.size(); i++)
         if (sGroups[i].mIsForm && sGroups[i].mTrigger == kModUIFormCommand) {
@@ -484,6 +626,7 @@ void EEModUIWriteEvents()
             sGroups[i].mHandlers.clear();
             sGroups[i].mAlerts = false;
             sGroups[i].mCommandGroup = -1;
+            sGroups[i].mLists = false;
             continue;
         }
         for (size_t j = 0; j < sGroups[i].mHandlers.size(); j++) {
@@ -559,6 +702,14 @@ public:
         if (this->mPlace >= sGroups.size())
             return theResult;
         const EEModUIEventGroup& theGroup = sGroups[this->mPlace];
+        if (theGroup.mLists && inForm != NULL) {
+            // (the form's pieces as its open laid them out: the places, before the mods' handlers hide anything)
+            UIEvent* theRelayout = new EEModUIListRelayoutEvent;
+            inForm->SetFormRelayoutEvent(theRelayout);
+            theRelayout->Dereference();
+            EEModUITakeListPlaces(inForm);
+            EEModUILayOutLists(inForm);
+        }
         if (theGroup.mCommandGroup >= 0 && inForm != NULL) {
             UIEvent* theUpdate = new EEModUICommandEvent((unsigned long)theGroup.mCommandGroup);
             inForm->SetFormUpdateEvent(theUpdate);

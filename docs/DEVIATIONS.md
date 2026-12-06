@@ -883,6 +883,9 @@ is not listed (it goes back to the original's behaviour).
   - `EEUIManager::EEUIManager` (`User Interface Thread/EEUIManager.cpp`): the mods' interface events (`ee.ui.on`)
     are one more control event factory and one more form event factory, after the game's; they answer only event ids
     from 0x10000000 (`Mods/EEModUI.cpp`).
+  - `EEUIFMainGame::ShowAllBackgrounds` (`User Interface Thread/EEUIFMainGame.cpp`): after it shows every piece of
+    the HUD again (a cinematic ends), the resource bar's items a mod hid (`ee.ui.show_item`) are hidden again and the
+    others closed up (`EEModUIApplyHUDLists`, `Mods/EEModUI.cpp`). With no item hidden it changes nothing.
   - the Game Settings screen (`UI Events/EEUIEGameSettingsEvents.cpp`): its open, its three tab events, OK (in and
     out of a game), Cancel and Reset Defaults each call the Mods page (`Mods/EEModSettingsPage.h`).
   - `WinMain` and the POSIX `main` (`Empire Earth.cpp`): `EEModWaitForRestart` first. A copy of the game the Mods

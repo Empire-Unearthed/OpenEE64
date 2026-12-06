@@ -114,6 +114,7 @@
 #include "ee/EEUIFMGMainGroup.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEModUI.h"         // DEVIATION (mods): the HUD's lists (ShowAllBackgrounds)
 // the status buttons' availability tests (EEUIFMGStatusButton.cpp's range) (provisional names)
 long EEModeAtomicBomberRally(void* inLocation, void* inForm);
 EE_AOC_ONLY(long EEModeParatrooperRally(void* inLocation, void* inForm);)
@@ -1083,6 +1084,8 @@ void EEUIFMainGame::ShowAllBackgrounds()
     this->GetBackgroundByID(0x91)->SetVisibility(true);
     for (i = 0; i < 2; i++)
         this->GetEntityGroup(i)->Enable();
+    // DEVIATION (mods): the HUD's items a mod hid stay hidden, the others closed up (ee/EEModUI.h)
+    EEModUIApplyHUDLists();
     this->GetManager()->RedrawAll();
 }
 
