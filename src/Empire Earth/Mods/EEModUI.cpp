@@ -376,12 +376,13 @@ static void EEModUIShowAlert(const EEModUIAlert& inAlert);
 // The resource bar of the main game form: food, wood, stone, gold, iron, then the population, left to right at one
 // spacing over the bar's strip. Each is two pieces: its amount, a number label (a control), and its icon, a piece of
 // the form's background. A mod hides an item from its screen (ee.ui.show_item: what this machine's player sees, never
-// what the game counts); the items after it close up, each taking the place of the shown one before it. The places
+// what the game counts); the rest close up toward the bar's middle, as the bar is held at the window's middle: each
+// takes the place of its rank among the shown, moved by half a spacing for each hidden item. The places
 // are the game's own layout of the six, as the widescreen layout and the UI scale put them (lle/UIAnchor.h): taken
 // each time the form is laid out (its open, a new window size), before anything moves, so with every item shown no
 // piece moves at all. The bar's strip is one piece under all six, its tiles each an item's stone and number box (the
-// tile repeated, DB\dbuiback.dat): it ends one item's spacing sooner for each hidden item, the strip beside it
-// (kAnchorFill, plain stone) showing where it ended. Its tiles are its width over a count (UIStretchedTiledBackground):
+// tile repeated, DB\dbuiback.dat): for each hidden item it ends half a spacing sooner at each end, its tiles moved
+// with the items, the strip beside it (kAnchorFill, plain stone) showing past its ends. Its tiles are its width over a count (UIStretchedTiledBackground):
 // the count is cut with the width, so each tile keeps its width and the strip shows fewer of them.
 
 struct EEModUIListItem {
@@ -444,11 +445,24 @@ static void EEModUITakeListPlaces(UIForm* inForm)
     sHaveResourcePlaces = true;
 }
 
-// The items shown or hidden, the shown ones each at the place of its rank among them
+// A place moved right by inDistance
+static void EEModUIMoveAcross(GERectangle& ioPlace, float inDistance)
+{
+    ioPlace.SetLeft(ioPlace.GetLeft() + inDistance);
+    ioPlace.SetRight(ioPlace.GetRight() + inDistance);
+}
+
+// The items shown or hidden, the shown ones each at the place of its rank among them, moved toward the bar's middle
 static void EEModUILayOutLists(UIForm* inForm)
 {
     if (!sHaveResourcePlaces)
         return;
+    // half a spacing for each hidden item, in whole pixels (the items' own spacing, as the layout put them)
+    unsigned long theHiddenCount = 0;
+    for (unsigned long i = 0; i < kResourceItemCount; i++)
+        theHiddenCount += sResourceHidden[i] ? 1 : 0;
+    const float theSpacing = sResourcePlaces[1].mControl.GetLeft() - sResourcePlaces[0].mControl.GetLeft();
+    const float theShift = floorf(theSpacing * (float)theHiddenCount / 2.0f + 0.5f);
     unsigned long theRank = 0;
     for (unsigned long i = 0; i < kResourceItemCount; i++) {
         UIControl* theControl;
@@ -466,19 +480,23 @@ static void EEModUILayOutLists(UIForm* inForm)
             theBackground->SetVisibility(true);
             sResourceWasHidden[i] = false;
         }
-        if (theControl->GetRectangle() != sResourcePlaces[theRank].mControl)
-            theControl->SetRectangle(sResourcePlaces[theRank].mControl);
-        if (theBackground->GetRectangle() != sResourcePlaces[theRank].mBackground)
-            theBackground->SetRectangle(sResourcePlaces[theRank].mBackground);
+        GERectangle theControlPlace = sResourcePlaces[theRank].mControl;
+        GERectangle theIconPlace = sResourcePlaces[theRank].mBackground;
+        EEModUIMoveAcross(theControlPlace, theShift);
+        EEModUIMoveAcross(theIconPlace, theShift);
+        if (theControl->GetRectangle() != theControlPlace)
+            theControl->SetRectangle(theControlPlace);
+        if (theBackground->GetRectangle() != theIconPlace)
+            theBackground->SetRectangle(theIconPlace);
         theRank++;
     }
-    // the strip shortened by the hidden items' spacing (the items' own spacing, as the layout put them)
+    // the strip shortened by the hidden items' spacing, its left end moved as the items were
     UIStretchedTiledBackground* theStrip =
         dynamic_cast<UIStretchedTiledBackground*>(inForm->GetBackgroundByID(kResourceStrip));
     if (theStrip != NULL && sResourceStripPlace.GetWidth() > 0.0f) {
-        const float theSpacing = sResourcePlaces[1].mControl.GetLeft() - sResourcePlaces[0].mControl.GetLeft();
         GERectangle thePlace = sResourceStripPlace;
-        thePlace.SetRight(thePlace.GetRight() - theSpacing * (float)(kResourceItemCount - theRank));
+        thePlace.SetLeft(thePlace.GetLeft() + theShift);
+        thePlace.SetRight(thePlace.GetRight() - theSpacing * (float)theHiddenCount + theShift);
         theStrip->SetHorizontalCount(sResourceStripCount * thePlace.GetWidth() / sResourceStripPlace.GetWidth());
         sResourceStripCut = theStrip;
         if (theStrip->GetRectangle() != thePlace)
