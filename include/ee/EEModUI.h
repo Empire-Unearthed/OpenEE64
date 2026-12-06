@@ -119,6 +119,51 @@ bool EEModUIShowItem(const std::string& inList, const std::string& inItem, bool 
 bool EEModUIPicture(const std::string& inControl, long inButton, std::string& outError);
 // The number of the player this machine watches -> -1 when no game is in play
 long EEModUIWatchingPlayer();
+// A tick of the game has run (the simulation's thread, EEModAnnounceTickEnd): a form's "tick" handlers run on the
+// interface's next pass
+void EEModUITickEnded();
+
+// ---- art: a control a mod draws from pieces of textures (ee.ui.control's art; EEModUIArt in Mods/EEModUI.cpp)
+//
+// A control made with art (its row's control_type kModUIArtControl) draws a list of layers, in order, each a rectangle
+// of a texture put at a place of the control: the game's art cut and laid out as the mod's define says, with nothing of
+// it baked. A layer is drawn at the size it is given (none: the rectangle's own), in pixels of its form's design (a
+// screen's 1024 x 768), so the mod scales it evenly or not at all. A rectangle whose left is beyond its right is drawn
+// mirrored, and one whose top is below its bottom upside down.
+
+const unsigned long kModUIArtControl = 0x7e01;   // a row's control_type: the art control (above the game's own types)
+
+struct EEModUIArtLayer {
+    std::string mName;                      // what ee.ui.fill names it by (may be empty)
+    std::string mTexture;                   // a texture, as a row names one ("textures\x"), or empty with mButton
+    long mButton = -1;                      // else the picture of a game's button (dbbuttons), its whole cell
+    float mRect[4] = {0, 0, 0, 0};          // the texture's pixels: left, top, right, bottom (right and bottom past it)
+    float mAt[2] = {0, 0};                  // its top left, from the control's
+    float mSize[2] = {-1, -1};              // its width and height (-1: the rectangle's)
+    float mColor[3] = {1, 1, 1};            // its colour multiplied (1, 1, 1: as it is)
+    float mOpacity = 1;
+    float mSaturation = 1;                  // 1 as it is, 0 grey
+    float mFill = 1;                        // the part of its width drawn, from the left (the art's right end at its edge)
+    bool mIsRound = false;                  // only the ellipse inside it drawn (a picture in a ring)
+};
+
+// The art of the control inControl as made: kept by its id until the mods are loaded again
+void EEModUISetArtDefine(const std::string& inControl, const std::vector<EEModUIArtLayer>& inLayers);
+// The control's layers replaced, its layer of that name filled to inFill (0 .. 1), or the whole control tinted
+// (inColor multiplied, inSaturation: 1 as it is, 0 grey) over its layers' own. -> false with no error when its form is
+// not open
+bool EEModUISetArt(const std::string& inControl, const std::vector<EEModUIArtLayer>& inLayers, std::string& outError);
+bool EEModUIFill(const std::string& inControl, const std::string& inLayer, float inFill, std::string& outError);
+bool EEModUITint(const std::string& inControl, const float inColor[3], float inSaturation, std::string& outError);
+// The set of HUD art (1 .. 5: ingamebackground_01 .. _05) the watching player's age shows -> 0 when no game is in play
+// or the HUD shows another
+long EEModUIAge();
+// The control the factory makes for a row of kModUIArtControl (EEUIManager::CreateUserDefinedControl)
+class UIControl;
+class UIControlsTable;
+class UIForm;
+class GERectangle;
+UIControl* EEModUICreateArtControl(const UIControlsTable& inTable, const GERectangle& inRectangle, UIForm* inForm);
 
 // The handler inHandler run (Mods/EEModScript.cpp): its mod's script state locked, outside the simulation
 void EEModCallUIHandler(const EEModUIHandler& inHandler);

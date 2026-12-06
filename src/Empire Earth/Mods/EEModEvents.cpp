@@ -865,6 +865,7 @@ void EEModAnnounceTickEnd()
     if (gLoadingSavedGame)
         return;
     EEModFireEvent("tick_end");
+    EEModUITickEnded();
 }
 
 // ---- the lobby's key

@@ -888,7 +888,17 @@ is not listed (it goes back to the original's behaviour).
     others closed up (`EEModUIApplyHUDLists`, `Mods/EEModUI.cpp`). With no item hidden it changes nothing.
   - `EEUserInterface::RunPass` (`User Interface Thread/EEUserInterface.cpp`): after `UpdateInterface`, the open
     forms' "command" handlers run (`EEModUIRunCommandHandlers`, `Mods/EEModUI.cpp`), on the interface's thread as the
-    mods' other screen handlers. With no mod's "command" handler it does nothing.
+    mods' other screen handlers, and their "tick" handlers once after each pass in which the game ran a tick. With no
+    mod's "command" or "tick" handler it does nothing.
+  - `EEUIManager::CreateUserDefinedControl` (`User Interface Thread/EEUIManager.cpp`): a row of the control type
+    0x7e01 (`kModUIArtControl`, which no row of the game's has) is a mod's art control (`ee.ui.control`'s art,
+    `EEModUICreateArtControl` in `Mods/EEModUI.cpp`): it draws a list of rectangles of textures, each where the mod's
+    define puts it.
+  - `GEBitmap` (`include/lle/GEBitmap.h`, `GEBitmap.cpp`): two members after the original's, a saturation (1) and a
+    round flag (off), set by the art control alone; `DX7Rasterizer::Draw(GEBitmap*)` and the 2D batch (`DX7Rasterizer
+    Draw2D.cpp`) give them to the device as stage states of ours (`GXTSS_SATURATION` .. `GXTSS_ROUNDMAXV`): the
+    texture's colour mixed toward its grey, and only the ellipse inside the bitmap's texture coordinates drawn. A
+    bitmap of the original's keeps both at their start and is drawn as before.
   - `UIStretchedTiledBackground` (`include/lle/UIStretchedTiledBackground.h`): its count of tiles across is read and
     set (`GetHorizontalCount`, `SetHorizontalCount`), so the resource bar's strip a mod shortens (`ee.ui.show_item`)
     keeps its tiles' width. Nothing of the original calls them.

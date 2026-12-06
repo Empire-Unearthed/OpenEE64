@@ -68,6 +68,12 @@ public:
     void SetXYScale(float inXScale, float inYScale) { this->mXScale = inXScale; this->mYScale = inYScale; this->ComputeRotation(); }  // 0xf771; the UI expands it
     void SetZ(float inZ);
     void SetZPerVertex(float inTopLeft, float inTopRight, float inBottomRight, float inBottomLeft);
+    // DEVIATION: not in the original. How the texture is drawn beyond its colour and opacity (a mod's art, EEModUIArt):
+    // its saturation (1 as it is, 0 grey) and whether only the ellipse inside its texture coordinates is drawn
+    float GetSaturation() const { return this->mSaturation; }
+    bool GetIsRound() const { return this->mIsRound; }
+    void SetSaturation(float inSaturation) { this->mSaturation = inSaturation; }
+    void SetIsRound(bool inIsRound) { this->mIsRound = inIsRound; }
 private:
     virtual ~GEBitmap();
     void ComputeRotation();
@@ -81,6 +87,8 @@ private:
     float mXScale;                          // +0x24
     float mYScale;                          // +0x28
     unsigned long mTextureCount;            // +0x2c (the active rasterizer's screen count)
+    float mSaturation;                      // DEVIATION: not in the original (SetSaturation)
+    bool mIsRound;                          // DEVIATION: not in the original (SetIsRound)
 };
 
 #endif

@@ -567,6 +567,8 @@ GEBitmap::GEBitmap()
     this->mVertices->SetTextureCoordinate(GETextureCoordinate(1.0f, 0.0f), 1);
     this->mVertices->SetTextureCoordinate(GETextureCoordinate(0.0f, 1.0f), 2);
     this->mVertices->SetTextureCoordinate(GETextureCoordinate(1.0f, 1.0f), 3);
+    this->mSaturation = 1.0f;   // DEVIATION: not in the original (SetSaturation, SetIsRound)
+    this->mIsRound = false;
     this->ComputeRotation();
 }
 

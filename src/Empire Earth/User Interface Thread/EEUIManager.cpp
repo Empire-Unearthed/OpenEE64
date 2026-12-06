@@ -1579,6 +1579,9 @@ UIControl* EEUIManager::CreateUserDefinedControl(UIControlsTable& inTable)
     case kDbControlPing:
         theControl = new EEUICPing(inTable.GetID(), theRectangle.GetTopLeft(), theForm, inTable.GetFormIndex());
         break;
+    case kModUIArtControl:   // DEVIATION: not in the original: a mod's art control (ee/EEModUI.h)
+        theControl = EEModUICreateArtControl(inTable, theRectangle, theForm);
+        break;
     default:
         theControl = NULL;
         break;

@@ -128,7 +128,12 @@ enum GXTEXTURESTAGESTATETYPE {
     GXTSS_MIPFILTER = 18, GXTSS_MIPMAPLODBIAS = 19,
     // not Direct3D 7's: the lowest and highest texture coordinates a sample of stage 0 may be taken at, as floats
     // (DX7Rasterizer::Draw of a bitmap sets them: a picture cut from a sheet is sampled on its own texels only)
-    GXTSS_SAMPLEMINU = 20, GXTSS_SAMPLEMINV = 21, GXTSS_SAMPLEMAXU = 22, GXTSS_SAMPLEMAXV = 23, GXTSS_COUNT = 24
+    GXTSS_SAMPLEMINU = 20, GXTSS_SAMPLEMINV = 21, GXTSS_SAMPLEMAXU = 22, GXTSS_SAMPLEMAXV = 23,
+    // not Direct3D 7's either, of stage 0, as floats (DX7Rasterizer::Draw of a bitmap sets them from the bitmap's own):
+    // the texture's colour saturation (1 as it is, 0 grey), and a round picture: 1 to keep only the ellipse inside
+    // the texture coordinates GXTSS_ROUNDMINU .. GXTSS_ROUNDMAXV, smoothed along its edge
+    GXTSS_SATURATION = 24, GXTSS_ROUND = 25, GXTSS_ROUNDMINU = 26, GXTSS_ROUNDMINV = 27, GXTSS_ROUNDMAXU = 28,
+    GXTSS_ROUNDMAXV = 29, GXTSS_COUNT = 30
 };
 enum { GXTOP_DISABLE = 1, GXTOP_SELECTARG1 = 2, GXTOP_SELECTARG2 = 3, GXTOP_MODULATE = 4 };
 enum { GXTA_DIFFUSE = 0, GXTA_CURRENT = 1, GXTA_TEXTURE = 2 };
