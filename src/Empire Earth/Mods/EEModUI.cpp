@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <algorithm>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -44,6 +45,7 @@
 #include "lle/UIManager.h"
 #include "lle/UIButton.h"
 #include "lle/UIBlinkingButton.h"
+#include "lle/UIBitmap.h"
 #include "lle/NEMessage.h"
 #include "lle/NESynchronousCommunications.h"
 #include "lle/GEFont.h"
@@ -55,6 +57,7 @@
 #include "ee/EEWorld.h"
 #include "ee/EEPlayer.h"
 #include "ee/EmpireEarth.h"
+#include "ee/EEButtonObject.h"
 #include "ee/EEUserInterface.h"
 #include "ee/EEUIManager.h"
 #include "ee/EEModManager.h"
@@ -446,6 +449,62 @@ bool EEModUIBlink(const std::string& inControl, bool inBlinking, std::string& ou
         return false;
     }
     theButton->SetIsBlinking(inBlinking);
+    return true;
+}
+
+bool EEModUIGroup(const std::string& inForm, long inGroup, bool inOn, std::string& outError)
+{
+    UIForm* theForm = EEModUIFindForm(inForm, outError);
+    if (theForm == NULL)
+        return false;
+    if (inGroup < 0 || (unsigned long)inGroup >= theForm->GetControlGroupCount()) {
+        outError = "the form \"" + inForm + "\" has groups 0 to "
+            + std::to_string((long)theForm->GetControlGroupCount() - 1) + " (its control_group_count)";
+        return false;
+    }
+    UIEntityGroup* theGroup = theForm->GetEntityGroup((unsigned long)inGroup);
+    if (inOn == theGroup->GetIsEnabled())
+        return true;
+    if (inOn)
+        theGroup->Enable();
+    else
+        theGroup->Disable();
+    // (Enable redraws a group's buttons alone, and a control shown while its group was off was never drawn: the
+    // form's controls are drawn again, all of them)
+    if (gUIManager->IsFormOnStack(theForm))
+        theForm->SetAllControlsDirty();
+    return true;
+}
+
+bool EEModUIPicture(const std::string& inControl, long inButton, std::string& outError)
+{
+    UIControl* theControl;
+    long theFont;
+    if (!EEModUIFindControl(inControl, theControl, theFont, outError) || theControl == NULL)
+        return false;
+    UIBitmap* theImage = dynamic_cast<UIBitmap*>(theControl);
+    if (theImage == NULL) {
+        outError = "the control \"" + inControl + "\" is not an image (control_type 0)";
+        return false;
+    }
+    EEButtonObject* theButton = inButton >= 0 ? EEButtonObject::Get((unsigned long)inButton) : NULL;
+    if (theButton == NULL) {
+        outError = "there is no button " + std::to_string(inButton);
+        return false;
+    }
+    // the button's texture, loaded the first time a mod shows it, stays loaded while the game runs (the game loads a
+    // button with the player's units, EEPlayer: one no player has would be unloaded under the image)
+    static std::set<long> sHeld;
+    if (sHeld.insert(inButton).second)
+        theButton->Acquire();
+    if (theButton->GetTexture() == NULL) {
+        outError = "the picture of button " + std::to_string(inButton) + " did not load";
+        return false;
+    }
+    GEBitmap* theBitmap = new GEBitmap;
+    theButton->SetFaceBitmap(theBitmap, theImage->GetRectangle(), gScreenIndex);   // (the game's cut of the cell)
+    theImage->SetBitmap(theBitmap);
+    theBitmap->Dereference();
     return true;
 }
 

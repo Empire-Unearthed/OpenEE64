@@ -71,6 +71,13 @@ bool EEModUIClose(const std::string& inForm, std::string& outError);
 bool EEModUISetText(const std::string& inControl, const std::string& inText, std::string& outError);
 bool EEModUIShow(const std::string& inControl, bool inShown, std::string& outError);
 bool EEModUIBlink(const std::string& inControl, bool inBlinking, std::string& outError);
+// A group of a form's controls (a control's group field) switched on or off: its controls are drawn and answer the
+// pointer only while it is on. A form starts with group 0 on and the others off, as the game's pages and tabs are; the
+// pointer finds a higher group's control first. It stays as set while the game runs, its form closed or open
+bool EEModUIGroup(const std::string& inForm, long inGroup, bool inOn, std::string& outError);
+// An image control (control_type 0) shows the picture of the game's button inButton (a row of dbbuttons: what a
+// unit's or a technology's mButton names), cut from its texture as the game cuts it for its own buttons
+bool EEModUIPicture(const std::string& inControl, long inButton, std::string& outError);
 // The number of the player this machine watches -> -1 when no game is in play
 long EEModUIWatchingPlayer();
 

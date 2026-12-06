@@ -2177,6 +2177,48 @@ static int EEModScript_UIBlink(lua_State* inState)
     return EEModScript_UISet(inState, "ee.ui.blink", 2);
 }
 
+// ee.ui.group("Form", 1, true): a group of the form's controls switched on or off (EEModUIGroup)
+static int EEModScript_UIGroup(lua_State* inState)
+{
+    const char* theForm = luaL_checkstring(inState, 1);
+    const lua_Integer theGroup = luaL_checkinteger(inState, 2);
+    EEModCheckUIHandler(inState, "ee.ui.group");
+    std::string theError;
+    if (!EEModUIGroup(theForm, (long)theGroup, lua_toboolean(inState, 3) != 0, theError))
+        return luaL_error(inState, "ee.ui.group(\"%s\", %d): %s", theForm, (int)theGroup, theError.c_str());
+    return 0;
+}
+
+// ee.ui.picture("Image", unit "b  Granary"): an image control shows the game's picture of a unit, a technology
+// (technology "Granary") or a button (button "Name", or its number): the button its mButton names, as the game shows
+// it on its own buttons (EEModUIPicture) -> true, false when the control's form is not open
+static int EEModScript_UIPicture(lua_State* inState)
+{
+    const char* theControl = luaL_checkstring(inState, 1);
+    EEModCheckUIHandler(inState, "ee.ui.picture");
+    long theButton;
+    if (lua_type(inState, 2) == LUA_TNUMBER)
+        theButton = (long)luaL_checkinteger(inState, 2);
+    else {
+        EEModScriptRow* theRow = (EEModScriptRow*)luaL_checkudata(inState, 2, kRowType);
+        const long theIndex = EEModCheckRow(inState, theRow->mTable, theRow->mSerial);
+        const std::string& theTable = theRow->mTable->GetName();
+        if (PlatStrICmp(theTable.c_str(), "dbbuttons") == 0)
+            theButton = theIndex;
+        else if (PlatStrICmp(theTable.c_str(), "dbobjects") == 0 || PlatStrICmp(theTable.c_str(), "dbtechtree") == 0)
+            theButton = EEModEpochField(inState, theRow->mTable, theIndex, "mButton");
+        else
+            return luaL_error(inState, "ee.ui.picture(\"%s\"): a unit, a technology or a button has a picture, not a "
+                              "row of %s", theControl, theTable.c_str());
+    }
+    std::string theError;
+    const bool theDone = EEModUIPicture(theControl, theButton, theError);
+    if (!theDone && !theError.empty())
+        return luaL_error(inState, "ee.ui.picture(\"%s\"): %s", theControl, theError.c_str());
+    lua_pushboolean(inState, theDone);
+    return 1;
+}
+
 // ee.ui.player(): the number of the player this machine watches, nil when no game is in play
 static int EEModScript_UIPlayer(lua_State* inState)
 {
@@ -2198,6 +2240,8 @@ static const luaL_Reg kUIFunctions[] = {
     {"text", EEModScript_UIText},
     {"show", EEModScript_UIShow},
     {"blink", EEModScript_UIBlink},
+    {"group", EEModScript_UIGroup},
+    {"picture", EEModScript_UIPicture},
     {"player", EEModScript_UIPlayer},
     {NULL, NULL}};
 
