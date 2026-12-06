@@ -886,6 +886,9 @@ is not listed (it goes back to the original's behaviour).
   - `EEUIFMainGame::ShowAllBackgrounds` (`User Interface Thread/EEUIFMainGame.cpp`): after it shows every piece of
     the HUD again (a cinematic ends), the resource bar's items a mod hid (`ee.ui.show_item`) are hidden again and the
     others closed up (`EEModUIApplyHUDLists`, `Mods/EEModUI.cpp`). With no item hidden it changes nothing.
+  - `UIStretchedTiledBackground` (`include/lle/UIStretchedTiledBackground.h`): its count of tiles across is read and
+    set (`GetHorizontalCount`, `SetHorizontalCount`), so the resource bar's strip a mod shortens (`ee.ui.show_item`)
+    keeps its tiles' width. Nothing of the original calls them.
   - the Game Settings screen (`UI Events/EEUIEGameSettingsEvents.cpp`): its open, its three tab events, OK (in and
     out of a game), Cancel and Reset Defaults each call the Mods page (`Mods/EEModSettingsPage.h`).
   - `WinMain` and the POSIX `main` (`Empire Earth.cpp`): `EEModWaitForRestart` first. A copy of the game the Mods
