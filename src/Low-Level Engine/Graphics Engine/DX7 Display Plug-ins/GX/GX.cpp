@@ -1430,6 +1430,11 @@ static GXSurfaceData* PointerOverlaySurface()
     return theData->mTexture ? theData : NULL;
 }
 
+static bool IsSrgb(WGPUTextureFormat inFormat)
+{
+    return inFormat == WGPUTextureFormat_BGRA8UnormSrgb || inFormat == WGPUTextureFormat_RGBA8UnormSrgb;
+}
+
 void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
 {
     GXCore& theCore = GXGetCore();
@@ -1521,17 +1526,29 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
         for (size_t i = 0; i < theCaps.presentModeCount; i++)
             if (theCaps.presentModes[i] == WGPUPresentMode_Immediate || theCaps.presentModes[i] == WGPUPresentMode_Mailbox)
                 theMode = theCaps.presentModes[i];
-        if (this->mSwapFormat == WGPUTextureFormat_Undefined && theCaps.formatCount)
-            this->mSwapFormat = theCaps.formats[0];
         wgpuSurfaceCapabilitiesFreeMembers(theCaps);
     }
     if (this->mSwapFormat == WGPUTextureFormat_Undefined) {
         WGPUSurfaceCapabilities theCaps = {};
         wgpuSurfaceGetCapabilities(this->mSwapChain, theCore.mAdapter, &theCaps);
+        // the game's colours are already gamma encoded, so the swap chain must be a plain (UNORM) format: an sRGB one
+        // encodes them a second time (washed out, grey blacks). BGRA8Unorm first (what the desktops offer), then
+        // RGBA8Unorm (Android's Vulkan has no BGRA8, and often lists the sRGB variant first), then any other format
+        // that is not sRGB, then whatever is offered
         this->mSwapFormat = theCaps.formatCount ? theCaps.formats[0] : WGPUTextureFormat_BGRA8Unorm;
-        for (size_t i = 0; i < theCaps.formatCount; i++)
-            if (theCaps.formats[i] == WGPUTextureFormat_BGRA8Unorm)
-                this->mSwapFormat = WGPUTextureFormat_BGRA8Unorm;
+        int theBestRank = 4;   // 0 BGRA8Unorm, 1 RGBA8Unorm, 2 another format, 3 an sRGB format
+        for (size_t i = 0; i < theCaps.formatCount; i++) {
+            WGPUTextureFormat theFormat = theCaps.formats[i];
+            int theRank = theFormat == WGPUTextureFormat_BGRA8Unorm ? 0
+                        : theFormat == WGPUTextureFormat_RGBA8Unorm ? 1
+                        : IsSrgb(theFormat)                         ? 3
+                                                                    : 2;
+            if (theRank < theBestRank) {
+                theBestRank = theRank;
+                this->mSwapFormat = theFormat;
+            }
+        }
+        GXLog("GX: swap chain format %d (of %d offered)", (int)this->mSwapFormat, (int)theCaps.formatCount);
         wgpuSurfaceCapabilitiesFreeMembers(theCaps);
     }
     if ((unsigned long)theClient.right != this->mSwapWidth || (unsigned long)theClient.bottom != this->mSwapHeight ||
