@@ -53,8 +53,10 @@
 #include "ee/EmpireEarth.h"
 #include "ee/EEUIManager.h"
 #include "ee/EEModCivilizations.h"
+#include "ee/EEModCommands.h"
 #include "ee/EEModEvents.h"
 #include "ee/EEModManager.h"
+#include "ee/EEModUI.h"
 
 #include "EEModDatabase.h"
 
@@ -183,23 +185,17 @@ EEModHandler* gModHandlers[kModEventCount];
 // while the physics thread runs the simulation's
 static thread_local unsigned long tOutsideSimulation;
 
-// Counts a handler that is not the simulation's while it is in scope (left the same way when a handler throws)
-struct EEModOutsideSimulation {
-    EEModOutsideSimulation() { tOutsideSimulation++; }
-    ~EEModOutsideSimulation() { tOutsideSimulation--; }
-};
-
 bool EEModIsOutsideSimulation()
 {
     return tOutsideSimulation != 0;
 }
 
-void EEModEnterOutsideSimulation()
+EEModOutsideSimulation::EEModOutsideSimulation()
 {
     tOutsideSimulation++;
 }
 
-void EEModLeaveOutsideSimulation()
+EEModOutsideSimulation::~EEModOutsideSimulation()
 {
     tOutsideSimulation--;
 }
@@ -835,6 +831,8 @@ void EEModAnnounceGameStarted(bool inLocked)
 {
     if (EEModIsEditingScenario())
         return;
+    EEModUIGameBegins();
+    EEModCommandsGameBegins();
     if (!inLocked)
         gWorld.mLock->WriteLock();
     EEModFireEvent("game_started");
@@ -847,6 +845,8 @@ void EEModAnnounceGameLoaded(bool inLocked)
     // (nor for a file the scenario editor loads back into its world: its quick load, its scenario after a test)
     if (EEModIsEditingScenario())
         return;
+    EEModUIGameBegins();
+    EEModCommandsGameBegins();
     if (!inLocked)
         gWorld.mLock->WriteLock();
     EEModFireEvent("game_loaded");

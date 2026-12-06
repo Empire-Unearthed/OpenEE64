@@ -53,11 +53,11 @@ bool EEModAddCommand(const std::string& inModID, const std::string& inName, void
                      std::string& outError)
 {
     if (inName.empty() || inName.size() > kLongestCommandName) {
-        outError = "a command's name is 1 to 64 bytes";
+        outError = "a command's name is 1 to " + std::to_string(kLongestCommandName) + " bytes";
         return false;
     }
     if (inModID.size() > kLongestCommandName) {
-        outError = "the mod's Id is longer than a command carries (64 bytes)";
+        outError = "the mod's Id is longer than a command carries (" + std::to_string(kLongestCommandName) + " bytes)";
         return false;
     }
     if (EEModFindCommand(inModID, inName) != NULL) {
@@ -76,14 +76,19 @@ bool EEModAddCommand(const std::string& inModID, const std::string& inName, void
     return true;
 }
 
+void EEModCommandsGameBegins()
+{
+    if (sRunsLock == NULL)
+        return;
+    PlatMutexLock(sRunsLock);
+    sRuns.clear();
+    PlatMutexUnlock(sRunsLock);
+}
+
 void EEModDropCommands()
 {
     sCommands.clear();
-    if (sRunsLock != NULL)
-        PlatMutexLock(sRunsLock);
-    sRuns.clear();
-    if (sRunsLock != NULL)
-        PlatMutexUnlock(sRunsLock);
+    EEModCommandsGameBegins();
 }
 
 unsigned long EEModCommandsRun(const std::string& inModID)
@@ -166,8 +171,10 @@ void EEMModCommand::ExportMessage(unsigned char** outPayloadPointer, unsigned lo
     outMessageSize = theMessageSize;
 }
 
-// (a received one is read against kLongestCommandMessage from its own start, as the settings message is: the engine
-// gives a message's maker its bytes alone)
+// A received one is read against kLongestCommandMessage from its own start, as the settings message is (EEModJoin.cpp):
+// the engine gives a message's maker its bytes alone, never their count. Unlike the settings message, any player sends
+// one: a malformed one late in a tick's datagram can be read past the datagram, as the original's messages with a
+// text can, by at most kLongestCommandMessage bytes
 static bool EEModTakeText(const unsigned char* inData, unsigned long& ioLocation, std::string& outText)
 {
     if (ioLocation + 1 > kLongestCommandMessage)
@@ -243,6 +250,7 @@ void EEMModCommand::Execute()
 bool EEModSendCommand(const std::string& inModID, const std::string& inName,
                       const std::vector<EEModCommandValue>& inValues, std::string& outError)
 {
+    outError.clear();
     if (EEModFindCommand(inModID, inName) == NULL) {
         outError = "the mod has no command \"" + inName + "\" (ee.command declares one)";
         return false;
@@ -252,12 +260,12 @@ bool EEModSendCommand(const std::string& inModID, const std::string& inName,
         return false;
     }
     if (inValues.size() > kModCommandValues) {
-        outError = "a command carries 5 values at most";
+        outError = "a command carries " + std::to_string(kModCommandValues) + " values at most";
         return false;
     }
     for (size_t i = 0; i < inValues.size(); i++)
         if (inValues[i].mKind == EEModCommandValue::kText && inValues[i].mText.size() > kLongestCommandText) {
-            outError = "a command's text is 255 bytes at most";
+            outError = "a command's text is " + std::to_string(kLongestCommandText) + " bytes at most";
             return false;
         }
     EEMModCommand* theMessage = new EEMModCommand;
@@ -266,12 +274,13 @@ bool EEModSendCommand(const std::string& inModID, const std::string& inName,
     theMessage->mValues = inValues;
     if (theMessage->ExportSize() > kLongestCommandMessage) {
         theMessage->Dereference();
-        outError = "the command's values are longer than a command carries (512 bytes in all)";
+        outError = "the command's values are longer than a command carries ("
+                   + std::to_string(kLongestCommandMessage) + " bytes in all)";
         return false;
     }
-    // (as the game's own buttons send theirs: into a tick, on every machine of the game, alone or not)
-    gCommunications->ProcessLocalUserInput(theMessage, kSlotNone);
-    return true;
+    // (as the game's own buttons send theirs: into a tick, on every machine of the game, alone or not. Dropped, the
+    // engine releases it: a player's inputs past ten a second, or any while a game of several machines is paused)
+    return gCommunications->ProcessLocalUserInput(theMessage, kSlotNone) == kErrorOK;
 }
 
 NEMessage* EEModBuildCommandMessage(unsigned char* inMemory)

@@ -164,10 +164,12 @@ void EEModDropScriptHandlers();
 // ee/EEModProperties.h; a script's handler may use ee.store, ee.machine and ee.net only then, never tech_cost's,
 // can_afford's or can_convert's: Mods/EEModScript.cpp)
 bool EEModIsOutsideSimulation();
-// A handler that is not the simulation's begins / ends on this thread, one the events above do not announce: ee.ui's
-// (ee/EEModUI.h), counted as theirs are
-void EEModEnterOutsideSimulation();
-void EEModLeaveOutsideSimulation();
+// A handler that is not the simulation's counted on this thread while one of these is in scope (left the same way when
+// a handler throws): the events above, and ee.ui's (ee/EEModUI.h)
+struct EEModOutsideSimulation {
+    EEModOutsideSimulation();
+    ~EEModOutsideSimulation();
+};
 // Whether the scenario editor is open: no game runs, and its players and their technologies are the scenario's
 bool EEModIsInScenarioEditor();
 // Whether the event inName's handlers run outside the simulation while the simulation takes their answers too: the

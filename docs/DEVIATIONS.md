@@ -886,6 +886,9 @@ is not listed (it goes back to the original's behaviour).
   - `EEUIFMainGame::ShowAllBackgrounds` (`User Interface Thread/EEUIFMainGame.cpp`): after it shows every piece of
     the HUD again (a cinematic ends), the resource bar's items a mod hid (`ee.ui.show_item`) are hidden again and the
     others closed up (`EEModUIApplyHUDLists`, `Mods/EEModUI.cpp`). With no item hidden it changes nothing.
+  - `EEUserInterface::RunPass` (`User Interface Thread/EEUserInterface.cpp`): after `UpdateInterface`, the open
+    forms' "command" handlers run (`EEModUIRunCommandHandlers`, `Mods/EEModUI.cpp`), on the interface's thread as the
+    mods' other screen handlers. With no mod's "command" handler it does nothing.
   - `UIStretchedTiledBackground` (`include/lle/UIStretchedTiledBackground.h`): its count of tiles across is read and
     set (`GetHorizontalCount`, `SetHorizontalCount`), so the resource bar's strip a mod shortens (`ee.ui.show_item`)
     keeps its tiles' width. Nothing of the original calls them.

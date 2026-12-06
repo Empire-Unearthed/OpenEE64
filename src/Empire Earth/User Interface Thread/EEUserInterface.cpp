@@ -126,6 +126,7 @@
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
 #include "ee/EEModCivilizations.h"   // DEVIATION (AoC as a mod): the mods' traits at a test
 #include "ee/EEModEvents.h"   // DEVIATION (Age of AI, 2026-12-05): the mods' events
+#include "ee/EEModUI.h"   // DEVIATION (mods): the mods' "command" handlers
 // free functions of other units (declared where they are used, as their own units do) (provisional names)
 void DeleteEffectBatchBuffers();            // 0x102e1b (before the rasterizer is deactivated)
 void EEChangeGameScreen(unsigned long inWidth, unsigned long inHeight, bool inFlag);  // 0x140306 (Empire Earth.cpp)
@@ -973,6 +974,9 @@ void EEUserInterface::RunPass()
         UMSetFloatingPointRoundingMode(0);
     if (this->mIsUpdating && !this->mIsQuitting)
         this->UpdateInterface();
+    // DEVIATION (mods): the open forms' "command" handlers, on this thread (ee/EEModUI.h)
+    if (!this->mIsQuitting)
+        EEModUIRunCommandHandlers();
     if (!gFreeCamera) {
         sLastTime = TMGetTime();
     } else {

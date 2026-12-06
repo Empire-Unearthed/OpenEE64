@@ -91,8 +91,8 @@ static const EEModUITrigger kControlTriggers[] = {
     {"over", kControlTriggerMouseOver},
     {"out", kControlTriggerMouseOut},
 };
-// "command": no event of the game's tables, but the form's update (UIForm::CopyData, each time the form is drawn),
-// which runs the handlers only after a command of their mod has run in the game (ee/EEModCommands.h)
+// "command": no event of the game's tables. The interface's thread looks each pass (EEModUIRunCommandHandlers) and runs
+// a form's handlers while the form is open, each after a command of its mod has run in the game (ee/EEModCommands.h)
 static const unsigned long kModUIFormCommand = 0x1000;
 static const EEModUITrigger kFormTriggers[] = {
     {"open", kUIEventFormOpen},
@@ -214,6 +214,7 @@ bool EEModUIPlaceControl(const std::string& inControl, const std::string& inForm
         if (EEModUIGet(theForms, i, "mFormID", theID, outError) && theID == theFormID)
             theFormRow = i;
     }
+    outError.clear();   // (a row without the field is no form of that id)
     double theCount;
     if (theFormRow < 0 || !EEModUIGet(theForms, theFormRow, "mControlCount", theCount, outError)) {
         if (outError.empty())
@@ -425,7 +426,7 @@ static bool sHaveResourcePlaces;                           // taken since the fo
 static bool EEModUIListPieces(UIForm* inForm, unsigned long inItem, UIControl*& outControl,
                               UIBackground*& outBackground)
 {
-    outControl = inItem < kResourceItemCount && kResourceItems[inItem].mControl < inForm->GetControlCount()
+    outControl = kResourceItems[inItem].mControl < inForm->GetControlCount()
                      ? inForm->GetControl(kResourceItems[inItem].mControl) : NULL;
     outBackground = inForm->GetBackgroundByID(kResourceItems[inItem].mBackground);
     return outControl != NULL && outBackground != NULL;
@@ -560,6 +561,15 @@ static void EEModUIClearLists()
     for (unsigned long i = 0; i < kResourceItemCount; i++)
         sResourceHidden[i] = sResourceWasHidden[i] = false;
     sHaveResourcePlaces = false;
+    sResourceStripCut = NULL;
+}
+
+void EEModUIGameBegins()
+{
+    for (unsigned long i = 0; i < kResourceItemCount; i++)
+        sResourceHidden[i] = false;
+    for (size_t i = 0; i < sLineControls.size(); i++)
+        sLineControls[i].mRaised = false;
 }
 
 // ---- the events
@@ -578,6 +588,8 @@ struct EEModUIEventGroup {
     long mCommandGroup;                   // a form's open: the place of its "command" group, -1 for none
     bool mLists;                          // the main game form's open: the HUD's lists laid out (below)
     std::vector<unsigned long> mHandlers; // places in sHandlers
+    std::vector<unsigned long> mSeen;     // a "command" group's, by handler: its mod's count of commands when it last
+                                          // ran (or its form last opened)
 };
 static std::vector<EEModUIEventGroup> sGroups;   // by place: the event id kModUIEventFirst + the place
 
@@ -700,37 +712,37 @@ void EEModUIWriteEvents()
 
 // ---- the screens
 
-// A form's update while it is drawn: its "command" handlers, each run once a command of its mod has run in the game
-// since it last looked (the count of the mod's commands, ee/EEModCommands.h)
-class EEModUICommandEvent : public UIEvent {
-public:
-    EEModUICommandEvent(unsigned long inPlace) : mPlace(inPlace)
-    {
-        const EEModUIEventGroup& theGroup = sGroups[inPlace];
-        for (size_t i = 0; i < theGroup.mHandlers.size(); i++)
-            this->mSeen.push_back(EEModCommandsRun(sHandlers[theGroup.mHandlers[i]].mModID));
-    }
-    virtual long ProcessEvent(UIForm* inForm, UIEntity* inEntity)
-    {
-        if (this->mPlace >= sGroups.size())
-            return kErrorOK;
-        const EEModUIEventGroup& theGroup = sGroups[this->mPlace];
-        for (size_t i = 0; i < theGroup.mHandlers.size() && i < this->mSeen.size(); i++) {
-            if (theGroup.mHandlers[i] >= sHandlers.size())
-                continue;
+// A "command" group's handlers: each sees its mod's count of commands as it is now (its form opens: only the
+// commands after are new to it)
+static void EEModUISeeCommands(EEModUIEventGroup& ioGroup)
+{
+    ioGroup.mSeen.clear();
+    for (size_t i = 0; i < ioGroup.mHandlers.size(); i++)
+        ioGroup.mSeen.push_back(EEModCommandsRun(sHandlers[ioGroup.mHandlers[i]].mModID));
+}
+
+void EEModUIRunCommandHandlers()
+{
+    if (gUIManager == NULL)
+        return;
+    for (size_t g = 0; g < sGroups.size(); g++) {
+        EEModUIEventGroup& theGroup = sGroups[g];
+        if (!theGroup.mIsForm || theGroup.mTrigger != kModUIFormCommand
+            || theGroup.mSeen.size() != theGroup.mHandlers.size())
+            continue;
+        UIForm* theForm = gUIManager->GetFormByID((unsigned long)theGroup.mOwner);
+        if (theForm == NULL || !gUIManager->IsFormOnStack(theForm))
+            continue;
+        for (size_t i = 0; i < theGroup.mHandlers.size(); i++) {
             const EEModUIHandler& theHandler = sHandlers[theGroup.mHandlers[i]];
             const unsigned long theRun = EEModCommandsRun(theHandler.mModID);
-            if (theRun == this->mSeen[i])
+            if (theRun == theGroup.mSeen[i])
                 continue;
-            this->mSeen[i] = theRun;
+            theGroup.mSeen[i] = theRun;
             EEModCallUIHandler(theHandler);
         }
-        return kErrorOK;
     }
-
-    unsigned long mPlace;
-    std::vector<unsigned long> mSeen;   // by handler: the count of its mod's commands when it last ran
-};
+}
 
 // The mods' event of a trigger: the game's own event first, then the handlers
 class EEModUIEvent : public UIEvent {
@@ -768,11 +780,8 @@ public:
             theRelayout->Dereference();
             EEModUITakeListPlaces(inForm);
         }
-        if (theGroup.mCommandGroup >= 0 && inForm != NULL) {
-            UIEvent* theUpdate = new EEModUICommandEvent((unsigned long)theGroup.mCommandGroup);
-            inForm->SetFormUpdateEvent(theUpdate);
-            theUpdate->Dereference();
-        }
+        if (theGroup.mCommandGroup >= 0)
+            EEModUISeeCommands(sGroups[(size_t)theGroup.mCommandGroup]);
         if (theGroup.mAlerts)
             for (size_t i = 0; i < sLineControls.size(); i++)
                 if (sLineControls[i].mLine == kModUIAlert)

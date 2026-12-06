@@ -16,10 +16,10 @@
 // buttons on its left, always there, as the game's civilization builder's is. EEModUIPlaceLines (in
 // EEModUIWriteEvents) lays the lines out.
 //
-// A handler is the interface's, never the simulation's: it runs on the interface's thread, on this machine alone, and
-// changes nothing of the game (EEModIsOutsideSimulation). What it may change is what is on the screen (the functions
-// below), and they are taken from such a handler alone: from the simulation's handlers the screens are another
-// thread's.
+// A handler is the interface's, never the simulation's: it runs on the interface's thread (a form's "command" ones too:
+// EEModUIRunCommandHandlers), on this machine alone, and changes nothing of the game (EEModIsOutsideSimulation). What
+// it may change is what is on the screen (the functions below), and they are taken from such a handler alone: from the
+// simulation's handlers the screens are another thread's.
 #ifndef EE_EEMODUI_H
 #define EE_EEMODUI_H
 
@@ -78,6 +78,12 @@ void EEModUIRegisterFactories(UIManager* inManager);
 // The HUD's lists laid out again as the mods asked, after the game showed every piece of the HUD
 // (EEUIFMainGame::ShowAllBackgrounds, as a cinematic ends)
 void EEModUIApplyHUDLists();
+// The "command" handlers of each open form run, each once a command of its mod has run since it last looked: on the
+// interface's thread, each pass of it (EEUserInterface::RunPass)
+void EEModUIRunCommandHandlers();
+// A game begins (game_started, game_loaded: ee/EEModEvents.h): every alert lowered and every item of the HUD's lists
+// shown, as the mods' handlers find them in a new game (its main game form's "open" sets them as the game has it)
+void EEModUIGameBegins();
 
 // ---- from a handler of ee.ui.on (each -> false with outError)
 
@@ -92,14 +98,15 @@ bool EEModUIShow(const std::string& inControl, bool inShown, std::string& outErr
 bool EEModUIBlink(const std::string& inControl, bool inBlinking, std::string& outError);
 // A group of a form's controls (a control's group field) switched on or off: its controls are drawn and answer the
 // pointer only while it is on. A form starts with group 0 on and the others off, as the game's pages and tabs are; the
-// pointer finds a higher group's control first. It stays as set while the game runs, its form closed or open
+// pointer finds a higher group's control first. The form keeps it as set, closed or open, game after game (its "open"
+// handler sets what it needs)
 bool EEModUIGroup(const std::string& inForm, long inGroup, bool inOn, std::string& outError);
-// A mod's alert raised (shown, blinking) or not (hidden). It stays so while the game runs: the main game form's
-// controls, made anew each time it opens, are put so
+// A mod's alert raised (shown, blinking) or not (hidden). It stays so while the game runs (a new game begins with it
+// lowered): the main game form's controls, made anew each time it opens, are put so
 bool EEModUIRaise(const std::string& inAlert, bool inRaised, std::string& outError);
 // An item of a list of the HUD shown or hidden on this machine's screen; the rest close up toward the list's middle
 // (the list "resources": food, wood, stone, gold, iron, population). It stays so while the game runs, its form closed
-// or open
+// or open; a new game begins with every item shown
 bool EEModUIShowItem(const std::string& inList, const std::string& inItem, bool inShown, std::string& outError);
 // An image control (control_type 0) shows the picture of the game's button inButton (a row of dbbuttons: what a
 // unit's or a technology's mButton names), cut from its texture as the game cuts it for its own buttons

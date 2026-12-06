@@ -2063,18 +2063,12 @@ static void EEModCheckUIHandler(lua_State* inState, const char* inWhat)
                    inWhat);
 }
 
-// A handler of ee.ui.on counted outside the simulation while it is in scope (left the same way when it throws)
-struct EEModUIOutside {
-    EEModUIOutside() { EEModEnterOutsideSimulation(); }
-    ~EEModUIOutside() { EEModLeaveOutsideSimulation(); }
-};
-
 void EEModCallUIHandler(const EEModUIHandler& inHandler)
 {
     const EEMod* theMod = gModManager.FindActive(inHandler.mModID);
     if (theMod == NULL)
         return;
-    EEModUIOutside theOutside;
+    EEModOutsideSimulation theOutside;
     EEModScriptRun theRun(theMod, kUIHandlerName);
     lua_State* theState = (lua_State*)inHandler.mState;
     const int theTop = lua_gettop(theState);
@@ -2167,6 +2161,9 @@ static int EEModScript_UIOn(lua_State* inState)
     std::string theError;
     if (!EEModUIFindTrigger(theWhat, theHandler.mIsForm, theHandler.mTrigger, theError))
         return luaL_error(inState, "ee.ui.on(\"%s\"): %s", theTarget, theError.c_str());
+    if (strcmp(theWhat, "command") == 0 && !sRunningMod->mIsSimulation)
+        return luaL_error(inState, "ee.ui.on(\"%s\", \"command\"): a cosmetic mod has no commands (ee.command): "
+                          "Kind = simulation in its mod.ini", theTarget);
     theHandler.mModID = sRunningMod->mID;
     theHandler.mState = inState;
     theHandler.mTarget = theTarget;
@@ -2197,6 +2194,12 @@ static int EEModScript_UIClose(lua_State* inState)
     return 0;
 }
 
+// The switch an ee.ui function takes at inIndex: true, false, or left out for true (shown, blinking, on, raised)
+static bool EEModUISwitch(lua_State* inState, int inIndex)
+{
+    return lua_isnone(inState, inIndex) || lua_toboolean(inState, inIndex) != 0;
+}
+
 // What ee.ui.text, show and blink change of a control
 enum EEModUIChange { kUIChangeText, kUIChangeShown, kUIChangeBlinking };
 
@@ -2210,9 +2213,9 @@ static int EEModScript_UISet(lua_State* inState, const char* inWhat, EEModUIChan
     if (inChange == kUIChangeText)
         theDone = EEModUISetText(theControl, luaL_checkstring(inState, 2), theError);
     else if (inChange == kUIChangeShown)
-        theDone = EEModUIShow(theControl, lua_toboolean(inState, 2) != 0, theError);
+        theDone = EEModUIShow(theControl, EEModUISwitch(inState, 2), theError);
     else
-        theDone = EEModUIBlink(theControl, lua_toboolean(inState, 2) != 0, theError);
+        theDone = EEModUIBlink(theControl, EEModUISwitch(inState, 2), theError);
     if (!theDone && !theError.empty())
         return luaL_error(inState, "%s(\"%s\"): %s", inWhat, theControl, theError.c_str());
     lua_pushboolean(inState, theDone);
@@ -2241,7 +2244,7 @@ static int EEModScript_UIGroup(lua_State* inState)
     const lua_Integer theGroup = luaL_checkinteger(inState, 2);
     EEModCheckUIHandler(inState, "ee.ui.group");
     std::string theError;
-    if (!EEModUIGroup(theForm, (long)theGroup, lua_toboolean(inState, 3) != 0, theError))
+    if (!EEModUIGroup(theForm, (long)theGroup, EEModUISwitch(inState, 3), theError))
         return luaL_error(inState, "ee.ui.group(\"%s\", %d): %s", theForm, (int)theGroup, theError.c_str());
     return 0;
 }
@@ -2365,16 +2368,16 @@ static int EEModScript_UIRaise(lua_State* inState)
 {
     const char* theAlert = luaL_checkstring(inState, 1);
     EEModCheckUIHandler(inState, "ee.ui.raise");
-    const bool theRaised = lua_isnone(inState, 2) || lua_toboolean(inState, 2) != 0;
     std::string theError;
-    if (!EEModUIRaise(theAlert, theRaised, theError))
+    if (!EEModUIRaise(theAlert, EEModUISwitch(inState, 2), theError))
         return luaL_error(inState, "ee.ui.raise(\"%s\"): %s", theAlert, theError.c_str());
     return 0;
 }
 
 // ee.ui.send("name", ...): this machine's player sends the mod's command "name" with up to five values, each a whole
 // number, a number, true / false or a text (ee/EEModCommands.h). Its handler (ee.command) runs in a tick to come, on
-// every machine of the game
+// every machine of the game -> true; false when the game dropped it (past ten inputs a second, a game of several
+// machines paused): nothing runs
 static int EEModScript_UISend(lua_State* inState)
 {
     const char* theName = luaL_checkstring(inState, 1);
@@ -2411,9 +2414,11 @@ static int EEModScript_UISend(lua_State* inState)
         theValues.push_back(theValue);
     }
     std::string theError;
-    if (!EEModSendCommand(sRunningMod->mID, theName, theValues, theError))
+    const bool theSent = EEModSendCommand(sRunningMod->mID, theName, theValues, theError);
+    if (!theError.empty())
         return luaL_error(inState, "ee.ui.send(\"%s\"): %s", theName, theError.c_str());
-    return 0;
+    lua_pushboolean(inState, theSent);
+    return 1;
 }
 
 // ee.ui.show_item("resources", "iron", false): an item of a list of the HUD shown or hidden on this machine's screen,
@@ -2424,7 +2429,7 @@ static int EEModScript_UIShowItem(lua_State* inState)
     const char* theItem = luaL_checkstring(inState, 2);
     EEModCheckUIHandler(inState, "ee.ui.show_item");
     std::string theError;
-    if (!EEModUIShowItem(theList, theItem, lua_isnone(inState, 3) || lua_toboolean(inState, 3) != 0, theError))
+    if (!EEModUIShowItem(theList, theItem, EEModUISwitch(inState, 3), theError))
         return luaL_error(inState, "ee.ui.show_item(\"%s\", \"%s\"): %s", theList, theItem, theError.c_str());
     return 0;
 }

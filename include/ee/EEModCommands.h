@@ -17,7 +17,11 @@
 // kLongestCommandText bytes at most), in one message of at most kLongestCommandMessage bytes: the engine takes an
 // input into a tick only when it fits the tick's datagram. Its name is the mod's own: two mods' commands of one name
 // are two commands. Only a simulation mod has commands: a cosmetic mod may run on one machine of a game and not on
-// another.
+// another. A command is a player's input as a unit's order is: it counts against the ten a second the engine sends.
+//
+// The screen's handlers and the command's share the mod's script state: what a screen's handler writes of the
+// script's own values (a global, an upvalue) is this machine's alone, so a command's handler reads none of it, but
+// the values the command carries and the game's.
 #ifndef EE_EEMODCOMMANDS_H
 #define EE_EEMODCOMMANDS_H
 
@@ -46,11 +50,14 @@ bool EEModAddCommand(const std::string& inModID, const std::string& inName, void
 // Every command forgotten (the scripts' states close: EEModCloseScripts)
 void EEModDropCommands();
 // The mod's command sent from this machine's player with the values inValues, into the game's next tick -> false with
-// outError (no such command, no game in play)
+// outError (no such command, no game in play), or false with none: the engine dropped it (past ten inputs a second,
+// a game of several machines paused)
 bool EEModSendCommand(const std::string& inModID, const std::string& inName,
                       const std::vector<EEModCommandValue>& inValues, std::string& outError);
 // How many commands of the mod inModID have run in this game's ticks (the screens see a new one by it: ee/EEModUI.h)
 unsigned long EEModCommandsRun(const std::string& inModID);
+// A game begins (game_started, game_loaded: ee/EEModEvents.h): the counts start over
+void EEModCommandsGameBegins();
 // The command's handler called (Mods/EEModScript.cpp): its mod's script state locked, the simulation's, with the
 // sending player's number and the values
 void EEModCallCommand(void* inState, int inReference, const std::string& inModID, const char* inLabel, long inPlayer,
