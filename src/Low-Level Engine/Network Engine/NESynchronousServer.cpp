@@ -449,12 +449,20 @@ long NESynchronousServer::ProcessLocalUserInput2(NEMessage* inMessage)
 
 // FUNCTION: LLE 0x10048637
 // Reads one pending client packet and passes it to the recorder with its client slot
+// DEVIATION (mods' synced files): when set, shown each datagram received with its slot before the factory, true when
+// it took it (a join package's: Mods/EEModJoinTransfer.cpp). NULL until the game sets it.
+bool (*gNEServerDatagramHook)(NEServer* inServer, unsigned long inSlot, unsigned char* ioData,
+                              unsigned long inSize) = NULL;
+
 void NESynchronousServer::ProcessPendingPlayerInputs()
 {
     unsigned char theBuffer[0x200];
     unsigned long theSize;
     unsigned long theIndex;
     if (this->mServer->ReceiveFrom(0x200, theBuffer, theSize, theIndex) != kErrorOK)
+        return;
+    // DEVIATION (mods' synced files): a join package's datagram is the mod layer's
+    if (gNEServerDatagramHook != NULL && gNEServerDatagramHook(this->mServer, theIndex, theBuffer, theSize))
         return;
     NEMessage* theMessage = NEMessage::ConvertMemoryToMessage(theBuffer);
     if (theMessage != NULL) {

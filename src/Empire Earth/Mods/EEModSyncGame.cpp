@@ -1,6 +1,6 @@
 // EEModSync: the game's side of the files of a mod every player of a game reads alike (new unit, not in the
-// original game; ee/EEModSync.h): the message that carries a host's files, the digests of a join request, the files
-// put together as a game is made, and what a mod's native module reads of them.
+// original game; ee/EEModSync.h): the digests of a join request, the stream a host puts in a joining player's package,
+// the files put together as a game is made, and what a mod's native module reads of them.
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -13,140 +13,24 @@
 #include <vector>
 
 #include "lle/LowLevelEngine.h"
-#include "lle/NEMessage.h"
-#include "lle/NEMessageID.h"
 #include "lle/NESynchronousCommunications.h"
-#include "lle/NESynchronousClient.h"
 
 #include "ee/EECommunications.h"
-#include "ee/EEClient.h"
-#include "ee/EEMessage.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModSync.h"
+#include "ee/EEModJoinWire.h"
+#include "ee/EEModJoinTransfer.h"
 #include "ee/wonapi/WONBuffer.h"
 
 #include "EEModDatabase.h"
 
-// The longest files message, as the settings message's (EEModJoin.cpp kLongestSettingsMessage: what a tick's
-// datagram takes, and what a received one is read against from its own start)
-static const unsigned long kLongestFilesMessage = 0x200;
-
-// A piece of a host's stream of synced files (kMessageModFiles): the selection id every game message carries, the
-// stream's whole length, where in it the piece starts, the piece's length and its bytes. The host sends the pieces in
-// order, before the game starts loading (EEModSendHostFiles).
-class EEMModFiles : public EEMessage {
-public:
-    EEMModFiles(unsigned char* inData) : mTotal(0), mAt(0), mIsWhole(true) { this->ImportMessage(inData); }
-    EEMModFiles() : EEMessage(kMessageModFiles, false), mTotal(0), mAt(0), mIsWhole(true) { this->mFastSelectionID = 0; }
-    virtual void ExportMessage(unsigned char** outPayloadPointer, unsigned long& outMessageSize);
-    virtual unsigned long ExportSize();
-    virtual void ImportMessage(unsigned char* inPayloadPointer);
-    virtual bool IsResponse(NEMessage* inMessage) { return false; }
-    virtual void Execute();
-    virtual char* GetMessageLabel() const { return const_cast<char*>("Mod Files"); }
-
-    // A message with no bytes: the header, the selection id, the total, the place and the count
-    static const unsigned long kEmptySize = 4 + sizeof(mFastSelectionID) + 4 + 4 + 2;
-    // The most bytes of the stream one message carries
-    static const unsigned long kLongestPiece = kLongestFilesMessage - kEmptySize;
-
-    uint32_t mTotal;
-    uint32_t mAt;
-    std::string mPiece;
-    bool mIsWhole;                          // false: a received one read past kLongestFilesMessage
-};
-
-unsigned long EEMModFiles::ExportSize()
-{
-    return EEMModFiles::kEmptySize + (unsigned long)this->mPiece.size();
-}
-
-void EEMModFiles::ExportMessage(unsigned char** outPayloadPointer, unsigned long& outMessageSize)
-{
-    unsigned long theMessageSize = this->ExportSize();
-    *outPayloadPointer = new unsigned char[theMessageSize];
-    if (*outPayloadPointer == NULL)
-        return;
-    unsigned long theLocation = this->ExportHeader(*outPayloadPointer);
-    memcpy(*outPayloadPointer + theLocation, &this->mFastSelectionID, sizeof(this->mFastSelectionID));
-    theLocation += sizeof(this->mFastSelectionID);
-    memcpy(*outPayloadPointer + theLocation, &this->mTotal, sizeof(this->mTotal));
-    theLocation += sizeof(this->mTotal);
-    memcpy(*outPayloadPointer + theLocation, &this->mAt, sizeof(this->mAt));
-    theLocation += sizeof(this->mAt);
-    uint16_t theCount = (uint16_t)this->mPiece.size();
-    memcpy(*outPayloadPointer + theLocation, &theCount, sizeof(theCount));
-    theLocation += sizeof(theCount);
-    memcpy(*outPayloadPointer + theLocation, this->mPiece.data(), theCount);
-    theLocation += theCount;
-    ESVERIFY(theLocation == theMessageSize);
-    outMessageSize = theMessageSize;
-}
-
-// (the received bytes are not trusted: a count that would read past kLongestFilesMessage leaves the message not
-// whole, and nothing of its bytes is read)
-void EEMModFiles::ImportMessage(unsigned char* inPayloadPointer)
-{
-    ESVERIFY(inPayloadPointer != NULL);
-    unsigned long theLocation = this->ImportHeader(inPayloadPointer);
-    memcpy(&this->mFastSelectionID, inPayloadPointer + theLocation, sizeof(this->mFastSelectionID));
-    theLocation += sizeof(this->mFastSelectionID);
-    memcpy(&this->mTotal, inPayloadPointer + theLocation, sizeof(this->mTotal));
-    theLocation += sizeof(this->mTotal);
-    memcpy(&this->mAt, inPayloadPointer + theLocation, sizeof(this->mAt));
-    theLocation += sizeof(this->mAt);
-    uint16_t theCount = 0;
-    memcpy(&theCount, inPayloadPointer + theLocation, sizeof(theCount));
-    theLocation += sizeof(theCount);
-    this->mIsWhole = theCount <= kLongestFilesMessage - theLocation;
-    this->mPiece.clear();
-    if (this->mIsWhole)
-        this->mPiece.assign((const char*)inPayloadPointer + theLocation, theCount);
-}
-
-// ---- the state: what the threads share (the game's connection takes the host's pieces, the loading thread puts the
-// files together, a module's handler reads them), under one lock
-
-// A host's stream as its pieces come (a joining player's side)
-struct EEModSyncReceiver {
-    EEModSyncReceiver() : mIsReceiving(false), mTotal(0) {}
-    // The piece inPiece, at inAt of a stream of inTotal bytes, taken: it must follow the last -> false when the
-    // stream is no use from here on (mProblem says why; said once, as it fails)
-    bool Take(uint32_t inTotal, uint32_t inAt, const std::string& inPiece);
-
-    bool mIsReceiving;              // a stream began coming
-    uint32_t mTotal;                // its whole length
-    std::string mBytes;             // its bytes so far
-    std::string mProblem;           // why it cannot be used (empty: nothing wrong so far)
-};
-
-bool EEModSyncReceiver::Take(uint32_t inTotal, uint32_t inAt, const std::string& inPiece)
-{
-    if (!this->mProblem.empty())
-        return false;
-    if (!this->mIsReceiving) {
-        this->mIsReceiving = true;
-        this->mTotal = inTotal;
-        if (inTotal > kLongestSyncedStream)
-            this->mProblem = "the host's files are longer than a game's limits";
-    }
-    if (this->mProblem.empty() && (inTotal != this->mTotal || inAt != this->mBytes.size()))
-        this->mProblem = "the host's files came out of order";
-    if (this->mProblem.empty() && inPiece.size() > this->mTotal - this->mBytes.size())
-        this->mProblem = "the host's files are longer than they said";
-    if (!this->mProblem.empty()) {
-        this->mBytes.clear();
-        return false;
-    }
-    this->mBytes += inPiece;
-    return true;
-}
+// ---- the state: what the threads share (the host's connection encodes its files, the loading thread puts them
+// together, a module's handler reads them), under one lock
 
 static std::mutex sLock;
 static bool sHasOwn;                                    // sOwn read since the last game was forgotten
 static bool sHasSent;                                   // the host: sOwn sent to a joining player since then
 static std::vector<EEModSyncedMod> sOwn;                // this PC's own synced files (the host's: what it sends)
-static EEModSyncReceiver sReceiver;                     // the host's stream (a joining player)
 static bool sIsSealed;                                  // the files of the game made stand (EEModSealSyncedFiles)
 static std::vector<EEModSyncedMod> sSealed;             // they, by mod
 static std::map<std::string, std::set<uint64_t> > sHas; // the host: the digests each joining player listed, by name
@@ -181,11 +65,11 @@ static void EEModSyncReadOwnOnce(const std::vector<EEModSyncDeclaration>& inMods
 
 void EEModEndSyncedFiles()
 {
+    EEModEndJoinTransfer();   // (its own lock, never held with this one: Mods/EEModJoinTransfer.cpp)
     std::lock_guard<std::mutex> theLock(sLock);
     sHasOwn = false;
     sHasSent = false;
     sOwn.clear();
-    sReceiver = EEModSyncReceiver();
     sIsSealed = false;
     sSealed.clear();
 }
@@ -232,76 +116,29 @@ void EEModReadSyncedDigests(WONAPI::ReadBuffer& inBuffer, const char* inName)
         sHas[inName] = theDigests;
 }
 
-// ---- the host's files sent
+// ---- the host's files for a joining player
 
-unsigned long EEModSendHostFiles(unsigned char inSlot, const char* inName)
+std::string EEModEncodeHostFiles(const char* inName, unsigned long& outCarried, unsigned long& outFiles)
 {
+    outCarried = outFiles = 0;
     const std::vector<EEModSyncDeclaration> theMods = EEModSyncDeclarations();
     if (theMods.empty())
-        return 0;
-    std::string theStream;
-    size_t theFiles = 0, theCarried = 0;
-    {
-        std::lock_guard<std::mutex> theLock(sLock);
-        EEModSyncReadOwnOnce(theMods);
-        std::map<std::string, std::set<uint64_t> >::const_iterator theHas = sHas.find(inName);
-        const std::set<uint64_t> theNone;
-        const std::set<uint64_t>& theDigests = theHas != sHas.end() ? theHas->second : theNone;
-        theStream = EEModSyncEncode(sOwn, &theDigests);
-        sHasSent = true;
-        for (size_t m = 0; m < sOwn.size(); m++) {
-            theFiles += sOwn[m].mFiles.size();
-            for (size_t f = 0; f < sOwn[m].mFiles.size(); f++)
-                theCarried += theDigests.count(sOwn[m].mFiles[f].mDigest) == 0 ? 1 : 0;
-        }
+        return EEModSyncEncode(std::vector<EEModSyncedMod>(), NULL);
+    std::lock_guard<std::mutex> theLock(sLock);
+    EEModSyncReadOwnOnce(theMods);
+    std::map<std::string, std::set<uint64_t> >::const_iterator theHas = sHas.find(inName);
+    const std::set<uint64_t> theNone;
+    const std::set<uint64_t>& theDigests = theHas != sHas.end() ? theHas->second : theNone;
+    sHasSent = true;
+    for (size_t m = 0; m < sOwn.size(); m++) {
+        outFiles += (unsigned long)sOwn[m].mFiles.size();
+        for (size_t f = 0; f < sOwn[m].mFiles.size(); f++)
+            outCarried += theDigests.count(sOwn[m].mFiles[f].mDigest) == 0 ? 1 : 0;
     }
-    unsigned long theCount = 0;
-    for (size_t theAt = 0; theAt < theStream.size(); theAt += EEMModFiles::kLongestPiece) {
-        EEMModFiles* theMessage = new EEMModFiles;
-        theMessage->mTotal = (uint32_t)theStream.size();
-        theMessage->mAt = (uint32_t)theAt;
-        theMessage->mPiece = theStream.substr(theAt, EEMModFiles::kLongestPiece);
-        gCommunications->ProcessLocalUserInput(theMessage, inSlot);
-        theCount++;
-    }
-    gModManager.Log("synced files: %lu of %lu sent to the player of slot %u (the others he has), %lu bytes in %lu "
-                    "messages",
-                    (unsigned long)theCarried, (unsigned long)theFiles, (unsigned)inSlot,
-                    (unsigned long)theStream.size(), theCount);
-    return theCount;
+    return EEModSyncEncode(sOwn, &theDigests);
 }
 
 // ---- a joining player's side
-
-void EEMModFiles::Execute()
-{
-    // (the host sends it to a joining player: the host's own game takes nothing)
-    if (gCommunications == NULL || !gCommunications->IsClient())
-        return;
-    // (taken only from the host, and only before the game is made: the files a game plays cannot change once it is)
-    const char* theWhy = NULL;
-    if (!this->mIsWhole)
-        theWhy = "not whole";
-    else if (this->GetOriginatingSlot() != kSlotServer)
-        theWhy = "not the host's";
-    else if (static_cast<EEClient*>(gCommunications)->mHasLoaded)
-        theWhy = "the game has loaded";
-    std::lock_guard<std::mutex> theLock(sLock);
-    if (theWhy == NULL && sIsSealed)
-        theWhy = "the game was made";
-    if (theWhy != NULL) {
-        gModManager.Log("a files message from slot %u dropped: %s", (unsigned)this->GetOriginatingSlot(), theWhy);
-        return;
-    }
-    const bool theWasFailed = !sReceiver.mProblem.empty();
-    if (!sReceiver.Take(this->mTotal, this->mAt, this->mPiece) && !theWasFailed)
-        gModManager.Log("synced files: %s", sReceiver.mProblem.c_str());
-}
-
-NEMessage* EEModBuildFilesMessage(unsigned char* inMemory)
-{
-    return new EEMModFiles(inMemory);
-}
 
 // The message a player is shown when his host's files cannot be used (inWhy: what is wrong)
 static std::string EEModSyncFailure(const std::string& inWhy)
@@ -313,8 +150,9 @@ static std::string EEModSyncFailure(const std::string& inWhy)
     return theText;
 }
 
-// EEModSealSyncedFiles' work, under sLock
-static bool EEModSealUnderLock(const std::vector<EEModSyncDeclaration>& theMods, std::string& outWhy)
+// EEModSealSyncedFiles' work, under sLock (inFiles: the stream of the host's package, NULL when none came)
+static bool EEModSealUnderLock(const std::vector<EEModSyncDeclaration>& theMods, const std::string* inFiles,
+                               std::string& outWhy)
 {
     const bool theIsJoining = gCommunications != NULL && gCommunications->IsClient();
     std::lock_guard<std::mutex> theLock(sLock);
@@ -333,15 +171,11 @@ static bool EEModSealUnderLock(const std::vector<EEModSyncDeclaration>& theMods,
         return true;
     }
     EEModSyncReadOwnOnce(theMods);
-    const bool theIsReceived = theIsJoining && sReceiver.mIsReceiving;
+    const bool theIsReceived = theIsJoining && inFiles != NULL;
     if (theIsReceived) {
-        std::string theWhy = sReceiver.mProblem;
-        if (theWhy.empty() && sReceiver.mBytes.size() != sReceiver.mTotal)
-            theWhy = "only " + std::to_string(sReceiver.mBytes.size()) + " of their " +
-                     std::to_string(sReceiver.mTotal) + " bytes came";
+        std::string theWhy;
         std::vector<EEModSyncedMod> theSet;
-        if (theWhy.empty() && EEModSyncDecode(sReceiver.mBytes, theSet, theWhy) &&
-            EEModSyncResolve(theSet, theMods, sOwn, theWhy))
+        if (EEModSyncDecode(*inFiles, theSet, theWhy) && EEModSyncResolve(theSet, theMods, sOwn, theWhy))
             theWhy.clear();
         if (!theWhy.empty()) {
             gModManager.Log("synced files: the host's cannot be used: %s", theWhy.c_str());
@@ -356,7 +190,6 @@ static bool EEModSealUnderLock(const std::vector<EEModSyncDeclaration>& theMods,
             gModManager.Log("synced files: none came from the host: this PC's own are played");
         sSealed = sOwn;
     }
-    sReceiver.mBytes.clear();
     sIsSealed = true;
     for (size_t m = 0; m < sSealed.size(); m++) {
         size_t theBytes = 0;
@@ -373,7 +206,14 @@ void EETestFixtureModSyncLoopback();   // EETestFixture.cpp (TEST ONLY)
 
 bool EEModSealSyncedFiles(std::string& outWhy)
 {
-    if (!EEModSealUnderLock(EEModSyncDeclarations(), outWhy))
+    // (a joining player's package first, without sLock: the wait takes the transfer's lock alone)
+    std::string theFiles, theWhy;
+    bool theCame = false;
+    if (!EEModTakeJoinPackage(theFiles, theCame, theWhy)) {
+        outWhy = EEModSyncFailure(theWhy);
+        return false;
+    }
+    if (!EEModSealUnderLock(EEModSyncDeclarations(), theCame ? &theFiles : NULL, outWhy))
         return false;
     EETestFixtureModSyncLoopback();   // TEST ONLY: nothing unless EE_TEST_MOD_SYNC_LOOPBACK is set
     return true;
@@ -451,44 +291,38 @@ bool EEModSyncLoopback(std::string& outReport)
             theHas.insert(theSealed[m].mFiles[f].mDigest);
         }
     }
-    // (the host's stream in the messages it sends, each written to its bytes and made again from them by the
-    // game's factory as a received one is, its piece taken as Execute takes it)
-    const std::string theStream = EEModSyncEncode(theSealed, &theHas);
-    EEModSyncReceiver theReceiver;
-    unsigned long theMessages = 0;
-    for (size_t theAt = 0; theAt < theStream.size(); theAt += EEMModFiles::kLongestPiece, theMessages++) {
-        EEMModFiles* theSent = new EEMModFiles;
-        theSent->mTotal = (uint32_t)theStream.size();
-        theSent->mAt = (uint32_t)theAt;
-        theSent->mPiece = theStream.substr(theAt, EEMModFiles::kLongestPiece);
-        unsigned char* theBytes = NULL;
-        unsigned long theSize = 0;
-        theSent->ExportMessage(&theBytes, theSize);
-        theSent->Dereference();
-        if (theBytes == NULL || theSize > kLongestFilesMessage) {
-            outReport = "a message of " + std::to_string(theSize) + " bytes";
-            delete[] theBytes;
-            return false;
-        }
-        // (read against kLongestFilesMessage from its start, as a received one in a tick's datagram)
-        std::vector<unsigned char> theReceived(kLongestFilesMessage, 0);
-        memcpy(&theReceived[0], theBytes, theSize);
-        delete[] theBytes;
-        NEMessage* theMade = EEModBuildFilesMessage(&theReceived[0]);
-        EEMModFiles* theTaken = static_cast<EEMModFiles*>(theMade);
-        const bool theOK = theTaken->mIsWhole && theTaken->ExportSize() == theSize &&
-                           theReceiver.Take(theTaken->mTotal, theTaken->mAt, theTaken->mPiece);
-        theMade->Dereference();
-        if (!theOK) {
-            outReport = "message " + std::to_string(theMessages) + " not taken: " + theReceiver.mProblem;
-            return false;
-        }
+    // (the host's package: its settings and the files, carried to the player over a channel that loses a tenth of
+    // the datagrams and sends some twice and some late, as the transfer carries it; then taken apart as his game
+    // takes it)
+    std::vector<std::string> theLeftOut;
+    const std::string theSection = EEModEncodeHostSettings(theLeftOut);
+    const size_t theHostCount = gModManager.GetHostSettings().size();
+    const std::string thePackage = EEModMakeJoinPackage(theSection, EEModSyncEncode(theSealed, &theHas));
+    EEModJoinChannel theChannel;
+    theChannel.mSeed = 0x5eed;
+    theChannel.mLoss = 10;
+    theChannel.mRepeat = 5;
+    theChannel.mDelay = 30;
+    theChannel.mJitter = 40;
+    EEModJoinRun theRun;
+    EEModJoinSimulate(thePackage, theChannel, theRun);
+    if (theRun.mReceiver.mState != EEModJoinReceiver::kWhole || theRun.mPackage != thePackage) {
+        outReport = "the package did not come whole: " + theRun.mReceiver.mProblem;
+        return false;
     }
+    std::string theSectionCame, theStream, theWhy;
+    std::vector<EEModJoinSetting> theSettingsCame;
     std::vector<EEModSyncedMod> theSet;
-    std::string theWhy;
-    if (theReceiver.mBytes.size() != theStream.size() || !EEModSyncDecode(theReceiver.mBytes, theSet, theWhy) ||
-        !EEModSyncResolve(theSet, theMods, theHis, theWhy)) {
+    if (!EEModSplitJoinPackage(theRun.mPackage, theSectionCame, theStream, theWhy) ||
+        !EEModDecodeJoinSettings(theSectionCame, theSettingsCame, theWhy) ||
+        !EEModSyncDecode(theStream, theSet, theWhy) || !EEModSyncResolve(theSet, theMods, theHis, theWhy)) {
         outReport = "not put together: " + theWhy;
+        return false;
+    }
+    std::vector<std::string> theNone;
+    if (theSettingsCame.size() + theLeftOut.size() != theHostCount ||
+        EEModEncodeJoinSettings(theSettingsCame, theNone) != theSection) {
+        outReport = "the settings put together are not the host's";
         return false;
     }
     for (size_t m = 0; m < theSealed.size(); m++) {
@@ -501,8 +335,11 @@ bool EEModSyncLoopback(std::string& outReport)
             return false;
         }
     }
-    outReport = std::to_string(theCount) + " files, " + std::to_string(theStream.size()) + " bytes in " +
-                std::to_string(theMessages) + " messages, " + std::to_string(theHas.size()) +
-                " of them the player's own: put together as the host's";
+    outReport = std::to_string(theCount) + " files (" + std::to_string(theHas.size()) +
+                " of them the player's own) and " + std::to_string(theSettingsCame.size()) +
+                " settings, a package of " + std::to_string(thePackage.size()) + " bytes, whole in " +
+                std::to_string(theRun.mTime) + " ms of the test's clock (" + std::to_string(theRun.mOffer.mServed) +
+                " datagrams served, " + std::to_string(theRun.mReceiver.mReasks) +
+                " asked again): put together as the host's";
     return true;
 }

@@ -21,6 +21,7 @@
 #include "ee/EEPlayer.h"
 #include "ee/EEModCivilizations.h"
 #include "ee/EEModJoin.h"
+#include "ee/EEModJoinTransfer.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModPlayers.h"
 
@@ -28,8 +29,7 @@
 static const unsigned char kFileMark[8] = {'E', 'E', 'M', 'O', 'D', 'C', 'I', 'V'};
 // The longest tag a file or a message carries (its length is one byte)
 static const size_t kLongestTag = 255;
-// The longest tags message: as the settings message's, under what the host takes into one communications tick
-// (Mods/EEModJoin.cpp, kLongestSettingsMessage)
+// The longest tags message: under what the host takes into one communications tick
 static const unsigned long kLongestTagsMessage = 0x200;
 
 // The Civilization Builder's civilization's tags
@@ -240,8 +240,8 @@ void EEMCivilizationTags::ExportMessage(unsigned char** outPayloadPointer, unsig
     outMessageSize = theMessageSize;
 }
 
-// (a received one is read against kLongestTagsMessage from its own start, as the settings message is: the engine
-// gives a message's maker its bytes alone)
+// (a received one is read against kLongestTagsMessage from its own start: the engine gives a message's maker its
+// bytes alone)
 void EEMCivilizationTags::ImportMessage(unsigned char* inPayloadPointer)
 {
     ESVERIFY(inPayloadPointer != NULL);
@@ -296,9 +296,16 @@ void EEModSendCivilizationTags(unsigned char inPlayer, const std::vector<std::st
         }
         theMessage->mTags.push_back(inTags[i]);
     }
-    if (gCommunications->GetIsMultiplayerSession())
-        gCommunications->ProcessLocalUserInput(theMessage, kSlotNone);
-    else {
+    if (gCommunications->GetIsMultiplayerSession()) {
+        // (only a host of ours knows the kind 0xfc: a retail host would leave the game over it. Without them, every
+        // player alike plays this civilization without its tags)
+        if (EEModHostIsOurs())
+            gCommunications->ProcessLocalUserInput(theMessage, kSlotNone);
+        else {
+            gModManager.Log("civilization tags not sent: the host is not an OpenEE64 game");
+            theMessage->Dereference();
+        }
+    } else {
         theMessage->Execute();
         theMessage->Dereference();
     }

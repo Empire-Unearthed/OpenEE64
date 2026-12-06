@@ -205,8 +205,9 @@ void EEDataPreLoading::LoadGame(bool inSkipGameMedia, bool inClearWorld)
     } else
         theFlag = false;
     // DEVIATION (mods' synced files): the running mods' synced files of this game put together before it is made,
-    // which the mods read as it is (ee/EEModSync.h); a joining player whose host's files did not come whole, or are
-    // not right, does not make it: the error's message says why
+    // which the mods read as it is (ee/EEModSync.h); a joining player of ours first waits for his host's package
+    // (ee/EEModJoinTransfer.h), and when it did not come whole, or is not right, does not make it: the error's
+    // message says why
     std::string theSyncWhy;
     bool theCreated = EEModSealSyncedFiles(theSyncWhy);
     if (!theCreated)

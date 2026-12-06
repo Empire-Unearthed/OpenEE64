@@ -50,8 +50,8 @@
 #include "ee/EEPhysics.h"
 #include "ee/EEServer.h"
 #include "ee/EEStringIDs.h"
-#include "ee/EEModJoin.h"   // DEVIATION (AoC as a mod): our players, the host's settings of its simulation mods
-#include "ee/EEModSync.h"   // DEVIATION (mods' synced files): the host's synced files for our players
+#include "ee/EEModJoin.h"   // DEVIATION (AoC as a mod): the settings of a game joined before forgotten
+#include "ee/EEModJoinTransfer.h"   // DEVIATION (mods' synced files): the join package for our players
 #include "ee/EEJoinIdentity.h"   // DEVIATION: a retail install's join checksum and version text
 long gDefaultPlayerColors[16] = {0, 1, 4, 9, 2, 15, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15};
 static unsigned long sSample = 0xffffffff;   // 0x4bb8b8 (ExecuteRemovePlayer: the last booted/out-of-synch sound)
@@ -265,13 +265,11 @@ void EEServer::ProcessConnectionRequest(unsigned char inSlot, const EEGameOption
         this->mSendToSlots.insert(std::map<unsigned char, unsigned char>::value_type((unsigned char)theIndex, inSlot));
         this->GetCurrentCommunicationsTick();
         gCommunications->ProcessLocalUserInput(new EEMFullGameOptions(gGameOptions), inSlot);
-        // DEVIATION (AoC as a mod): a joining player of ours gets the host's settings of its running simulation mods
-        // after the game's options (ee/EEModJoin.h; nothing is sent when it has none, nor to a retail player), then
-        // its synced files (ee/EEModSync.h: nothing when no running simulation mod has a Sync)
-        if (inSlot != kSlotServer && EEModIsOurPlayer(inPlayer.mName)) {
-            EEModSendHostSettings(inSlot);
-            EEModSendHostFiles(inSlot, inPlayer.mName);
-        }
+        // DEVIATION (mods' synced files): a joining player of ours is offered the host's join package, its running
+        // simulation mods' settings and synced files, outside the ticks (ee/EEModJoinTransfer.h; nothing when no
+        // simulation mod runs, nor to a retail player)
+        if (inSlot != kSlotServer)
+            EEModOpenJoinTransfer(inSlot, inPlayer.mName);
         for (i = 0; i < 16; i++) {
             if (i != theIndex) theOther = gWorld.GetLobbyOptions().mPlayers[i]; else theOther = thePlayer;
             this->GetCurrentCommunicationsTick();

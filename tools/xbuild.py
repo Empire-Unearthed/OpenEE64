@@ -1,7 +1,7 @@
 """Cross-platform builds: the platform layer's tests, the portable test programs and the Linux/macOS compile census.
 
   python -I tools/xbuild.py test     [--target T] [--no-run] [--no-network]     platform layer tests (tests/platform)
-  python -I tools/xbuild.py synctest [--target T] [--no-run] [--fuzz SECONDS]   mods' synced files (tests/mods)
+  python -I tools/xbuild.py synctest [--target T] [--no-run] [--fuzz SECONDS]   mods' synced files, join package
   python -I tools/xbuild.py fonttest [--target T] [--no-run]                    text rasteriser test (PlatFont)
   python -I tools/xbuild.py tcptest  [--target T] [--no-run]                    TCP/IP plug-in loopback (tools/tcp_test)
   python -I tools/xbuild.py wontest  [--target T] [--no-run]                    WON wire format and sockets (tests/won)
@@ -257,39 +257,61 @@ def cmd_test(a):
 
 
 def cmd_synctest(a):
-    """The synced files' rules and stream (tests/mods/mod_sync_test.cpp: EEModSync.cpp and the platform layer); with
-    --fuzz SECONDS also the stream's reader under libFuzzer and AddressSanitizer (tests/mods/mod_sync_fuzz.cpp,
-    Windows and Linux)."""
+    """The synced files' rules and stream (tests/mods/mod_sync_test.cpp: EEModSync.cpp and the platform layer) and the
+    join package's wire and its two sides (tests/mods/mod_join_test.cpp: EEModJoinWire.cpp too); with --fuzz SECONDS
+    also each reader under libFuzzer and AddressSanitizer for SECONDS (tests/mods/mod_sync_fuzz.cpp,
+    tests/mods/mod_join_fuzz.cpp: Windows and Linux)."""
     t = Target(a.target)
     why = t.can_build()
     if why:
         sys.exit(f"{t.name}: {why}")
-    core = ROOT / "src" / "Empire Earth" / "Mods" / "EEModSync.cpp"
-    srcs = [*platform_sources(t), core, ROOT / "tests" / "mods" / "mod_sync_test.cpp"]
+    mods = ROOT / "src" / "Empire Earth" / "Mods"
+    tests = ROOT / "tests" / "mods"
+    sync = [mods / "EEModSync.cpp"]
+    join = [*sync, mods / "EEModJoinWire.cpp"]
     libs = [] if t.os == "windows" else (["-ldl"] if t.os == "linux" else
                                          ["-framework", "IOKit", "-framework", "CoreFoundation"])
     includes = [PLATFORM_HEADERS, ROOT / "include", ROOT / "src" / "ThirdParty" / "stb", codepage_tables(t)]
-    exe = build_program(t, "mod_sync_test", srcs, includes=includes, libs=libs)
-    print(f"built {exe}")
+    exes = []
+    for name, core in (("mod_sync_test", sync), ("mod_join_test", join)):
+        exe = build_program(t, name, [*platform_sources(t), *core, tests / (name + ".cpp")], includes=includes,
+                            libs=libs)
+        print(f"built {exe}")
+        exes.append(exe)
     if a.no_run:
         return 0
-    result = run_program(t, exe)
-    if result or not a.fuzz:
-        return result
-    # (the reader alone, in a program of its own: libFuzzer brings its main, AddressSanitizer its own runtime)
-    out = t.out / "mod_sync_fuzz"
+    for exe in exes:
+        result = run_program(t, exe)
+        if result:
+            return result
+    if not a.fuzz:
+        return 0
+    if t.os not in ("windows", "linux"):
+        print("mod_sync_fuzz, mod_join_fuzz: Windows and Linux only (not built)")
+        return 0
+    for name, core in (("mod_sync_fuzz", sync), ("mod_join_fuzz", join)):
+        result = synctest_fuzz(t, name, core, tests / (name + ".cpp"), includes, a.fuzz)
+        if result:
+            return result
+    return 0
+
+
+def synctest_fuzz(t, name, core, harness, includes, seconds):
+    """One reader under libFuzzer and AddressSanitizer, in a program of its own (libFuzzer brings its main,
+    AddressSanitizer its own runtime): core, the units fuzzed, with harness; run for seconds -> its exit code."""
+    out = t.out / name
     out.mkdir(parents=True, exist_ok=True)
-    fuzz = out / ("mod_sync_fuzz" + t.exe_suffix)
-    harness = ROOT / "tests" / "mods" / "mod_sync_fuzz.cpp"
+    fuzz = out / (name + t.exe_suffix)
+    fuzzed = [*core, harness]
     if t.os == "windows":
         objs = []
-        for src in [*platform_sources(t), core, harness]:
+        for src in [*platform_sources(t), *fuzzed]:
             obj = out / (pathlib.Path(src).stem + ".obj")
             # (every unit with AddressSanitizer: its annotations of the standard containers must agree)
             # (and with the standard containers' annotations off, as libFuzzer's own library is built)
             flags = WIN_CXX + ["/Zi", "-fsanitize=address", "/D_DISABLE_STRING_ANNOTATION",
                                "/D_DISABLE_VECTOR_ANNOTATION"]
-            if src in (core, harness):
+            if src in fuzzed:
                 flags += ["-fsanitize=fuzzer"]
             run([t.clang(), *flags, "/c", *[f"/I{i}" for i in includes], f"/Fo{obj}", src], env=windows_env())
             objs.append(obj)
@@ -301,23 +323,19 @@ def cmd_synctest(a):
             if dll.exists():
                 shutil.copy2(dll, out)
                 break
-    elif t.os == "linux":
+    else:
         base = t.base_flags()
         objs = []
-        for src in [*platform_sources(t), core, harness]:
+        for src in [*platform_sources(t), *fuzzed]:
             obj = out / (pathlib.Path(src).stem + ".o")
-            flags = [*POSIX_CXX, *(["-fsanitize=fuzzer,address"] if src in (core, harness) else
-                                   ["-fsanitize=address"])]
+            flags = [*POSIX_CXX, *(["-fsanitize=fuzzer,address"] if src in fuzzed else ["-fsanitize=address"])]
             run([t.clang(), *base, *flags, "-c", *[f"-I{i}" for i in includes], "-o", obj, src])
             objs.append(obj)
         run([t.clang(), *t.link_flags(), "-fsanitize=fuzzer,address", "-o", fuzz, *objs, "-ldl", "-lpthread"])
-    else:
-        print("mod_sync_fuzz: Windows and Linux only (not built)")
-        return 0
     print(f"built {fuzz}")
     corpus = out / "corpus"
     corpus.mkdir(exist_ok=True)
-    return run_program(t, fuzz, [f"-max_total_time={a.fuzz}", "-max_len=4096", "-print_final_stats=1", str(corpus)])
+    return run_program(t, fuzz, [f"-max_total_time={seconds}", "-max_len=4096", "-print_final_stats=1", str(corpus)])
 
 
 def font_dir():
@@ -1484,7 +1502,7 @@ def main():
             p.add_argument("--no-run", action="store_true")
         if name == "synctest":
             p.add_argument("--fuzz", type=int, default=0, metavar="SECONDS",
-                           help="then the stream's reader under libFuzzer for SECONDS (Windows, Linux)")
+                           help="then each reader under libFuzzer for SECONDS (Windows, Linux)")
         if name == "test":
             p.add_argument("--no-network", action="store_true")
         if name == "sdltest":

@@ -298,9 +298,10 @@ void EETestFixtureSeed(int32_t& ioSeed)
     ioSeed = (int32_t)strtol(theSeed, NULL, 10);
 }
 
-// EE_TEST_MOD_SYNC_LOOPBACK: as a game is made, its mods' synced files sent to a joining player and put together on
-// his side through the messages' bytes, in this one process (ee/EEModSync.h EEModSyncLoopback); the result goes to
-// stderr and Mods\mods.log (EEModSealSyncedFiles calls it once the game's files stand)
+// EE_TEST_MOD_SYNC_LOOPBACK: as a game is made, its join package (its mods' settings and synced files) sent to a
+// joining player over a lossy channel of the test's own and put together on his side, in this one process
+// (ee/EEModSync.h EEModSyncLoopback, ee/EEModJoinWire.h EEModJoinSimulate); the result goes to stderr and
+// Mods\mods.log (EEModSealSyncedFiles calls it once the game's files stand)
 void EETestFixtureModSyncLoopback()
 {
     if (getenv("EE_TEST_MOD_SYNC_LOOPBACK") == NULL)

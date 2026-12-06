@@ -29,25 +29,20 @@
 // own (its language table is the original's, its lobby texts the install's).
 //
 // The host's settings for the game. The settings of a running simulation mod that apply at once (not Startup) are no
-// part of the mods' checksum: as a player joins (EEServer::ProcessConnectionRequest), the host sends him, after the
-// game's options, its values of them (EEModSendHostSettings: the message kMessageModSettings, a kind neither original
-// game has), only when it has such settings. They go in as many messages as they need, each at most 0x200 bytes: the
-// engine takes an input into a tick only when it fits the tick's datagram, and one that never fits would hold up
-// every input after it. A value longer than the room a message has left goes in pieces, cut between characters, each
-// piece with its mod's id and key and a byte that says the value goes on; the joining player puts the pieces
-// together. So a setting of any length is sent (a mod's Id and a setting's key are at most EEModManager::kLongestName
-// characters, so a piece always has room). The joining player's game takes them (EEModManager::SetHostSettings) from
-// the host only, and only before the game has loaded (EEClient::mHasLoaded): from then on the game's threads read
-// the values with no lock, and the values a game plays never change. His own values are never written over. They
-// are his own again once a game he hosts or plays alone starts (the host's own join), a join begins (EEClient's
-// constructor) or the main menu opens (EEModEndHostSettings). A save made while playing the host's values does not
-// record them yet: the saved game's mods block holds the mods, not their values.
+// part of the mods' checksum: a joining player of ours gets the host's values of them in his join package, with the
+// host's synced files (ee/EEModJoinTransfer.h: on the game's socket, to him alone, outside the communications
+// ticks). His game takes them (EEModManager::SetHostSettings) as the game is made, before it is (EEModSealSyncedFiles,
+// on the loading thread): from then on the game's threads read the values with no lock, and the values a game plays
+// never change. His own values are never written over. They are his own again once a game he hosts or plays alone
+// starts (the host's own join), a join begins (EEClient's constructor) or the main menu opens
+// (EEModEndHostSettings). A save made while playing the host's values does not record them yet: the saved game's
+// mods block holds the mods, not their values.
 //
-// The settings message must never reach a retail player, nor one be taken from him. The host sends it only to a
-// player whose lobby join was one of ours (EEModIsOurPlayer), and the kind is registered only when a simulation mod
-// runs this start (EERegisterMessageClasses, which EEModDatabase::Start runs after EEModManager::Startup), and made by
-// the game's own factory again when every simulation mod was left out since: with none a received one is the
-// original's unknown kind.
+// Nothing of the join package reaches a retail player, nor is taken from one: the host makes one only for a player
+// whose lobby join was one of ours (EEModIsOurPlayer) and sends its pieces only as he asks for them (no retail game
+// asks), and a player asks for it and takes it only from a host whose lobby answer was ours. A player of ours who
+// joined a retail host sends it none of the mod layer's messages either: a made civilization's tags go only to a
+// host of ours (EEModHostIsOurs).
 #ifndef EE_EEMODJOIN_H
 #define EE_EEMODJOIN_H
 
@@ -58,15 +53,13 @@ class ReadBuffer;
 class WriteBuffer;
 }
 
-// The mod layer's messages (EERegisterMessageClasses registers them with the game's message kinds, ee/EEMessage.h):
-// the last of the game's range 0x41..0xfd, kinds neither original game sends or knows. The host's settings for a
-// joining player (below); a player's made civilization's tags (ee/EEModCivilizations.h); the host's synced files for
-// a joining player (kMessageModFiles = 0xfb, ee/EEModSync.h)
-enum { kMessageModSettings = 0xfd, kMessageCivilizationTags = 0xfc };
+// The mod layer's message (EERegisterMessageClasses registers it with the game's message kinds, ee/EEMessage.h): of
+// the game's range 0x41..0xfd, a kind neither original game sends or knows: a player's made civilization's tags
+// (ee/EEModCivilizations.h)
+enum { kMessageCivilizationTags = 0xfc };
 
-// The host: its running simulation mods' settings that apply at once sent to the player of the slot inSlot -> how
-// many messages (0 when it has none: nothing is sent)
-unsigned long EEModSendHostSettings(unsigned char inSlot);
+// Whether a simulation mod runs this start
+bool EEModRunsSimulation();
 // The player's own settings back (nothing when the game does not play the host's)
 void EEModEndHostSettings();
 

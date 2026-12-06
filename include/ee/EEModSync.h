@@ -34,15 +34,15 @@
 //
 // How they travel. A joining player of ours lists, in his lobby join request (after the mods' checksum,
 // ee/EEModJoin.h), a digest of each of his own synced files (EEModSyncDigest: 64 bits of its bytes and their count),
-// so that the host need not send what he has. The host's game sends him, after its settings, its synced files as one
-// stream (EEModSyncEncode: each mod's id and each file's path, size and digest, and the bytes of those whose digest
-// his list lacks), in messages of at most 0x200 bytes (the message kMessageModFiles, the settings message's rules:
-// ee/EEModJoin.h), all before the game starts loading, which the host sends after them. His game takes them from the
-// host only, before the game is made, and puts the files together (EEModSyncResolve): a sent file's bytes must have
-// the digest the host names, an unsent one is his own file of that digest, every mod must be one he runs with a Sync,
-// every path a valid one his own mod.ini's entries match. When anything is missing or wrong the game is not made: he
-// leaves it with a message, which is better than playing other files than the others and going out of step. A
-// digest is never a reason to refuse a player: it only spares sending a file he already has.
+// so that the host need not send what he has. The host's game puts in his join package, after its settings, its
+// synced files as one stream (EEModEncodeHostFiles, EEModSyncEncode: each mod's id and each file's path, size and
+// digest, and the bytes of those whose digest his list lacks), and sends it to him alone, outside the communications
+// ticks (ee/EEModJoinTransfer.h). As the game is made his game waits for the whole package and puts the files
+// together (EEModSyncResolve): a sent file's bytes must have the digest the host names, an unsent one is his own file
+// of that digest, every mod must be one he runs with a Sync, every path a valid one his own mod.ini's entries match.
+// When anything is missing or wrong the game is not made: he leaves it with a message, which is better than playing
+// other files than the others and going out of step. A digest is never a reason to refuse a player: it only spares
+// sending a file he already has.
 //
 // The digests and the stream are read as what a stranger sent: every count, length and size is checked against what
 // is left of the bytes and against the limits before it is used, and no reason a stream is refused for holds its
@@ -131,11 +131,6 @@ namespace WONAPI {
 class ReadBuffer;
 class WriteBuffer;
 }
-class NEMessage;
-
-// The message of a host's synced files (ee/EEModJoin.h's kinds)
-enum { kMessageModFiles = 0xfb };
-NEMessage* EEModBuildFilesMessage(unsigned char* inMemory);
 
 // The running simulation mods with a Sync, in load order -> none when no such mod runs
 std::vector<EEModSyncDeclaration> EEModSyncDeclarations();
@@ -143,14 +138,16 @@ std::vector<EEModSyncDeclaration> EEModSyncDeclarations();
 void EEModWriteSyncedDigests(WONAPI::WriteBuffer& outBuffer);
 // The host: the digests after a join request's checksum from the player named inName (none: a request without them)
 void EEModReadSyncedDigests(WONAPI::ReadBuffer& inBuffer, const char* inName);
-// The host: its synced files sent to the joining player of the slot inSlot, named inName -> how many messages (0
-// when no running simulation mod has a Sync)
-unsigned long EEModSendHostFiles(unsigned char inSlot, const char* inName);
+// The host: its synced files' stream for the joining player named inName (the bytes of only those his join request
+// did not list) -> a stream of no mod when no running simulation mod has a Sync; outCarried of outFiles files carry
+// their bytes
+std::string EEModEncodeHostFiles(const char* inName, unsigned long& outCarried, unsigned long& outFiles);
 // What the last game's synced files were forgotten: a game of this player's own begins, a join begins or the main
 // menu opens (EEModEndHostSettings' places)
 void EEModEndSyncedFiles();
-// The game about to be made: its synced files put together (above) -> false when a joining player's host's files
-// did not come whole or are not right; outWhy then the message the player is shown
+// The game about to be made: its synced files put together (above), a joining player's once his join package came
+// (EEModTakeJoinPackage, which also sets its settings) -> false when it did not come whole, or its files are not
+// right; outWhy then the message the player is shown
 bool EEModSealSyncedFiles(std::string& outWhy);
 // A running mod's synced files of the game made (EEModSealSyncedFiles): -1 when no game was made since the last was
 // forgotten, or the mod has no Sync; else how many
@@ -160,9 +157,10 @@ bool EEModGetSyncedFileName(const std::string& inModID, unsigned long inIndex, s
 // The inIndex-th one's bytes, at most inSize of them copied to outData -> false past the last; outSize its size
 bool EEModReadSyncedFile(const std::string& inModID, unsigned long inIndex, void* outData, unsigned long inSize,
                          unsigned long& outSize);
-// TEST ONLY (EETestFixture.cpp, EE_TEST_MOD_SYNC_LOOPBACK): the game's synced files sent to a joining player who has
-// every other one, through the messages' bytes and the game's factory, and put together as his game does, in this one
-// process -> false where that fails or gives other files (outReport says what happened)
+// TEST ONLY (EETestFixture.cpp, EE_TEST_MOD_SYNC_LOOPBACK): the game's join package (the host's settings, and its
+// synced files for a joining player who has every other one) carried over a channel that loses, repeats and reorders
+// datagrams (EEModJoinSimulate), taken apart and put together as his game does, in this one process -> false where
+// that fails or gives other files or settings (outReport says what happened)
 bool EEModSyncLoopback(std::string& outReport);
 
 #endif

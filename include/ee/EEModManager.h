@@ -139,8 +139,8 @@ public:
 class EEModManager {
 public:
     // The longest mod Id (mod.ini's Id) and setting key (a config.ini section's name), in characters: a host sends both
-    // whole in every message that carries a piece of the setting's value (ee/EEModJoin.h). A mod with a longer one
-    // does not run (mProblem says why)
+    // with the setting's value in a joining player's package (ee/EEModJoinWire.h). A mod with a longer one does not
+    // run (mProblem says why)
     static const unsigned long kLongestName = 64;
 
     EEModManager();

@@ -19,6 +19,7 @@
 #include "ee/wonapi/WONLobbyModel.h"
 #include "ee/EEModJoin.h"   // DEVIATION (AoC as a mod): our players' simulation mods checked, a refusal names them
 #include "ee/EEJoinIdentity.h"   // DEVIATION: a retail install's join checksum and version text
+#include "ee/EEModJoinTransfer.h"   // DEVIATION (mods' synced files): whether a join package comes, in the answer
 extern long gEpochChoiceCount;   // DEVIATION: the epochs a game can be in (ee/EETechTreeTechID.h)
 
 using namespace WONAPI;
@@ -617,6 +618,9 @@ void EELobbyGame::GetJoinGameReplyHook(LobbyClient* inClient, WriteBuffer& outBu
         this->mSlots[i].WriteData(outBuffer);
     if (this->HasGameFile())
         this->WriteGameFile(outBuffer);
+    // DEVIATION (mods' synced files): then, to one of our players, whether a join package comes
+    // (ee/EEModJoinTransfer.h)
+    EEModWriteJoinReply(outBuffer, EELobbyToWideString(inClient->mName));
 }
 
 // FUNCTION: EXE 0x693075
@@ -649,6 +653,8 @@ void EELobbyGame::HandleJoinGameReplyHook(ReadBuffer& inBuffer)
         this->mSlots[i].ReadData(inBuffer);
     if (this->HasGameFile())
         this->ReadGameFile(inBuffer);
+    // DEVIATION (mods' synced files): then, from a host of ours, whether a join package comes (ee/EEModJoinTransfer.h)
+    EEModReadJoinReply(inBuffer);
     LobbyClientSetIterator theIterator(this->mClients.mPtr);
     while (theIterator.HasMore()) {
         LobbyClient* theClient = NULL;

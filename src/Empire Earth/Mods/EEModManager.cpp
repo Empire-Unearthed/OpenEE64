@@ -369,8 +369,8 @@ unsigned long EEModManager::GetModsChecksum()
         for (size_t n = 0; n < theName.size(); n++)
             theSum = (theSum * 31 + (unsigned char)theName[n]) & 0xfffffffful;
         // (and its settings read while the data loads, as this player has them: they are part of how the mod plays, and
-        // a game cannot give them to a joining player. The others it does, whatever their length: ee/EEModJoin.h. A
-        // cosmetic one never counts: each player keeps his own)
+        // a game cannot give them to a joining player. The others it does, within the package's limits:
+        // ee/EEModJoinWire.h. A cosmetic one never counts: each player keeps his own)
         for (size_t k = 0; k < this->mActive[i].mOptions.size(); k++) {
             const EEModOption& theOption = this->mActive[i].mOptions[k];
             if (theOption.mIsCosmetic || !theOption.mIsStartup)
