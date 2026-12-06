@@ -115,6 +115,7 @@
 #include "ee/EEStringIDs.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
 #include "ee/EEModUI.h"         // DEVIATION (mods): the HUD's lists (ShowAllBackgrounds)
+#include "ee/EEModEvents.h"     // DEVIATION (mods): the mods' events
 // the status buttons' availability tests (EEUIFMGStatusButton.cpp's range) (provisional names)
 long EEModeAtomicBomberRally(void* inLocation, void* inForm);
 EE_AOC_ONLY(long EEModeParatrooperRally(void* inLocation, void* inForm);)
@@ -1162,6 +1163,9 @@ long EEUIFMainGame::GetCommandOnUnit(EEUnit* inUnit, unsigned long inCommand, un
         EEComplexUnit* theRepairer = theGroup->FindUnitWithFlags(kUnitKindCitizen);
         if (theRepairer->CanGather(inUnit, inUnit->GetTileX(), inUnit->GetTileY(), false, false)) {
             theResult = 4;
+            // DEVIATION: the hook can_gather (ee/EEModEvents.h): a gather a mod refuses shows the red X
+            if (gModHandlers[kModEventCanGather] != NULL && !EEModAskCanGather(thePlayer, inUnit, true))
+                theResult = 0xe;
         } else if (theOwner == thePlayer) {
             // DEVIATION: the repair cursor for a land building, as the click repairs one (EEAMouseClick::Execute): the
             // original asked the selection's kind flags, which an armed building (a pillbox) and a fortress do not

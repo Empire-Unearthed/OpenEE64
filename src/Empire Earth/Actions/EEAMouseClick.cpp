@@ -87,6 +87,7 @@
 #include "ee/EEAMouseClick.h"
 #include "ee/EEUCTransport.h"   // DEVIATION (AoC as a mod): EEUnitClass::IsTransport asks the class kind
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEModEvents.h"     // DEVIATION (mods): the mods' events
 
 // FUNCTION: EXE 0x402fb0
 // Creates the mouse-click action with no message
@@ -350,7 +351,10 @@ void EEAMouseClick::Execute(float inX, float inY, bool inMove, unsigned long inM
                         EEComplexUnit* theOtherWorker = theGroup->FindUnitWithFlags(kUnitKindNavalCitizen);
                         if ((theWorker != NULL && theWorker->CanGather(theTarget, theTarget->GetTileX(), theTarget->GetTileY(), false, false)) ||
                             (theOtherWorker != NULL && theOtherWorker->CanGather(theTarget, theTarget->GetTileX(), theTarget->GetTileY(), false, false))) {
-                            if (theOwner != thePlayer)
+                            // DEVIATION: the hook can_gather (ee/EEModEvents.h): a gather a mod refuses is a move there
+                            if (gModHandlers[kModEventCanGather] != NULL && !EEModAskCanGather(thePlayer, theTarget, true))
+                                theMessage = new EEMPathTo(inX, inY, inFacing, !theControl, inIsRotating, theShift, false);
+                            else if (theOwner != thePlayer)
                                 theMessage = new EEMGatherResource(theTarget->GetUnitID(), theShift);
                             else if (theFlag && theClass->IsLandBuilding() && theTarget->GetHitPoints() < theTarget->GetStats()->GetMaxHitPoints())
                                 theMessage = new EEMRepairUnit(theTarget->GetUnitID(), theShift);

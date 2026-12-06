@@ -1536,6 +1536,20 @@ it (`EEModDropRegistrations`), and so do the running mods that require it.
   writes can reach the mod's simulation handlers) until section 34, item 4 of the design is built.
 - **Off switch:** no running mod with a handler of the event.
 
+### `can_gather`
+
+- **Where:** `EEUIFMainGame::GetCommandOnUnit` (`src/Empire Earth/User Interface Thread/EEUIFMainGame.cpp`), where
+  the gather pointer is chosen, and `EEAMouseClick::Execute` (`src/Empire Earth/Actions/EEAMouseClick.cpp`), where a
+  right-click becomes a gather: one marked line in each. Art of Conquest's texts of the two ask it at the same place.
+- **The original's behaviour:** a citizen selection over a target it can gather shows the gather pointer, and a
+  right-click there sends the gather command.
+- **What we do:** presentation, a question: the running mods' handlers are given the local player, the target, its
+  resource and yes; with a no the pointer is the red X (`Invalid Calamity Pointer`, 0xe) and the right-click sends
+  the move to the point the original sends for open ground. Only the command the player gives changes, and it goes
+  to every machine as any command does.
+- **Consequences:** none without a handler (one test at each place).
+- **Off switch:** no running mod with a handler of the event.
+
 ### `can_afford`
 
 - **Where:** `EEPlayer::CanAffordSingleResource` and `EEPlayer::CanAffordScaled` (`src/Empire Earth/Player/
