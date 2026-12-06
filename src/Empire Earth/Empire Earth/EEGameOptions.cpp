@@ -89,15 +89,24 @@ static EEGameOptionsPlayer sEmptyPlayer;
 // SYNTHETIC: EXE 0x52f4d2
 
 #include "ee/EEStartingResources.h"
+#include "ee/EEGamePreferences.h"   // DEVIATION (the epochs are a chain): the last game's options (EEEpochChoicesChanged)
 
 // DEVIATION (the epochs are a chain): the game options were made with the original's number of epochs before the
-// tech tree's table was read; their random start and last end are put at the chain's
+// tech tree's table was read; their random start and last end are put at the chain's. Both the lobby's and the
+// player's last game's (config.ini's, which a skirmish and a hosted game start from: GetLastGameOptions), or a mod's
+// added epoch after the last is cut off by the last game's end: its cheat's advance names it but researches nothing
+static void EEEpochChoicesChanged(EEGameOptions& ioOptions, long inOldChoices)
+{
+    if (ioOptions.mEpochStart == inOldChoices)
+        ioOptions.mEpochStart = gEpochChoiceCount;
+    if (ioOptions.mEpochEnd == inOldChoices - 1 || ioOptions.mEpochEnd >= gEpochChoiceCount)
+        ioOptions.mEpochEnd = gEpochChoiceCount - 1;
+}
+
 void EEEpochChoicesChanged(long inOldChoices)
 {
-    if (gGameOptions.mEpochStart == inOldChoices)
-        gGameOptions.mEpochStart = gEpochChoiceCount;
-    if (gGameOptions.mEpochEnd == inOldChoices - 1 || gGameOptions.mEpochEnd >= gEpochChoiceCount)
-        gGameOptions.mEpochEnd = gEpochChoiceCount - 1;
+    EEEpochChoicesChanged(gGameOptions, inOldChoices);
+    EEEpochChoicesChanged(gGamePreferences.mSettings.mGameOptions, inOldChoices);
 }
 
 // FUNCTION: EXE 0x52f4dd

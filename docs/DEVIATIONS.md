@@ -1105,7 +1105,8 @@ the game's answers the original's; each entry says how that was shown. One entry
   - the names on screen: an epoch's string is found by its stable id (14 places).
   - the epochs a game can be in are the chain's (`gEpochChoiceCount`): the lobby's and the scenario editor's lists,
     the game options' start and end epoch and their "random epoch" value, which the original put at the number of
-    epochs; the options made before the table was read are put right (`EEEpochChoicesChanged`); a saved option
+    epochs; the options made before the table was read are put right, the lobby's and the player's last game's
+    (`EEEpochChoicesChanged`); a saved option
     keeps the original's value for random (`EEEpochToSaved`);
   - an epoch's name on screen: `EETechTree::GetEpochName`, a running mod's name for it before the original's
     string;
