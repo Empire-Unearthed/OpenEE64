@@ -94,6 +94,7 @@ static const unsigned long kEdgeLeft = 1, kEdgeRight = 2, kEdgeUp = 4, kEdgeDown
 static std::atomic<unsigned long> sEdges;
 static std::atomic<long long> sEdgeSeen;
 static const long long kEdgeScrollFresh = 100000;   // microseconds
+static const float kEdgeScrollPoll = 0.010f;   // seconds: the original's poll (the ctor's mPoll), Virtual4's step
 
 static long long EdgeNow()
 {
@@ -102,9 +103,10 @@ static long long EdgeNow()
 }
 
 // DEVIATION: not in the original. Virtual4's step, by the renderer at each frame for the seconds since the frame
-// before (EEGraphics::FrameStarting; ee/EEAScroll.h): the milliseconds Virtual4 took from the action's poll are the
-// frame's. The original stepped the camera from the interface's thread once a 10 ms poll, between the frames: the
-// view moved in steps. The velocities are reset here once no edge scrolls (Update did it)
+// before (EEGraphics::FrameStarting; ee/EEAScroll.h): the poll's periods Virtual4 took as its step (mElapsed:
+// TMPoll::Poll's count of whole 10 ms periods, about 1 a step) are the frame's seconds in those periods. The original
+// stepped the camera from the interface's thread once a 10 ms poll, between the frames: the view moved in steps. The
+// velocities are reset here once no edge scrolls (Update did it)
 void EEScrollEdges(float inSeconds)
 {
     unsigned long theEdges = sEdges.load(std::memory_order_relaxed);
@@ -114,7 +116,7 @@ void EEScrollEdges(float inSeconds)
         sVelocityX = 0.0f;
         return;
     }
-    float theElapsed = inSeconds * 1000.0f;
+    float theElapsed = inSeconds / kEdgeScrollPoll;
     float theMaxSpeed = gGamePreferences.mSettings.GetSideScrollSpeed() + 0.5f;
     float theMinSpeed = kMinimumSpeedFactor * theMaxSpeed;
     float theScale = (::gWorld.mCameraControl.mZoom + 0.5f) * theElapsed * kScaleFactor;

@@ -3981,8 +3981,9 @@ no line here.
 - `EEAScroll::Update` (`src/Empire Earth/Actions/EEAScroll.cpp`, Empire Earth.exe 0x4051a0; marked presentation): the
   posted step is the real elapsed time and the velocities reset on a stop; not carried: as Virtual4.
 - `EEScrollEdges` (`src/Empire Earth/Actions/EEAScroll.cpp`, ours: the edges' scroll at each frame; marked
-  presentation): Art of Conquest's is its accelerating scroll (`Virtual4`'s step) for the frame's seconds, by the
-  edges its `Update` found, and resets the velocities on a stop. Without it the mod's edges scrolled from the
+  presentation): Art of Conquest's is its accelerating scroll (`Virtual4`'s step) for the frame's seconds, counted in
+  its 10 ms poll's periods as `Virtual4`'s step was, by the edges its `Update` found, and resets the velocities on a
+  stop. Without it the mod's edges scrolled from the
   interface's thread once a 10 ms poll, between the frames, and the view moved in steps while the arrow keys' did
   not; not carried: as Virtual4.
 - `EEAScroll::EEAScroll` (`src/Empire Earth/Actions/EEAScroll.cpp`, Empire Earth.exe 0x40509d; marked presentation): Art
