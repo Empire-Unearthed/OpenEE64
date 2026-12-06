@@ -38,6 +38,7 @@
 #include "platform/PlatThread.h"
 #include "platform/PlatTime.h"
 #include "platform/PlatWindow.h"
+#include "PlatSDL.h"
 
 struct PlatWindow {
     SDL_Window* mWindow;
@@ -605,6 +606,17 @@ static float PixelsPerPoint(SDL_Window* inWindow)
 #else
     return SDL_GetWindowPixelDensity(inWindow);
 #endif
+}
+
+// for PlatCursor.cpp (PlatSDL.h)
+float PlatSDLPixelsPerPoint(SDL_Window* inWindow)
+{
+    return PixelsPerPoint(inWindow);
+}
+
+void PlatSDLSetError(const char* inText)
+{
+    sLastError = inText;
 }
 
 // a mouse event's position is in the window system's units
@@ -1196,16 +1208,6 @@ extern "C" void PlatMouseWarp(PlatWindow* inWindow, int32_t inX, int32_t inY)
     SDL_WarpMouseInWindow(inWindow->mWindow, static_cast<float>(inX) / theScale, static_cast<float>(inY) / theScale);
 }
 
-#ifndef __ANDROID__   // Android: the touch controls' overlay draws the pointer (src/Platform/SDL/PlatAndroid.cpp)
-extern "C" void PlatCursorShow(int inShow)
-{
-    if (inShow)
-        SDL_ShowCursor();
-    else
-        SDL_HideCursor();
-}
-#endif
-
 extern "C" void PlatMouseConfine(PlatWindow* inWindow, int inConfine)
 {
     SDL_SetWindowMouseGrab(inWindow->mWindow, inConfine != 0);
@@ -1260,77 +1262,6 @@ extern "C" void PlatWindowWake(void)
     e.type = theType;
     SDL_PushEvent(&e);   // thread-safe
 }
-
-#ifndef __ANDROID__   // Android: the touch controls' overlay draws the pointer (src/Platform/SDL/PlatAndroid.cpp)
-extern "C" void PlatCursorSetSystem(PlatSystemCursor inCursor)
-{
-    static const SDL_SystemCursor kCursors[] = {SDL_SYSTEM_CURSOR_DEFAULT,   SDL_SYSTEM_CURSOR_POINTER,
-                                                SDL_SYSTEM_CURSOR_TEXT,      SDL_SYSTEM_CURSOR_EW_RESIZE,
-                                                SDL_SYSTEM_CURSOR_NS_RESIZE, SDL_SYSTEM_CURSOR_MOVE};
-    static SDL_Cursor* sCursors[sizeof(kCursors) / sizeof(kCursors[0])];
-    size_t theIndex = static_cast<size_t>(inCursor);
-    if (theIndex >= sizeof(kCursors) / sizeof(kCursors[0]))
-        theIndex = 0;
-    if (!sCursors[theIndex])
-        sCursors[theIndex] = SDL_CreateSystemCursor(kCursors[theIndex]);
-    if (sCursors[theIndex])
-        SDL_SetCursor(sCursors[theIndex]);
-}
-
-extern "C" void* PlatCursorCreate(const uint32_t* inBGRA, int inWidth, int inHeight, int inHotX, int inHotY)
-{
-    if (!inBGRA || inWidth <= 0 || inHeight <= 0)
-        return NULL;
-    // ARGB8888 is a packed format: each pixel one 0xAARRGGBB value, as the platform interface has them
-    SDL_Surface* theSurface = SDL_CreateSurfaceFrom(inWidth, inHeight, SDL_PIXELFORMAT_ARGB8888,
-                                                    const_cast<uint32_t*>(inBGRA), inWidth * 4);
-    if (!theSurface) {
-        sLastError = SDL_GetError();
-        return NULL;
-    }
-    // The pixels are the size the game's own pointer is drawn at, in the window's pixels. A cursor's surface is its
-    // size at 100% display scale, in the window system's units (SDL_CreateColorCursor): where a unit is more than one
-    // pixel (a Retina display, 2 pixels a point) these pixels would show as many times too large. There the cursor
-    // is made at its size in units, with these pixels as its sharp image (SDL_AddSurfaceAlternateImage). Where a
-    // unit is a pixel (Windows, an ordinary display) the cursor is these pixels as they are
-    SDL_Window* theWindow = SDL_GetMouseFocus();
-    if (!theWindow)
-        theWindow = SDL_GetKeyboardFocus();
-    float theDensity = theWindow ? PixelsPerPoint(theWindow) : 1.0f;
-    if (theDensity > 1.0f) {
-        int thePointWidth = std::max(1, (int)(inWidth / theDensity + 0.5f));
-        int thePointHeight = std::max(1, (int)(inHeight / theDensity + 0.5f));
-        SDL_Surface* thePoints = SDL_CreateSurface(thePointWidth, thePointHeight, SDL_PIXELFORMAT_ARGB8888);
-        if (thePoints && SDL_BlitSurfaceScaled(theSurface, NULL, thePoints, NULL, SDL_SCALEMODE_LINEAR) &&
-            SDL_AddSurfaceAlternateImage(thePoints, theSurface)) {
-            SDL_Cursor* theCursor = SDL_CreateColorCursor(thePoints, (int)(inHotX / theDensity + 0.5f),
-                                                          (int)(inHotY / theDensity + 0.5f));
-            SDL_DestroySurface(thePoints);
-            SDL_DestroySurface(theSurface);
-            if (!theCursor)
-                sLastError = SDL_GetError();
-            return theCursor;
-        }
-        SDL_DestroySurface(thePoints);   // (failed: the cursor as it is, at its size in units)
-    }
-    SDL_Cursor* theCursor = SDL_CreateColorCursor(theSurface, inHotX, inHotY);   // copies the pixels
-    SDL_DestroySurface(theSurface);
-    if (!theCursor)
-        sLastError = SDL_GetError();
-    return theCursor;
-}
-
-extern "C" void PlatCursorSet(void* inCursor)
-{
-    SDL_SetCursor(inCursor ? static_cast<SDL_Cursor*>(inCursor) : SDL_GetDefaultCursor());
-}
-
-extern "C" void PlatCursorDestroy(void* inCursor)
-{
-    if (inCursor)
-        SDL_DestroyCursor(static_cast<SDL_Cursor*>(inCursor));
-}
-#endif
 
 extern "C" void PlatCursorScaledSize(int inWidth, int inHeight, float inScale, int* outWidth, int* outHeight)
 {
@@ -1393,18 +1324,6 @@ extern "C" void* PlatCursorCreateScaled(const uint32_t* inBGRA, int inWidth, int
     PlatCursorScale(inBGRA, inWidth, inHeight, inScale, thePixels.data());
     return PlatCursorCreate(thePixels.data(), theWidth, theHeight, theHotX, theHotY);
 }
-
-#ifndef __ANDROID__   // Android: the touch controls' overlay draws the pointer (src/Platform/SDL/PlatAndroid.cpp)
-extern "C" int PlatCursorIsShown(void)
-{
-    return SDL_CursorVisible() ? 1 : 0;
-}
-
-extern "C" void* PlatCursorGetCurrent(void)
-{
-    return SDL_GetCursor();
-}
-#endif
 
 extern "C" int PlatOpenURL(const char* inURL)
 {

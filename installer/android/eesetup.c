@@ -10,7 +10,7 @@
 #include <Python.h>
 
 // Setup.run(String pythonHome, String[] argv) -> the script's exit status (argv[0]: the script)
-JNIEXPORT jint JNICALL Java_net_eenext_aoc_Setup_run(JNIEnv* env, jclass cls, jstring inHome, jobjectArray inArgv)
+JNIEXPORT jint JNICALL Java_net_openee64_game_Setup_run(JNIEnv* env, jclass cls, jstring inHome, jobjectArray inArgv)
 {
     (void)cls;
     int theCount = (*env)->GetArrayLength(env, inArgv);

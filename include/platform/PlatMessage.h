@@ -31,6 +31,10 @@ void PlatMessageSetHandler(PlatMessageHandler inHandler);
 // caller ends lines).
 void PlatDebugOutput(const char* inText);
 
+// The calling function's call stack, innermost first (its own frame left out): up to inMax return addresses into
+// outFrames -> how many (0 where a platform has no way to walk its stack).
+int PlatStackCapture(void** outFrames, int inMax);
+
 // The system, as the engine asks about it (Utilities.cpp):
 // - the user's language as a Windows LANGID (Win32: GetUserDefaultLangID; POSIX: from LC_ALL/LC_MESSAGES/LANG, e.g.
 //   "ko_KR.UTF-8" -> 0x412, 0x409 when unset or unknown);

@@ -1,14 +1,14 @@
-package net.eenext.aoc;
+package net.openee64.game;
 
 import android.os.Bundle;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.RelativeLayout;
 
-import net.eenext.aoc.controls.ControlOverlayView;
-import net.eenext.aoc.controls.CursorView;
-import net.eenext.aoc.controls.Editor;
-import net.eenext.aoc.controls.NativeSink;
+import net.openee64.game.controls.ControlOverlayView;
+import net.openee64.game.controls.CursorView;
+import net.openee64.game.controls.Editor;
+import net.openee64.game.controls.NativeSink;
 
 import org.libsdl.app.SDLActivity;
 

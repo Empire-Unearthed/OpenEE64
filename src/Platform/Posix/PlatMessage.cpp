@@ -11,6 +11,9 @@
 #include <limits.h>
 #include <signal.h>
 #include <spawn.h>
+#ifndef __ANDROID__
+#include <execinfo.h>
+#endif
 #include <sys/wait.h>
 #if defined(__APPLE__)
 #include <crt_externs.h>
@@ -293,6 +296,18 @@ extern "C" void PlatMessageSetHandler(PlatMessageHandler inHandler)
 {
     sHandler.store(inHandler);
 }
+
+#ifndef __ANDROID__   // (Android's, with an unwinder: src/Platform/Android/PlatAndroid.cpp)
+extern "C" int PlatStackCapture(void** outFrames, int inMax)
+{
+    std::vector<void*> theFrames((size_t)inMax + 1);
+    int theCount = backtrace(theFrames.data(), inMax + 1);
+    if (theCount < 1)
+        return 0;
+    memcpy(outFrames, theFrames.data() + 1, (size_t)(theCount - 1) * sizeof(void*));
+    return theCount - 1;
+}
+#endif
 
 extern "C" void PlatDebugOutput(const char* inText)
 {

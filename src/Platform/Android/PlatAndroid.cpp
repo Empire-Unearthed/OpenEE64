@@ -1,6 +1,6 @@
-// Android glue (compiled for android-arm64 only): the entry SDLActivity calls, and the JNI input bridge the Java
-// touch-controls overlay (android/java/net/eenext/aoc/controls) drives. The bridge pushes ordinary SDL events, so
-// PlatWindow.cpp translates them exactly like mouse and keyboard events from a desktop.
+// Android glue (compiled for android-arm64 only): the entry SDLActivity calls, the platform's pointer calls, and the
+// pointer's state and typed text for the Java touch-controls overlay. The overlay's mouse and keys go through SDLActivity's
+// own entry points (onNativeMouse, onNativeKeyDown), so PlatWindow.cpp translates them exactly like a desktop's.
 #ifdef __ANDROID__
 
 #include <jni.h>
@@ -13,6 +13,7 @@
 #include <mutex>
 #include <vector>
 #include <android/log.h>
+#include <unwind.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -21,27 +22,40 @@
 #include "platform/PlatWindow.h"
 
 extern "C" int main(int argc, char** argv);
-extern "C" void EEAndroidPointerSpeed(int inWindowWidth, int inWindowHeight, float* outX, float* outY);   // RTSMouse.cpp
 
-// SDL's internal input entry points (SDL_mouse_c.h, SDL_keyboard_c.h, SDL_android.h; SDL is linked in statically).
-// Unlike SDL_PushEvent they also update the state the game polls (SDL_GetMouseState for edge scrolling and the
-// cursor, SDL_GetKeyboardState for held keys), exactly as SDL's own Android mouse and keyboard code does.
-#define SDL_DEFAULT_MOUSE_ID 1      // as in SDL_mouse_c.h
-#define SDL_DEFAULT_KEYBOARD_ID 1   // as in SDL_keyboard_c.h
+// SDL's internal C entry points the overlay's JNI calls use: SDL_SendKeyboardText (SDL's Java side has no entry for
+// text: SDLInputConnection is package-private) and the activity lock the cursor's window query takes, as SDL's own
+// Android code does (SDL is linked in statically)
 extern "C" {
-void SDL_SendMouseMotion(Uint64 timestamp, SDL_Window* window, SDL_MouseID mouseID, bool relative, float x, float y);
-void SDL_SendMouseButton(Uint64 timestamp, SDL_Window* window, SDL_MouseID mouseID, Uint8 button, bool down);
-void SDL_SendMouseWheel(Uint64 timestamp, SDL_Window* window, SDL_MouseID mouseID, float x, float y,
-                        SDL_MouseWheelDirection direction);
-bool SDL_SendKeyboardKey(Uint64 timestamp, SDL_KeyboardID keyboardID, int rawcode, SDL_Scancode scancode, bool down);
 void SDL_SendKeyboardText(const char* text);
 void Android_LockActivityMutex(void);
 void Android_UnlockActivityMutex(void);
 }
 
+namespace {
+
+// bionic has no backtrace() before API 33; the unwinder the NDK links in walks the stack instead
+struct UnwindState {
+    void** mFrames;
+    int mCount, mMax, mSkip;
+};
+
+_Unwind_Reason_Code UnwindFrame(struct _Unwind_Context* inContext, void* inState)
+{
+    UnwindState* theState = static_cast<UnwindState*>(inState);
+    uintptr_t thePC = _Unwind_GetIP(inContext);
+    if (thePC != 0) {
+        if (theState->mSkip > 0)
+            theState->mSkip--;
+        else if (theState->mCount < theState->mMax)
+            theState->mFrames[theState->mCount++] = reinterpret_cast<void*>(thePC);
+    }
+    return theState->mCount < theState->mMax ? _URC_NO_REASON : _URC_END_OF_STACK;
+}
+
 // stdout and stderr go nowhere in an app: a thread copies them to the log, line by line (tag "EE"). Rust's panic
 // messages (wgpu-native) and the game's own reports arrive there
-static void* EECopyOutputToLog(void* inPipe)
+void* CopyOutputToLog(void* inPipe)
 {
     int theRead = (int)(intptr_t)inPipe;
     char theLine[1024];
@@ -64,7 +78,7 @@ static void* EECopyOutputToLog(void* inPipe)
     return NULL;
 }
 
-static void EERedirectOutputToLog()
+void RedirectOutputToLog()
 {
     int thePipe[2];
     if (pipe(thePipe) != 0)
@@ -74,14 +88,23 @@ static void EERedirectOutputToLog()
     dup2(thePipe[1], STDOUT_FILENO);
     dup2(thePipe[1], STDERR_FILENO);
     pthread_t theThread;
-    if (pthread_create(&theThread, NULL, EECopyOutputToLog, (void*)(intptr_t)thePipe[0]) == 0)
+    if (pthread_create(&theThread, NULL, CopyOutputToLog, (void*)(intptr_t)thePipe[0]) == 0)
         pthread_detach(theThread);
+}
+
+}   // namespace
+
+extern "C" int PlatStackCapture(void** outFrames, int inMax)
+{
+    UnwindState theState = {outFrames, 0, inMax, 1};   // (its own frame left out)
+    _Unwind_Backtrace(UnwindFrame, &theState);
+    return theState.mCount;
 }
 
 // SDLActivity loads libmain.so and calls this by name (SDL_main). The game's own main stays unchanged.
 extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** argv)
 {
-    EERedirectOutputToLog();
+    RedirectOutputToLog();
     setenv("EE_GX_LOG", "1", 0);   // the renderer's reports (and wgpu's errors) to the log too
     // the data root is the app's external files folder (/sdcard/Android/data/<package>/files): adb push reaches it
     // with no permission. EE_DATA_ROOT set by the launcher wins.
@@ -108,9 +131,6 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 
 namespace {
 
-std::atomic<float> sCursorX{-1.0f};   // negative: not placed yet, the first use puts it at the window's centre
-std::atomic<float> sCursorY{-1.0f};
-
 SDL_Window* FocusWindow(int* outW, int* outH)
 {
     SDL_Window* theWindow = SDL_GetKeyboardFocus();
@@ -134,93 +154,11 @@ struct ActivityLock {
     ~ActivityLock() { Android_UnlockActivityMutex(); }
 };
 
-void PlaceCursor(int w, int h)
-{
-    if (sCursorX.load() < 0) {   // start where a player expects the cursor: the middle, not the corner
-        sCursorX.store(w * 0.5f);
-        sCursorY.store(h * 0.5f);
-    }
-}
-
 }   // namespace
 
 extern "C" {
 
-// NativeInput.key(String sdlName, boolean down): SDL scancode names ("A", "Left Ctrl", "Return", "F5", "Up" ...)
-JNIEXPORT void JNICALL Java_net_eenext_aoc_controls_NativeInput_key(JNIEnv* env, jclass, jstring inName, jboolean inDown)
-{
-    const char* theName = env->GetStringUTFChars(inName, nullptr);
-    SDL_Scancode theCode = theName ? SDL_GetScancodeFromName(theName) : SDL_SCANCODE_UNKNOWN;
-    if (theName)
-        env->ReleaseStringUTFChars(inName, theName);
-    if (theCode == SDL_SCANCODE_UNKNOWN)
-        return;
-    ActivityLock theLock;
-    SDL_SendKeyboardKey(0, SDL_DEFAULT_KEYBOARD_ID, 0, theCode, inDown);   // also keeps SDL's key and modifier state
-}
-
-// NativeInput.button(int sdlButton, boolean down): 1 left, 2 middle, 3 right
-JNIEXPORT void JNICALL Java_net_eenext_aoc_controls_NativeInput_button(JNIEnv*, jclass, jint inButton, jboolean inDown)
-{
-    ActivityLock theLock;
-    int w, h;
-    SDL_Window* theWindow = FocusWindow(&w, &h);
-    if (!theWindow)
-        return;
-    PlaceCursor(w, h);
-    if (!SDL_GetWindowRelativeMouseMode(theWindow))   // in relative mode a position would read as a jump
-        SDL_SendMouseMotion(0, theWindow, SDL_DEFAULT_MOUSE_ID, false, sCursorX.load(), sCursorY.load());
-    SDL_SendMouseButton(0, theWindow, SDL_DEFAULT_MOUSE_ID, (Uint8)inButton, inDown);
-}
-
-// NativeInput.move(float dx, float dy): relative motion; the cursor stays inside the window
-JNIEXPORT void JNICALL Java_net_eenext_aoc_controls_NativeInput_move(JNIEnv*, jclass, jfloat inDX, jfloat inDY)
-{
-    ActivityLock theLock;
-    int w, h;
-    SDL_Window* theWindow = FocusWindow(&w, &h);
-    if (!theWindow)
-        return;
-    PlaceCursor(w, h);
-    // OpenEE64 reads the pointer as an absolute position (ISMouse::GetPointer): the bridge keeps it, moved by the
-    // deltas and kept inside the window. While the game holds the pointer (relative mode) the raw deltas go as they are
-    bool theRelative = SDL_GetWindowRelativeMouseMode(theWindow);
-    if (theRelative) {
-        // the game reads whole pixels (PlatWindow truncates xrel): carry the fractions so slow moves add up
-        static float sRestX = 0.0f, sRestY = 0.0f;
-        sRestX += inDX;
-        sRestY += inDY;
-        float theStepX = truncf(sRestX), theStepY = truncf(sRestY);
-        sRestX -= theStepX;
-        sRestY -= theStepY;
-        if (theStepX != 0.0f || theStepY != 0.0f)
-            SDL_SendMouseMotion(0, theWindow, SDL_DEFAULT_MOUSE_ID, true, theStepX, theStepY);
-    }
-    if (theRelative)
-        return;   // OpenEE64: relative mode only while the pointer is held (free look, grab scroll); it stays put
-    // the speed empire_earth_next's relative pointer had: the original's mouse formula with the Mouse Sensitivity
-    float theSpeedX = 1.0f, theSpeedY = 1.0f;
-    EEAndroidPointerSpeed(w, h, &theSpeedX, &theSpeedY);
-    float theX = sCursorX.load() + inDX * theSpeedX;
-    float theY = sCursorY.load() + inDY * theSpeedY;
-    theX = theX < 0 ? 0 : (theX > (float)(w - 1) ? (float)(w - 1) : theX);
-    theY = theY < 0 ? 0 : (theY > (float)(h - 1) ? (float)(h - 1) : theY);
-    sCursorX.store(theX);
-    sCursorY.store(theY);
-    if (!theRelative)
-        SDL_SendMouseMotion(0, theWindow, SDL_DEFAULT_MOUSE_ID, false, theX, theY);
-}
-
-JNIEXPORT void JNICALL Java_net_eenext_aoc_controls_NativeInput_wheel(JNIEnv*, jclass, jfloat inDelta)
-{
-    ActivityLock theLock;
-    int w, h;
-    SDL_Window* theWindow = FocusWindow(&w, &h);
-    if (theWindow)
-        SDL_SendMouseWheel(0, theWindow, SDL_DEFAULT_MOUSE_ID, 0.0f, inDelta, SDL_MOUSEWHEEL_NORMAL);
-}
-
-JNIEXPORT void JNICALL Java_net_eenext_aoc_controls_NativeInput_text(JNIEnv* env, jclass, jstring inText)
+JNIEXPORT void JNICALL Java_net_openee64_game_controls_NativeInput_text(JNIEnv* env, jclass, jstring inText)
 {
     const char* theText = env->GetStringUTFChars(inText, nullptr);
     if (!theText)
@@ -309,11 +247,12 @@ void* PlatCursorGetCurrent(void)
     return sCursor;
 }
 
-// NativeInput.cursor(float[] out) -> the count of shape changes; out = {x, y, shown, window width, window height}, the
-// position and the size in window pixels. Not shown while the game holds the pointer (relative mode) or has no window
-JNIEXPORT jint JNICALL Java_net_eenext_aoc_controls_NativeInput_cursor(JNIEnv* env, jclass, jfloatArray outState)
+// NativeInput.cursor(float[] out) -> the count of shape changes; out = {x, y, shown, width in pixels, height in pixels,
+// the game holds the pointer, window width, window height}: the position and the sizes in window pixels. Not shown while
+// the game holds the pointer (relative mode) or has no window
+JNIEXPORT jint JNICALL Java_net_openee64_game_controls_NativeInput_cursor(JNIEnv* env, jclass, jfloatArray outState)
 {
-    float theState[5] = {0, 0, 0, 1, 1};
+    float theState[8] = {0, 0, 0, 1, 1, 0, 0, 0};
     {
         ActivityLock theLock;
         int w, h;
@@ -323,11 +262,15 @@ JNIEXPORT jint JNICALL Java_net_eenext_aoc_controls_NativeInput_cursor(JNIEnv* e
             SDL_GetWindowSizeInPixels(theWindow, &thePixelWidth, &thePixelHeight);
             float x = 0, y = 0;
             SDL_GetMouseState(&x, &y);
+            bool theRelative = SDL_GetWindowRelativeMouseMode(theWindow);
             theState[0] = x * (float)thePixelWidth / (float)(w > 0 ? w : 1);
             theState[1] = y * (float)thePixelHeight / (float)(h > 0 ? h : 1);
-            theState[2] = SDL_GetWindowRelativeMouseMode(theWindow) ? 0.0f : 1.0f;
+            theState[2] = theRelative ? 0.0f : 1.0f;
             theState[3] = (float)thePixelWidth;
             theState[4] = (float)thePixelHeight;
+            theState[5] = theRelative ? 1.0f : 0.0f;
+            theState[6] = (float)w;
+            theState[7] = (float)h;
         }
     }
     int theChanges;
@@ -337,13 +280,13 @@ JNIEXPORT jint JNICALL Java_net_eenext_aoc_controls_NativeInput_cursor(JNIEnv* e
             theState[2] = 0.0f;
         theChanges = sCursorChanges;
     }
-    env->SetFloatArrayRegion(outState, 0, 5, theState);
+    env->SetFloatArrayRegion(outState, 0, 8, theState);
     return theChanges;
 }
 
 // NativeInput.cursorImage(int[] outInfo) -> the shape's pixels (null: the system arrow); outInfo = {width, height,
 // hot x, hot y}
-JNIEXPORT jintArray JNICALL Java_net_eenext_aoc_controls_NativeInput_cursorImage(JNIEnv* env, jclass, jintArray outInfo)
+JNIEXPORT jintArray JNICALL Java_net_openee64_game_controls_NativeInput_cursorImage(JNIEnv* env, jclass, jintArray outInfo)
 {
     std::lock_guard<std::mutex> theLock(sCursorLock);
     if (sCursor == NULL)

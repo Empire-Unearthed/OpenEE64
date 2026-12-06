@@ -4,9 +4,6 @@
 // (UWideString/UString 0x10001000.., FSFile/FSBasicFile/FSFileSpec 0x10001279..0x1000144b).
 // Complete: the debug-output filter (0x100016fb), the shutdown hook (0x100019cc), the globals' init chains
 // (0x1000144b..0x100014f4) and the 0x10001a96.. COMDATs included.
-#ifdef __ANDROID__
-#include <unwind.h>
-#endif
 #include <windows.h>
 #include "platform/PlatMessage.h"
 #include <stdio.h>
@@ -17,10 +14,6 @@
 #include <stdint.h>
 #ifndef _WIN32
 #include <dlfcn.h>
-#if !defined(__ANDROID__) || __ANDROID_API__ >= 33
-#include <execinfo.h>
-#define EE_HAVE_BACKTRACE 1
-#endif
 #endif
 
 // Not the lle/LowLevelEngine.h umbrella: the first unit emits the exported inline members of every class it sees,
@@ -193,37 +186,10 @@ static const char* ESFrameModule(void* inAddress, char* outName, size_t inSize, 
     return theShort != NULL ? theShort + 1 : outName;
 }
 
-#if defined(__ANDROID__) && !defined(EE_HAVE_BACKTRACE)
-// bionic has no backtrace() before API 33; the unwinder the NDK links in walks the stack instead
-struct ESUnwindState {
-    void** mFrames;
-    int mCount, mMax;
-};
-
-static _Unwind_Reason_Code ESUnwindFrame(struct _Unwind_Context* inContext, void* inState)
-{
-    ESUnwindState* theState = static_cast<ESUnwindState*>(inState);
-    uintptr_t thePC = _Unwind_GetIP(inContext);
-    if (thePC != 0 && theState->mCount < theState->mMax)
-        theState->mFrames[theState->mCount++] = reinterpret_cast<void*>(thePC);
-    return theState->mCount < theState->mMax ? _URC_NO_REASON : _URC_END_OF_STACK;
-}
-#endif
-
 static void ESRecordAbortStack(const char* inWhy)
 {
     void* theFrames[62];
-#ifdef _WIN32
-    unsigned short theCount = CaptureStackBackTrace(0, 62, theFrames, NULL);
-#elif defined(EE_HAVE_BACKTRACE)
-    int theCount = backtrace(theFrames, 62);
-#elif defined(__ANDROID__)
-    ESUnwindState theState = {theFrames, 0, 62};
-    _Unwind_Backtrace(ESUnwindFrame, &theState);
-    int theCount = theState.mCount;
-#else
-    int theCount = 0;
-#endif
+    int theCount = PlatStackCapture(theFrames, 62);
     fprintf(stderr, "abort (%s), the call stack:\n", inWhy);
     ESReportMessage("abort (%s), the call stack:\n", inWhy);
     for (int i = 0; i < (int)theCount; i++) {

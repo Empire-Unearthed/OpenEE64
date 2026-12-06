@@ -1,4 +1,4 @@
-package net.eenext.aoc.controls;
+package net.openee64.game.controls;
 
 import java.util.HashSet;
 

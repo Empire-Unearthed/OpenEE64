@@ -1,4 +1,4 @@
-package net.eenext.aoc.controls;
+package net.openee64.game.controls;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -197,10 +197,10 @@ public final class Profile {
         return new Profile();
     }
 
-    /** As load(File), but a first run (no saved profile and no backup) starts from the assets' controls-default.json. */
+    /** As load(File), but a first run (no saved profile and no backup) starts from the assets' presets/default.json (the Presets tab's Default). */
     public static Profile load(File f, android.content.Context ctx) {
         if (!f.isFile() && !new File(f.getPath() + ".bak").isFile()) {
-            try (InputStream in = ctx.getAssets().open("controls-default.json")) {
+            try (InputStream in = ctx.getAssets().open("presets/default.json")) {
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
                 byte[] buf = new byte[4096];
                 for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);

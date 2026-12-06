@@ -1,4 +1,4 @@
-package net.eenext.aoc;
+package net.openee64.game;
 
 import android.app.Activity;
 import android.content.Intent;

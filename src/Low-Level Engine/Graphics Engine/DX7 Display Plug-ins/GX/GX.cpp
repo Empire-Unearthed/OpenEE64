@@ -13,6 +13,9 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#ifdef __ANDROID__
+#include <android/native_window.h>
+#endif
 
 #include "GXInternal.h"
 #include "lle/LowLevelEngineCore.h"
@@ -76,9 +79,6 @@ static void NoteFrame(double inWaited)
     sSecond = theNow;
 }
 
-#ifdef __ANDROID__
-#include <android/native_window.h>
-#endif
 void GXLog(const char* inFormat, ...)
 {
     char theText[1024];
@@ -443,7 +443,7 @@ bool GXCore::Start()
     }
     WGPUInstanceExtras theExtras = {};
     theExtras.chain.sType = (WGPUSType)WGPUSType_InstanceExtras;
-    // Windows: DX12 (WARP without a GPU), else Vulkan; Linux: Vulkan; macOS: Metal
+    // Windows: DX12 (WARP without a GPU), else Vulkan; Linux and Android: Vulkan; macOS: Metal
     theExtras.backends = WGPUInstanceBackend_DX12 | WGPUInstanceBackend_Vulkan | WGPUInstanceBackend_Metal;
     if (const char* theFlags = getenv("EE_WGPU_FLAGS"))   // wgpu instance flags (debugging: 1 debug, 2 validation)
         theExtras.flags = (WGPUInstanceFlag)strtoul(theFlags, NULL, 0);
@@ -1509,12 +1509,13 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
                   inSource->mWidth, inSource->mHeight, theL, theT, theR, theB);
     }
     if (!this->mSwapChain) {
-        // the wgpu surface of the window's native kind (Win32 HWND, X11 Window, Wayland surface, Metal layer)
+        // the wgpu surface of the window's native kind (Win32 HWND, X11 Window, Wayland surface, Metal layer, Android native window)
         WGPUSurfaceDescriptor theDescriptor = {};
         WGPUSurfaceSourceWindowsHWND theWin32 = {};
         WGPUSurfaceSourceXlibWindow theX11 = {};
         WGPUSurfaceSourceWaylandSurface theWayland = {};
         WGPUSurfaceSourceMetalLayer theMetal = {};
+        WGPUSurfaceSourceAndroidNativeWindow theAndroid = {};
         const PlatNativeWindow& n = this->mNative;
         switch (n.mKind) {
         case PLAT_NATIVE_WIN32:
@@ -1540,14 +1541,11 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
             theMetal.layer = n.mWindow;
             theDescriptor.nextInChain = &theMetal.chain;
             break;
-        case PLAT_NATIVE_ANDROID: {
-            static WGPUSurfaceSourceAndroidNativeWindow sAndroid;
-            sAndroid = {};
-            sAndroid.chain.sType = WGPUSType_SurfaceSourceAndroidNativeWindow;
-            sAndroid.window = n.mWindow;
-            theDescriptor.nextInChain = &sAndroid.chain;
+        case PLAT_NATIVE_ANDROID:
+            theAndroid.chain.sType = WGPUSType_SurfaceSourceAndroidNativeWindow;
+            theAndroid.window = n.mWindow;
+            theDescriptor.nextInChain = &theAndroid.chain;
             break;
-        }
         default:
             return;
         }

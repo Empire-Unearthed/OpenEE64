@@ -1,4 +1,4 @@
-package net.eenext.aoc.controls;
+package net.openee64.game.controls;
 
 /** Where the overlay's input goes. The host owns the translation into the game. Key names are SDL scancode names. */
 public interface InputSink {

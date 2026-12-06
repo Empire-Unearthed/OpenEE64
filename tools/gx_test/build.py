@@ -23,7 +23,7 @@ from build import LIBS, TARGETS   # noqa: E402  (tools/wgpu_probe/build.py)
 GX = ROOT / "src" / "Low-Level Engine" / "Graphics Engine" / "DX7 Display Plug-ins" / "GX"
 PLATFORM = ROOT / "src" / "Platform"
 SOURCES = [HERE / "gx_test.cpp", GX / "GX.cpp", GX / "GXDevice.cpp", GX / "GXEffects.cpp",
-           PLATFORM / "SDL" / "PlatWindow.cpp",
+           PLATFORM / "SDL" / "PlatWindow.cpp", PLATFORM / "SDL" / "PlatCursor.cpp",
            *[PLATFORM / "Win32" / f for f in ("PlatMessage.cpp", "PlatString.cpp", "PlatThread.cpp", "PlatTime.cpp")],
            PLATFORM / "Common" / "PlatFont.cpp", PLATFORM / "Common" / "PlatFontData.c"]
 # what SDL3 (static) imports besides LIBS

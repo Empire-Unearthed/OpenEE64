@@ -34,16 +34,21 @@ def source_hash():
     return hashlib.sha256(SOURCE.read_bytes()).hexdigest()
 
 
-def build():
-    """the library made into OUT from SOURCE -> its path (exits with why when it cannot be made)"""
-    OUT.mkdir(parents=True, exist_ok=True)
-    lib = OUT / NAME
-    if sys.platform == "win32":
+def build(target=None):
+    """the library made into OUT from SOURCE -> its path (exits with why when it cannot be made). target: a
+    tools/xbuild.py Target to cross-compile it for (made into build/tools/eeblast-<its name>, not loadable here)"""
+    out = OUT.with_name(OUT.name + "-" + target.name) if target else OUT
+    out.mkdir(parents=True, exist_ok=True)
+    lib = out / (NAME if target is None else "libeeblast.so")
+    if target is not None:
+        steps = [([str(target.clang(cxx=False)), *target.base_flags(), "-O2", "-shared", "-o", str(lib), str(SOURCE)],
+                  None)]
+    elif sys.platform == "win32":
         sys.path.insert(0, str(ROOT / "tools"))
         import ee
         msvc, sdk, _, _ = ee.modern_dirs()
         include = ";".join(str(d) for d in (msvc / "include", sdk / "ucrt", sdk / "um", sdk / "shared"))
-        obj = OUT / "eeblast.obj"
+        obj = out / "eeblast.obj"
         steps = [([str(ee.CLANG), "/nologo", "/c", "/O2", "/MT", "/W3", "/Fo" + str(obj), str(SOURCE)],
                   dict(os.environ, INCLUDE=include)),
                  ([str(ee.LLD_LINK), "/nologo", "/DLL", "/OUT:" + str(lib), str(obj), *ee.lib_paths(),
@@ -60,7 +65,7 @@ def build():
                      f"(README.md, Building from source)")
         if r.returncode:
             sys.exit(f"tools/eedata/eeblast.c does not build:\n{(r.stdout + r.stderr).strip()[:2000]}")
-    (OUT / "eeblast.source").write_text(source_hash() + "\n", encoding="ascii")
+    (out / "eeblast.source").write_text(source_hash() + "\n", encoding="ascii")
     return lib
 
 

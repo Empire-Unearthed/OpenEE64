@@ -1,4 +1,4 @@
-package net.eenext.aoc.controls;
+package net.openee64.game.controls;
 
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -17,7 +17,7 @@ import android.view.View;
  * when the position, visibility or shape changed; it never takes touches.
  */
 public class CursorView extends View implements Choreographer.FrameCallback {
-    private final float[] state = new float[5];
+    private final float[] state = new float[8];
     private final int[] info = new int[4];
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint arrowFill = new Paint(Paint.ANTI_ALIAS_FLAG);

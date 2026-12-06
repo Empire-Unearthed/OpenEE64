@@ -508,7 +508,7 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
     elif t.os == "android":
         args += [f"-DCMAKE_TOOLCHAIN_FILE={(NDK.parents[3] / 'build' / 'cmake' / 'android.toolchain.cmake').as_posix()}",
                  "-DANDROID_ABI=arm64-v8a", f"-DANDROID_PLATFORM=android-{ANDROID_API}", "-DANDROID_STL=c++_static",
-                 "-DSDL_OPENGLES=ON", "-DSDL_VULKAN=ON"]
+                 "-DSDL_OPENGLES=OFF", "-DSDL_VULKAN=ON"]   # (GX draws with wgpu on Vulkan; SDL has no use for EGL)
     elif t.os == "macos":
         args += [f"-DCMAKE_OSX_ARCHITECTURES={'arm64' if t.arch == 'arm64' else 'x86_64'}",
                  "-DCMAKE_OSX_DEPLOYMENT_TARGET=" + ("11.0" if t.arch == "arm64" else "10.15")]
@@ -537,7 +537,7 @@ def sdl_libs(t):
         return [lib, "-ldl", "-lm", "-lpthread", "-lrt"]
     if t.os == "android":
         # whole archive: SDL's JNI entry points (SDLActivity's native methods) are referenced only from Java
-        return ["-Wl,--whole-archive", lib, "-Wl,--no-whole-archive", "-llog", "-landroid", "-lGLESv2", "-lEGL", "-ldl", "-lm"]
+        return ["-Wl,--whole-archive", lib, "-Wl,--no-whole-archive", "-llog", "-landroid", "-ldl", "-lm"]
     return [lib, "-framework", "Cocoa", "-framework", "IOKit", "-framework", "CoreVideo", "-framework", "Metal",
             "-framework", "QuartzCore", "-framework", "Carbon", "-framework", "ForceFeedback",
             "-framework", "GameController", "-framework", "CoreHaptics", "-framework", "UniformTypeIdentifiers",
@@ -565,6 +565,7 @@ def cmd_sdltest(a):
     # the window layer on SDL3 (src/Platform/SDL) with the platform layer it uses; on Windows the Win32 key-state
     # file (PlatInput.cpp) is the game's and stays out: the SDL file implements the same functions
     srcs = [ROOT / "tools" / "sdl_test" / "sdl_test.cpp", ROOT / "src" / "Platform" / "SDL" / "PlatWindow.cpp",
+            ROOT / "src" / "Platform" / "SDL" / "PlatCursor.cpp",
             ROOT / "src" / "Platform" / "Common" / "PlatFont.cpp",
             ROOT / "src" / "Platform" / "Common" / "PlatSim.cpp",   # gPlatSimMode, PlatDebugGetHandler (PlatWindow uses them)
             *[s for s in platform_sources(t)
@@ -1078,12 +1079,14 @@ def cmd_game(a):
     mods = units.TARGET_MODULES["exe"]
     jobs = [j for m in mods for j in units.jobs_for(m)] + units.lib_jobs(mods)
     jobs = [j for j in jobs if "Platform/Win32" not in units.rel_src(j[1]).as_posix()]
+    if t.os == "android":   # (no system pointer: the platform's own cursor calls, src/Platform/Android/PlatAndroid.cpp)
+        jobs = [j for j in jobs if not units.rel_src(j[1]).as_posix().endswith("Platform/SDL/PlatCursor.cpp")]
     have = {pathlib.Path(j[1]).resolve() for j in jobs}
     for s in platform_sources(t):
         if pathlib.Path(s).resolve() not in have:
             jobs.append(("platform", s, ""))
     if t.os == "android":   # SDL_main entry, data root and the JNI input bridge of the touch-controls overlay
-        jobs.append(("platform", ROOT / "src" / "Platform" / "SDL" / "PlatAndroid.cpp", ""))
+        jobs.append(("platform", ROOT / "src" / "Platform" / "Android" / "PlatAndroid.cpp", ""))
     # the image libraries' libjpeg is the engine's (as build.py links it); the image units go into an archive
     jobs = [j for j in jobs if not (j[0] == "exeimg" and units.rel_src(j[1]).parts[1] == "libjpeg")]
     inc = [COMPAT, *([ee.AOC_SRC / "include", ee.AOC_MOD_SRC] if ee.GAME == "aoc" else []), ROOT / "include",

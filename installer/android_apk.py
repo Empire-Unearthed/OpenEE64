@@ -1,17 +1,17 @@
 """Builds the Android APK without Gradle: javac, d8, aapt2, zip, zipalign, apksigner.
 
-  python -I tools/android_apk.py                 -> build/android/openee64.apk (debug-signed, game data bundled)
-  python -I tools/android_apk.py --data DIR      the Data folder to bundle (default data/)
-  python -I tools/android_apk.py --root DIR      a whole data root to bundle (OpenEE64: Data, Strings, Mods, ...)
-  python -I tools/android_apk.py --no-data       code only (quick builds; the data must then be pushed by hand)
-  python -I tools/android_apk.py --setup         no game data: the APK sets the game up on the phone from the
+  python -I installer/android_apk.py                 -> build/android/openee64.apk (debug-signed, game data bundled)
+  python -I installer/android_apk.py --data DIR      the Data folder to bundle (default data/)
+  python -I installer/android_apk.py --root DIR      a whole data root to bundle (OpenEE64: Data, Strings, Mods, ...)
+  python -I installer/android_apk.py --no-data       code only (quick builds; the data must then be pushed by hand)
+  python -I installer/android_apk.py --setup         no game data: the APK sets the game up on the phone from the
                                                  player's setup program (EE_Setup.exe), as the desktop installers do
 
 --setup packs the installer's kit for Android (installer/make_kit.py --platform android: it needs the build's Art of
 Conquest mod), the installer's scripts, CPython's Android build (toolchain/python-android-dl/prefix, the official
-python.org build) and the runner that embeds it (android/native/eesetup.c). The launcher asks for the setup program
+python.org build) and the runner that embeds it (installer/android/eesetup.c). The launcher asks for the setup program
 (or takes one copied with adb into the app's files folder) and runs the setup in a process of its own, which ends
-with it (android/java/.../Setup.java). Such an APK holds none of the game's data.
+with it (src/Platform/Android/java/.../Setup.java). Such an APK holds none of the game's data.
 
 The bundled data is the game's loose Data folder without the player's saved games, packed as assets/data.zip; the
 launcher activity unpacks it into the app's external files folder on the first run. It is retail-derived content:
@@ -20,7 +20,7 @@ keep the APK for your own devices.
 Needs: tools/xbuild.py game --target android-arm64 (libmain.so), toolchain/android-sdk (cmdline-tools'
 sdkmanager: build-tools;34.0.0 platforms;android-34), toolchain/android-ndk-r27c (llvm-strip), a JDK.
 SDL's Java glue (zlib licence) comes from toolchain/src/SDL3-<ver>/android-project; the activity and the touch
-controls are android/java.
+controls are src/Platform/Android/java.
 """
 import argparse
 import hashlib
@@ -106,12 +106,13 @@ def setup_parts():
     """-> (setup.zip, the runner library): the installer's kit for Android and its scripts, and libeesetup.so"""
     SETUP_OUT.mkdir(parents=True, exist_ok=True)
     kit = SETUP_OUT / "kit"
-    run([sys.executable, "-I", ROOT / "installer" / "make_kit.py", "--platform", "android", "--out", kit])
+    run([sys.executable, "-I", ROOT / "installer" / "make_kit.py", "--platform", "android", "--no-movie-converter", "--out", kit])
     out = SETUP_OUT / "setup.zip"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(ROOT / "android" / "setup" / "android_setup.py", "android_setup.py")
+        z.write(ROOT / "installer" / "android" / "android_setup.py", "android_setup.py")
         for p in sorted((ROOT / "installer").glob("*.py")):
-            z.write(p, f"installer/{p.name}")
+            if p.name != "android_apk.py":   # (the APK's builder, not the setup's)
+                z.write(p, f"installer/{p.name}")
         for p in sorted(kit.rglob("*")):
             if p.is_file() and "__pycache__" not in p.parts:
                 z.write(p, f"kit/{p.relative_to(kit).as_posix()}")
@@ -120,7 +121,7 @@ def setup_parts():
     t = xbuild.Target("android-arm64")
     runner = SETUP_OUT / "libeesetup.so"
     run([t.clang(cxx=False), *t.base_flags(), "-O2", "-shared", "-I", PY / "include" / f"python{PY_VER}",
-         "-o", runner, ROOT / "android" / "native" / "eesetup.c", "-L", PY / "lib", f"-lpython{PY_VER}", "-llog",
+         "-o", runner, ROOT / "installer" / "android" / "eesetup.c", "-L", PY / "lib", f"-lpython{PY_VER}", "-llog",
          "-Wl,-z,max-page-size=16384"])
     return out, runner, kit
 
@@ -159,7 +160,7 @@ def main():
     if OUT.exists():
         shutil.rmtree(OUT)
     (OUT / "classes").mkdir(parents=True)
-    sources = [*SDL_JAVA.rglob("*.java"), *(ROOT / "android" / "java").rglob("*.java")]
+    sources = [*SDL_JAVA.rglob("*.java"), *(ROOT / "src" / "Platform" / "Android" / "java").rglob("*.java")]
     run(["javac", "--release", "8", "-encoding", "UTF-8", "-Xlint:-options", "-classpath", JAR, "-d", OUT / "classes",
          *sources])
     # (one jar for d8: the classes one by one make a command line longer than cmd.exe takes, d8.bat being a batch file)
@@ -170,7 +171,7 @@ def main():
     (OUT / "dex").mkdir()
     run([BT / "d8.bat", "--release", "--min-api", "26", "--lib", JAR, "--output", OUT / "dex", classes])
     base = OUT / "base.apk"
-    run([BT / "aapt2.exe", "link", "-o", base, "-I", JAR, "--manifest", ROOT / "android" / "AndroidManifest.xml",
+    run([BT / "aapt2.exe", "link", "-o", base, "-I", JAR, "--manifest", ROOT / "src" / "Platform" / "Android" / "AndroidManifest.xml",
          "--min-sdk-version", "26", "--target-sdk-version", "34"])
     stripped = OUT / "libmain.so"
     run([NDK_BIN / "llvm-strip.exe", "--strip-all", "-o", stripped, LIB])
@@ -196,13 +197,11 @@ def main():
                 print(f"  mod module {so.relative_to(kit)} -> lib/arm64-v8a/libmod_{so.name}")
             dst.write(setup_zip, "assets/setup.zip", compress_type=zipfile.ZIP_STORED)
             dst.write(py_zip, "assets/python.zip", compress_type=zipfile.ZIP_STORED)
-        cfg = ROOT / "android" / "assets" / "config.yaml"
+        cfg = ROOT / "src" / "Platform" / "Android" / "assets" / "config.yaml"
         if cfg.exists():
             dst.write(cfg, "assets/config.yaml")
-        ctl = ROOT / "android" / "assets" / "controls-default.json"   # the touch controls of a first run
-        if ctl.exists():
-            dst.write(ctl, "assets/controls-default.json")
-        presets = ROOT / "android" / "presets"   # the controls editor's built-in presets (Presets.java)
+        # the controls editor's built-in presets (Presets.java); default.json is also a first run's controls (Profile.java)
+        presets = ROOT / "src" / "Platform" / "Android" / "presets"
         for p in sorted(presets.glob("*.json")) if presets.is_dir() else []:
             dst.write(p, f"assets/presets/{p.name}")
         if bundle:   # one stored asset: it is already compressed, and the launcher streams it

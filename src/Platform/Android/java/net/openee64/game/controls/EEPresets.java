@@ -1,4 +1,4 @@
-package net.eenext.aoc.controls;
+package net.openee64.game.controls;
 
 /**
  * Empire Earth's own hot keys, for the editor's Add menu. The letters come from the game's tables (dbbuttons and

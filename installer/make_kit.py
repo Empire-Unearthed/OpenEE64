@@ -37,7 +37,7 @@ def xbuild_target():
 
 def build_outputs(name):
     """-> (the game's files to copy, the build's Art of Conquest mod folder)"""
-    if name == "android":   # (the program is the APK's libmain.so: tools/android_apk.py packs this kit into it)
+    if name == "android":   # (the program is the APK's libmain.so: installer/android_apk.py packs this kit into it)
         return [], ROOT / "build" / "xbuild" / "android-arm64" / "game" / "mods" / AOC
     if name == "windows":
         out = ROOT / "build" / "clang-ee"
@@ -61,6 +61,8 @@ def main():
     ap.add_argument("--version", default="dev")
     ap.add_argument("--platform", choices=("windows", "macos", "linux", "android"), default=platform_name(),
                     help="the system the kit is for (android: the APK's setup, from any host)")
+    ap.add_argument("--no-movie-converter", action="store_true",
+                    help="leave ffmpeg out: the setup then leaves the movies out (the APK's setup)")
     a = ap.parse_args()
     name = a.platform
     game_files, aoc_built = build_outputs(name)
@@ -115,19 +117,14 @@ def main():
     if name == "android":   # (made for the phone with the NDK, as tools/xbuild.py compiles for it)
         sys.path.insert(0, str(ROOT / "tools"))
         import xbuild
-        t = xbuild.Target("android-arm64")
-        made = kit / "source" / "build" / "tools" / "eeblast"
-        made.mkdir(parents=True)
-        subprocess.run([t.clang(cxx=False), *t.base_flags(), "-O2", "-shared", "-o", str(made / "libeeblast.so"),
-                        str(blast.SOURCE)], check=True)
-        (made / "eeblast.source").write_text(blast.source_hash() + "\n", encoding="ascii")
+        eeblast = blast.build(xbuild.Target("android-arm64")).parent
     else:
         blast.library()
-        shutil.copytree(blast.OUT, kit / "source" / "build" / "tools" / "eeblast",
-                        ignore=shutil.ignore_patterns("*.obj", "*.lib", "*.exp"))
+        eeblast = blast.OUT
+    shutil.copytree(eeblast, kit / "source" / "build" / "tools" / "eeblast",
+                    ignore=shutil.ignore_patterns("*.obj", "*.lib", "*.exp"))
     # the movie converter (tools/build_ffmpeg.py: kept when it is current), with its licence and build notes
-    # (none for Android: the setup there leaves the movies out)
-    if name != "android":
+    if not a.no_movie_converter:
         sys.path.insert(0, str(ROOT / "tools"))
         import build_ffmpeg
         saved = sys.argv

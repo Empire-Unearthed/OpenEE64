@@ -1,7 +1,7 @@
 # Android port (arm64)
 
 The game builds for `android-arm64` (API 26+, Vulkan through wgpu-native) with `tools/xbuild.py`, and
-`tools/android_apk.py` packs it into an APK without Gradle. It plays on a phone with an on-screen, fully editable
+`installer/android_apk.py` packs it into an APK without Gradle. It plays on a phone with an on-screen, fully editable
 touch-controls overlay. It started as the empire_earth_next Android port (Protryon/empire_earth_next#3), applied to
 OpenEE64 and adapted to it. Windows, Linux and macOS behave as before except where "Shared code" says otherwise.
 
@@ -10,38 +10,30 @@ OpenEE64 and adapted to it. Windows, Linux and macOS behave as before except whe
 | Part | Where |
 |---|---|
 | Build target `android-arm64` (NDK clang, SDL3 and wgpu-native static, `libmain.so`) | `tools/xbuild.py` |
-| APK packer (javac, d8, aapt2, zipalign, apksigner; the setup on the phone, or a bundled data root) | `tools/android_apk.py` |
-| The setup on the phone: the installer run by an embedded CPython in a process of its own | `android/setup`, `android/native/eesetup.c`, `Setup.java`, `installer/make_kit.py --platform android` |
+| APK packer (javac, d8, aapt2, zipalign, apksigner; the setup on the phone, or a bundled data root) | `installer/android_apk.py` |
+| The setup on the phone: the installer run by an embedded CPython in a process of its own | `installer/android/` (`android_setup.py`, `eesetup.c`), `Setup.java`, `installer/make_kit.py --platform android` |
 | Mods' native modules loaded from the APK's lib folder (`libmod_<name>.so`) | `src/Platform/Posix/PlatLibrary.cpp` |
-| `SDL_main` entry, data root, JNI input bridge, the pointer's platform calls | `src/Platform/SDL/PlatAndroid.cpp` |
-| Activity, launcher (unpacks the data on first run), touch controls, their editor and presets, the pointer view (Java) | `android/` |
+| `SDL_main` entry, data root, the pointer's platform calls and state, typed text | `src/Platform/Android/PlatAndroid.cpp` |
+| Activity, launcher (unpacks the data on first run), touch controls, their editor and presets, the pointer view (Java) | `src/Platform/Android/` (`java/`, `assets/`, `presets/`, `AndroidManifest.xml`) |
 | Android native window as a wgpu surface (`PLAT_NATIVE_ANDROID`) | `include/platform/PlatWindow.h`, `PlatWindow.cpp`, `GX.cpp` |
 | Sound: miniaudio AAudio, OpenSL ES fallback | `ee_miniaudio.h`, `Mixer.cpp` |
 | bionic gaps: `funopen` for `fopencookie`, no `backtrace` or `posix_spawn` on API 26 | `PlatFile.cpp`, `Error System.cpp`, `PlatMessage.cpp` |
 
 ## Shared code: what changes on every platform
 
-These are the only changes not behind `__ANDROID__`. Each was needed on the phone and keeps desktop behaviour.
-Please check them first.
+The changes every platform gets (the POSIX event waits in `PlatThread.cpp`, the swap-chain format order in `GX.cpp`,
+and `ma_device_stop` before `ma_device_uninit` in `Mixer.cpp`) are their own pull request, so they can be tested and
+bisected on their own. This one builds on them. What remains outside `__ANDROID__` here:
 
-1. **Swap-chain format** (`GX.cpp`). The game's colours are already gamma encoded, so an sRGB swap chain encodes them
-   twice (washed out, grey blacks). When BGRA8Unorm was missing, the first offered format was used, and Android's
-   Vulkan offers RGBA8 with the sRGB variant first. The order is now BGRA8Unorm, then RGBA8Unorm, then any non-sRGB
-   format, then whatever is offered. Windows, Linux and macOS still get BGRA8Unorm, as before.
-2. **Event waits** (`PlatThread.cpp`, POSIX only). All events shared one condition variable that `PlatEventSet`
-   broadcast, so the world lock's frequent sets woke every waiting thread each time. On the phone that was most of
-   the kernel time in a profile. Each waiting thread now sleeps on its own condition, registered with the events it
-   waits on, and a set wakes only those threads.
-   - The semantics don't change: `PlatEventWaitAny` still picks the lowest set event, and an auto-reset event is
-     cleared by the one wait it releases.
-   - A set with no waiter makes no system call. Windows has its own implementation and is unaffected.
-3. **Mixer shutdown** (`Mixer.cpp`). `ma_device_stop` runs before `ma_device_uninit`, so the callback has finished
-   before the device is closed. AAudio aborted without it; on desktop it does what `uninit` did anyway.
-4. **Build tool** (`xbuild.py`). Adds the `android-arm64` target, and `toolchain/pytools/bin/ninja.exe` as one more
+1. **Build tool** (`xbuild.py`). Adds the `android-arm64` target, and `toolchain/pytools/bin/ninja.exe` as one more
    place to find ninja. On Android a mod's native module links against `libmain.so`, the game's library there.
-5. **Installer** (`installer/setup_core.py`, `installer/make_kit.py`). `android` is one more platform name, and the
-   movies step leaves the movies out when the kit has no converter (only Android's has none). Desktop installs do
-   what they did.
+2. **Installer** (`installer/setup_core.py`, `installer/make_kit.py`, `tools/eedata/blast.py`). `android` is one more
+   platform name; `make_kit.py --no-movie-converter` leaves ffmpeg out and the movies step then leaves the movies out
+   when the kit has no converter; `blast.build(target)` cross-compiles the unpacker. Desktop installs do what they did.
+3. **The platform functions** (`PlatStackCapture`, `PlatMessage.h`, one per platform) and the SDL cursor calls moved
+   from `PlatWindow.cpp` into `src/Platform/SDL/PlatCursor.cpp`, which the Android build leaves out.
+4. **Settings** with Android defaults (`EEGraphicsEffects.cpp`, `EEPreferences.cpp`) and the Wide View setting
+   (`EECameraControl.cpp`): see `docs/DEVIATIONS.md`.
 
 Everything else is `#ifdef __ANDROID__`, or Android-only files.
 
@@ -54,9 +46,10 @@ Everything else is `#ifdef __ANDROID__`, or Android-only files.
   - The view redraws at the screen's refresh rate, not the game's frame rate, so the pointer moves smoothly even when
     the game is slow; a shape change still comes with the game's frame, as with a desktop cursor.
   - The game code is the same as on desktop.
-* **Pointer speed** (`RTSMouse.cpp`, `EEAndroidPointerSpeed`). The touch controls move the pointer as the original
-  moved it for a mouse's raw motion: (bounds over desktop × Mouse Sensitivity + 1/16) × 4 per pixel. This is the feel
-  of the empire_earth_next port.
+* **Pointer speed** (`NativeInput.java`). The touch controls move the pointer as the original moved it for a
+  mouse's raw motion at the default Mouse Sensitivity: (0.3125 + 1/16) x 4 = 1.5 pixels per pixel of finger motion,
+  times the controls' own Cursor sensitivity. It belongs to the controls, as a desktop's pointer speed belongs to
+  the OS, so the game's Mouse Sensitivity setting does not change it.
 * **Camera** (`EECameraControl.cpp`, `EEPreferences.cpp`). Settings, not fixed values (see `docs/DEVIATIONS.md`).
   config.ini `[Game]` `Wide View` is 1 by default on Android: the vertical field of view a 0.80 rad horizontal field
   gives at 1920x1080, widened to the screen's shape. Hor+ would crop a phone's height, which makes some players sick.
@@ -80,21 +73,21 @@ Everything else is `#ifdef __ANDROID__`, or Android-only files.
 
 ## The touch controls
 
-`android/java/net/eenext/aoc/controls` draws the overlay and sends ordinary SDL mouse and keyboard events through JNI,
-so the game's own input path is unchanged. Buttons, sticks, a trackpad-style pointer, key combinations, the mouse
+`src/Platform/Android/java/net/openee64/game/controls` draws the overlay and sends its mouse and keys through SDLActivity's own entry points
+(`onNativeMouse`, `onNativeKeyDown`, `onNativeKeyUp`), so the game's own input path is unchanged. Buttons, sticks, a trackpad-style pointer, key combinations, the mouse
 wheel and a keyboard (chat) button are widgets in a profile the player edits on the phone. Cursor speed,
 finger-speed acceleration and an optional gyro are in the settings dialog.
 
 * **Overlapping buttons.** One finger presses every key, mouse button and modifier under it, modifiers first, so
   overlapping Ctrl and Shift give Ctrl+Shift. Sticks and the editor, keyboard and gyro buttons stay single.
 * **Presets.** The editor's Presets button lists ready-made layouts, each with an explanation for the player.
-  - Built-in presets ship from `android/presets/*.json`. The player's own presets, made with "Save this layout as a
+  - Built-in presets ship from `src/Platform/Android/presets/*.json`. The player's own presets, made with "Save this layout as a
     preset", go to `files/Presets/` on the phone.
   - A preset is a normal profile, with the explanation in `meta.description`. To ship a preset, `adb pull` it into
-    `android/presets/`.
+    `src/Platform/Android/presets/`.
   - Applying a preset can be undone, and keeps the player's own cursor and gyro settings unless they ask for the
     preset's.
-* **First run.** A first run starts from `android/assets/controls-default.json`. `EEPresets.java` has the Add menu's
+* **First run.** A first run starts from `presets/default.json`, the Presets tab's Default. `EEPresets.java` has the Add menu's
   hot-key entries.
 
 ## Data: the setup on the phone
@@ -158,9 +151,9 @@ Needs, under `toolchain/` (git-ignored; there is no fetch script yet, so it is s
 ```
 python -I tools/xbuild.py sdl3 --target android-arm64                    # once
 python -I tools/xbuild.py game --target android-arm64 --game ee -j 10    # -> build/xbuild/android-arm64/game/libmain.so
-python -I tools/android_apk.py --setup                                  # -> build/android/openee64.apk, no data
-python -I tools/android_apk.py --root PATH/TO/DATA-ROOT                  # personal: a data root bundled
-python -I tools/android_apk.py --no-data                                 # code only; push the data by hand
+python -I installer/android_apk.py --setup                                  # -> build/android/openee64.apk, no data
+python -I installer/android_apk.py --root PATH/TO/DATA-ROOT                  # personal: a data root bundled
+python -I installer/android_apk.py --no-data                                 # code only; push the data by hand
 adb install -r build/android/openee64.apk
 ```
 
