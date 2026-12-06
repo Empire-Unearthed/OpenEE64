@@ -13,7 +13,7 @@
 //
 // An alert (ee.ui.alert) is a mod's in the line of the game's alerts above the mini map: raised, it is shown and
 // blinks, as the game's are; else hidden. A top button (ee.ui.top_button) is a mod's in the line of the top bar's
-// buttons on its left, always there, as the game's civilization builder's is. EEModUIPlaceAlerts (in
+// buttons on its left, always there, as the game's civilization builder's is. EEModUIPlaceLines (in
 // EEModUIWriteEvents) lays the lines out.
 //
 // A handler is the interface's, never the simulation's: it runs on the interface's thread, on this machine alone, and
@@ -44,9 +44,9 @@ struct EEModUIHandler {
 
 // ---- while the scripts first run
 
-// The event word inWhat on a control (inIsForm false) or a form -> its trigger or event type in outTrigger; false
-// with the words there are in outError
-bool EEModUIFindTrigger(const std::string& inWhat, bool inIsForm, unsigned long& outTrigger, std::string& outError);
+// The event word inWhat -> whether it is a form's event (outIsForm; else a control's) and its event type or trigger
+// (outTrigger); false with the words there are in outError
+bool EEModUIFindTrigger(const std::string& inWhat, bool& outIsForm, unsigned long& outTrigger, std::string& outError);
 // A handler kept -> its place among the handlers
 unsigned long EEModUIAddHandler(const EEModUIHandler& inHandler);
 // The lines of the HUD a mod's control goes on in
@@ -58,7 +58,7 @@ const char* EEModUILineSource(long inLine);
 // The control inName (made, and on the main game form) one of the line inLine's, of the mod inModID, after the ones
 // made before
 void EEModUIAddToLine(long inLine, const std::string& inName, const std::string& inModID);
-// Every handler and alert forgotten (the scripts' states close: EEModCloseScripts)
+// Every handler, line control and hidden item forgotten (the scripts' states close: EEModCloseScripts)
 void EEModUIClearHandlers();
 // The control inControl given its own id and the next free place on the form inForm ("": the form it is on) -> false
 // with outError
@@ -97,8 +97,9 @@ bool EEModUIGroup(const std::string& inForm, long inGroup, bool inOn, std::strin
 // A mod's alert raised (shown, blinking) or not (hidden). It stays so while the game runs: the main game form's
 // controls, made anew each time it opens, are put so
 bool EEModUIRaise(const std::string& inAlert, bool inRaised, std::string& outError);
-// An item of a list of the HUD shown or hidden on this machine's screen; the items after it close up (the list
-// "resources": food, wood, stone, gold, iron, population). It stays so while the game runs, its form closed or open
+// An item of a list of the HUD shown or hidden on this machine's screen; the rest close up toward the list's middle
+// (the list "resources": food, wood, stone, gold, iron, population). It stays so while the game runs, its form closed
+// or open
 bool EEModUIShowItem(const std::string& inList, const std::string& inItem, bool inShown, std::string& outError);
 // An image control (control_type 0) shows the picture of the game's button inButton (a row of dbbuttons: what a
 // unit's or a technology's mButton names), cut from its texture as the game cuts it for its own buttons
@@ -106,7 +107,7 @@ bool EEModUIPicture(const std::string& inControl, long inButton, std::string& ou
 // The number of the player this machine watches -> -1 when no game is in play
 long EEModUIWatchingPlayer();
 
-// The handler of the place inIndex run (Mods/EEModScript.cpp): its mod's script state locked, outside the simulation
+// The handler inHandler run (Mods/EEModScript.cpp): its mod's script state locked, outside the simulation
 void EEModCallUIHandler(const EEModUIHandler& inHandler);
 
 #endif

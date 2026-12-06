@@ -100,21 +100,30 @@ static const EEModUITrigger kFormTriggers[] = {
     {"command", kModUIFormCommand},
 };
 
-bool EEModUIFindTrigger(const std::string& inWhat, bool inIsForm, unsigned long& outTrigger, std::string& outError)
+// The trigger of the word inWhat among inTriggers (inCount of them) -> false, their words added to ioWords
+static bool EEModUIFindWord(const std::string& inWhat, const EEModUITrigger* inTriggers, size_t inCount,
+                            unsigned long& outTrigger, std::string& ioWords)
 {
-    const EEModUITrigger* theTriggers = inIsForm ? kFormTriggers : kControlTriggers;
-    const size_t theCount = inIsForm ? sizeof(kFormTriggers) / sizeof(kFormTriggers[0])
-                                     : sizeof(kControlTriggers) / sizeof(kControlTriggers[0]);
-    std::string theWords;
-    for (size_t i = 0; i < theCount; i++) {
-        if (inWhat == theTriggers[i].mWord) {
-            outTrigger = theTriggers[i].mTrigger;
+    for (size_t i = 0; i < inCount; i++) {
+        if (inWhat == inTriggers[i].mWord) {
+            outTrigger = inTriggers[i].mTrigger;
             return true;
         }
-        theWords += std::string(i == 0 ? "" : ", ") + theTriggers[i].mWord;
+        ioWords += std::string(ioWords.empty() ? "" : ", ") + inTriggers[i].mWord;
     }
-    outError = std::string("a ") + (inIsForm ? "form" : "control") + " has no event \"" + inWhat + "\" (its events: " +
-               theWords + ")";
+    return false;
+}
+
+bool EEModUIFindTrigger(const std::string& inWhat, bool& outIsForm, unsigned long& outTrigger, std::string& outError)
+{
+    std::string theFormWords, theControlWords;
+    outIsForm = EEModUIFindWord(inWhat, kFormTriggers, sizeof(kFormTriggers) / sizeof(kFormTriggers[0]), outTrigger,
+                                theFormWords);
+    if (outIsForm || EEModUIFindWord(inWhat, kControlTriggers, sizeof(kControlTriggers) / sizeof(kControlTriggers[0]),
+                                     outTrigger, theControlWords))
+        return true;
+    outError = "there is no event \"" + inWhat + "\" (a control's: " + theControlWords + "; a form's: " + theFormWords
+               + ")";
     return false;
 }
 
@@ -124,14 +133,14 @@ unsigned long EEModUIAddHandler(const EEModUIHandler& inHandler)
     return (unsigned long)sHandlers.size() - 1;
 }
 
-static void EEModUIClearAlerts();
+static void EEModUIClearLines();
 
 static void EEModUIClearLists();
 
 void EEModUIClearHandlers()
 {
     sHandlers.clear();
-    EEModUIClearAlerts();
+    EEModUIClearLines();
     EEModUIClearLists();
 }
 
@@ -256,7 +265,8 @@ bool EEModUIMakeForm(const std::string& inForm, const std::string& inSource, std
             continue;
         const long theCopy = theBackgrounds->AddRow(i, -1);
         const long theBackgroundID = EEModUIHighest(theBackgrounds, "mID", 0) + 1;
-        if (!theBackgrounds->Set(theCopy, "mName", 0, EEModValue(inForm + ": " + theBackgrounds->GetRowName(i)), outError)
+        const EEModValue theName(inForm + ": " + theBackgrounds->GetRowName(i));
+        if (!theBackgrounds->Set(theCopy, "mName", 0, theName, outError)
             || !EEModUISet(theBackgrounds, theCopy, "mFormID", (double)theID, outError)
             || !EEModUISet(theBackgrounds, theCopy, "mID", (double)theBackgroundID, outError))
             return false;
@@ -285,13 +295,13 @@ static const EEModUILine kLines[] = {
 };
 static const long kLineFreeSlots = 4;   // the mods' controls a line holds at the game's spacing
 
-struct EEModUIAlert {
+struct EEModUILineControl {
     std::string mName;
     std::string mModID;
     long mLine;
-    bool mRaised;
+    bool mRaised;                           // an alert's: shown and blinking (a top button is always shown)
 };
-static std::vector<EEModUIAlert> sAlerts;   // the lines' controls, in the order declared
+static std::vector<EEModUILineControl> sLineControls;   // the lines' controls, in the order declared
 
 const char* EEModUILineSource(long inLine)
 {
@@ -300,18 +310,18 @@ const char* EEModUILineSource(long inLine)
 
 void EEModUIAddToLine(long inLine, const std::string& inName, const std::string& inModID)
 {
-    EEModUIAlert theAlert;
-    theAlert.mName = inName;
-    theAlert.mModID = inModID;
-    theAlert.mLine = inLine;
-    theAlert.mRaised = false;
-    sAlerts.push_back(theAlert);
+    EEModUILineControl theControl;
+    theControl.mName = inName;
+    theControl.mModID = inModID;
+    theControl.mLine = inLine;
+    theControl.mRaised = false;
+    sLineControls.push_back(theControl);
 }
 
 // The mods' controls placed in their lines, once every script has run (how many there are sets their spacing)
-static void EEModUIPlaceAlerts()
+static void EEModUIPlaceLines()
 {
-    if (sAlerts.empty())
+    if (sLineControls.empty())
         return;
     std::string theError;
     EEModTable* theControls = EEModUITable("dbuicontrols", theError);
@@ -320,8 +330,8 @@ static void EEModUIPlaceAlerts()
     for (long theLine = 0; theLine < (long)(sizeof(kLines) / sizeof(kLines[0])); theLine++) {
         const EEModUILine& theKind = kLines[theLine];
         long theCount = 0;
-        for (size_t i = 0; i < sAlerts.size(); i++)
-            theCount += sAlerts[i].mLine == theLine;
+        for (size_t i = 0; i < sLineControls.size(); i++)
+            theCount += sLineControls[i].mLine == theLine;
         if (theCount == 0)
             continue;
         const long theSource = theControls->FindRow(theKind.mSource);
@@ -339,15 +349,15 @@ static void EEModUIPlaceAlerts()
         const double theStep = fabs(theSourceLeft - theBeforeLeft);
         const double theSpacing = (std::min)(theStep, theStep * (double)kLineFreeSlots / (double)theCount);
         long theNumber = 0;
-        for (size_t i = 0; i < sAlerts.size(); i++) {
-            if (sAlerts[i].mLine != theLine)
+        for (size_t i = 0; i < sLineControls.size(); i++) {
+            if (sLineControls[i].mLine != theLine)
                 continue;
             theNumber++;
-            const long theRow = theControls->FindRow(sAlerts[i].mName);
+            const long theRow = theControls->FindRow(sLineControls[i].mName);
             double theLeft, theRight;
             if (theRow < 0 || !EEModUIGet(theControls, theRow, "mLeftOffset", theLeft, theError)
                 || !EEModUIGet(theControls, theRow, "mRightOffset", theRight, theError)) {
-                gModManager.Log("\"%s\" is not placed: %s", sAlerts[i].mName.c_str(), theError.c_str());
+                gModManager.Log("\"%s\" is not placed: %s", sLineControls[i].mName.c_str(), theError.c_str());
                 continue;
             }
             const double theWidth = theRight - theLeft;   // the source's
@@ -356,20 +366,20 @@ static void EEModUIPlaceAlerts()
                 || !EEModUISet(theControls, theRow, "mRightOffset", theNewLeft + theWidth, theError)
                 || !EEModUISet(theControls, theRow, "mTopOffset", theTop, theError)
                 || !EEModUISet(theControls, theRow, "mBottomOffset", theBottom, theError))
-                gModManager.Log("\"%s\" is not placed: %s", sAlerts[i].mName.c_str(), theError.c_str());
+                gModManager.Log("\"%s\" is not placed: %s", sLineControls[i].mName.c_str(), theError.c_str());
         }
         gModManager.Log("the mods' controls after \"%s\": %ld, %.4f apart (the game's spacing %.4f)", theKind.mSource,
                         theCount, theSpacing, theStep);
     }
 }
 
-static void EEModUIClearAlerts()
+static void EEModUIClearLines()
 {
-    sAlerts.clear();
+    sLineControls.clear();
 }
 
 // The alert's control shown and blinking, or hidden, as it is raised (its form not open: nothing to change)
-static void EEModUIShowAlert(const EEModUIAlert& inAlert);
+static void EEModUIShowAlert(const EEModUILineControl& inAlert);
 
 // ---- the HUD's lists a mod shows and hides items of
 //
@@ -377,13 +387,13 @@ static void EEModUIShowAlert(const EEModUIAlert& inAlert);
 // spacing over the bar's strip. Each is two pieces: its amount, a number label (a control), and its icon, a piece of
 // the form's background. A mod hides an item from its screen (ee.ui.show_item: what this machine's player sees, never
 // what the game counts); the rest close up toward the bar's middle, as the bar is held at the window's middle: each
-// takes the place of its rank among the shown, moved by half a spacing for each hidden item. The places
-// are the game's own layout of the six, as the widescreen layout and the UI scale put them (lle/UIAnchor.h): taken
-// each time the form is laid out (its open, a new window size), before anything moves, so with every item shown no
-// piece moves at all. The bar's strip is one piece under all six, its tiles each an item's stone and number box (the
-// tile repeated, DB\dbuiback.dat): for each hidden item it ends half a spacing sooner at each end, its tiles moved
-// with the items, the strip beside it (kAnchorFill, plain stone) showing past its ends. Its tiles are its width over a count (UIStretchedTiledBackground):
-// the count is cut with the width, so each tile keeps its width and the strip shows fewer of them.
+// takes the place of its rank among the shown, moved by half a spacing for each hidden item. The places are the
+// game's own layout of the six, as the widescreen layout and the UI scale put them (lle/UIAnchor.h): taken each time
+// the form is laid out (its open, a new window size), before anything moves, so with every item shown no piece moves
+// at all. The bar's strip is one piece under all six, its tile (an item's stone and number box) repeated
+// (DB\dbuiback.dat): for each hidden item it ends half a spacing sooner at each end, its tiles moved with the items,
+// the strip beside it (kAnchorFill, plain stone) showing past its ends. Its tiles are its width over a count
+// (UIStretchedTiledBackground): the count is cut with the width, so each tile keeps its width and fewer are shown.
 
 struct EEModUIListItem {
     const char* mName;
@@ -596,7 +606,8 @@ static bool EEModUIOwner(const EEModUIHandler& inHandler, double& outOwner, std:
         return false;
     const long theRow = theOwners->FindRow(inHandler.mTarget);
     if (theRow < 0) {
-        outError = std::string("there is no ") + (inHandler.mIsForm ? "form" : "control") + " \"" + inHandler.mTarget + "\"";
+        outError = std::string("there is no ") + (inHandler.mIsForm ? "form" : "control") + " \"" + inHandler.mTarget
+                   + "\"";
         return false;
     }
     return EEModUIGet(theOwners, theRow, inHandler.mIsForm ? "mFormID" : "mID", outOwner, outError);
@@ -635,7 +646,7 @@ static bool EEModUIWriteGroup(EEModUIEventGroup& ioGroup, unsigned long inPlace,
 void EEModUIWriteEvents()
 {
     sGroups.clear();
-    EEModUIPlaceAlerts();
+    EEModUIPlaceLines();
     for (unsigned long i = 0; i < sHandlers.size(); i++) {
         const EEModUIHandler& theHandler = sHandlers[i];
         const EEMod* theMod = gModManager.FindActive(theHandler.mModID);
@@ -650,8 +661,8 @@ void EEModUIWriteEvents()
         }
         EEModUIGroupFor(theHandler.mIsForm, theOwner, theHandler.mTrigger).mHandlers.push_back(i);
     }
-    for (size_t i = 0; i < sAlerts.size(); i++)
-        if (sAlerts[i].mLine == kModUIAlert) {
+    for (size_t i = 0; i < sLineControls.size(); i++)
+        if (sLineControls[i].mLine == kModUIAlert) {
             EEModUIGroupFor(true, (double)kFormMainGame, kUIEventFormOpen).mAlerts = true;
             break;
         }
@@ -763,9 +774,9 @@ public:
             theUpdate->Dereference();
         }
         if (theGroup.mAlerts)
-            for (size_t i = 0; i < sAlerts.size(); i++)
-                if (sAlerts[i].mLine == kModUIAlert)
-                    EEModUIShowAlert(sAlerts[i]);
+            for (size_t i = 0; i < sLineControls.size(); i++)
+                if (sLineControls[i].mLine == kModUIAlert)
+                    EEModUIShowAlert(sLineControls[i]);
         for (size_t i = 0; i < theGroup.mHandlers.size(); i++)
             if (theGroup.mHandlers[i] < sHandlers.size())
                 EEModCallUIHandler(sHandlers[theGroup.mHandlers[i]]);
@@ -833,7 +844,8 @@ static UIForm* EEModUIFindForm(const std::string& inForm, std::string& outError)
 
 // The control the label inControl names, when its form is open (outControl NULL, no error, when it is not); its row's
 // font for a text
-static bool EEModUIFindControl(const std::string& inControl, UIControl*& outControl, long& outFont, std::string& outError)
+static bool EEModUIFindControl(const std::string& inControl, UIControl*& outControl, long& outFont,
+                               std::string& outError)
 {
     outControl = NULL;
     EEModTable* theControls = EEModUITable("dbuicontrols", outError);
@@ -981,7 +993,7 @@ bool EEModUIPicture(const std::string& inControl, long inButton, std::string& ou
     return true;
 }
 
-static void EEModUIShowAlert(const EEModUIAlert& inAlert)
+static void EEModUIShowAlert(const EEModUILineControl& inAlert)
 {
     UIControl* theControl;
     long theFont;
@@ -998,10 +1010,10 @@ static void EEModUIShowAlert(const EEModUIAlert& inAlert)
 
 bool EEModUIRaise(const std::string& inAlert, bool inRaised, std::string& outError)
 {
-    for (size_t i = 0; i < sAlerts.size(); i++)
-        if (sAlerts[i].mName == inAlert && sAlerts[i].mLine == kModUIAlert) {
-            sAlerts[i].mRaised = inRaised;
-            EEModUIShowAlert(sAlerts[i]);
+    for (size_t i = 0; i < sLineControls.size(); i++)
+        if (sLineControls[i].mName == inAlert && sLineControls[i].mLine == kModUIAlert) {
+            sLineControls[i].mRaised = inRaised;
+            EEModUIShowAlert(sLineControls[i]);
             return true;
         }
     outError = "there is no alert \"" + inAlert + "\" (ee.ui.alert makes one)";

@@ -2153,7 +2153,7 @@ static int EEModScript_UIControl(lua_State* inState)
 }
 
 // ee.ui.on("Control or form", "click", function(name, what) ... end): a handler of a control's event or a form's
-// ("open", "close"), run on this machine's interface when it comes. Its event is written once every script has run, so
+// ("open", "close", "command": a command of the mod has run), run on this machine's interface when it comes. Its event is written once every script has run, so
 // the control or form may be made after it
 static int EEModScript_UIOn(lua_State* inState)
 {
@@ -2164,8 +2164,6 @@ static int EEModScript_UIOn(lua_State* inState)
         return luaL_error(inState, "ee.ui.on(\"%s\", \"%s\") from a handler: a mod asks for its events while its "
                           "scripts first run", theTarget, theWhat);
     EEModUIHandler theHandler;
-    theHandler.mIsForm = strcmp(theWhat, "open") == 0 || strcmp(theWhat, "close") == 0 ||
-                         strcmp(theWhat, "command") == 0;
     std::string theError;
     if (!EEModUIFindTrigger(theWhat, theHandler.mIsForm, theHandler.mTrigger, theError))
         return luaL_error(inState, "ee.ui.on(\"%s\"): %s", theTarget, theError.c_str());
@@ -2199,16 +2197,19 @@ static int EEModScript_UIClose(lua_State* inState)
     return 0;
 }
 
+// What ee.ui.text, show and blink change of a control
+enum EEModUIChange { kUIChangeText, kUIChangeShown, kUIChangeBlinking };
+
 // ee.ui.text / show / blink -> true when the control was changed, false when its form is not open
-static int EEModScript_UISet(lua_State* inState, const char* inWhat, int inKind)
+static int EEModScript_UISet(lua_State* inState, const char* inWhat, EEModUIChange inChange)
 {
     const char* theControl = luaL_checkstring(inState, 1);
     EEModCheckUIHandler(inState, inWhat);
     std::string theError;
     bool theDone;
-    if (inKind == 0)
+    if (inChange == kUIChangeText)
         theDone = EEModUISetText(theControl, luaL_checkstring(inState, 2), theError);
-    else if (inKind == 1)
+    else if (inChange == kUIChangeShown)
         theDone = EEModUIShow(theControl, lua_toboolean(inState, 2) != 0, theError);
     else
         theDone = EEModUIBlink(theControl, lua_toboolean(inState, 2) != 0, theError);
@@ -2220,17 +2221,17 @@ static int EEModScript_UISet(lua_State* inState, const char* inWhat, int inKind)
 
 static int EEModScript_UIText(lua_State* inState)
 {
-    return EEModScript_UISet(inState, "ee.ui.text", 0);
+    return EEModScript_UISet(inState, "ee.ui.text", kUIChangeText);
 }
 
 static int EEModScript_UIShow(lua_State* inState)
 {
-    return EEModScript_UISet(inState, "ee.ui.show", 1);
+    return EEModScript_UISet(inState, "ee.ui.show", kUIChangeShown);
 }
 
 static int EEModScript_UIBlink(lua_State* inState)
 {
-    return EEModScript_UISet(inState, "ee.ui.blink", 2);
+    return EEModScript_UISet(inState, "ee.ui.blink", kUIChangeBlinking);
 }
 
 // ee.ui.group("Form", 1, true): a group of the form's controls switched on or off (EEModUIGroup)
@@ -2416,7 +2417,7 @@ static int EEModScript_UISend(lua_State* inState)
 }
 
 // ee.ui.show_item("resources", "iron", false): an item of a list of the HUD shown or hidden on this machine's screen,
-// the items after it closing up (EEModUIShowItem)
+// the rest closing up (EEModUIShowItem). The third argument left out: shown
 static int EEModScript_UIShowItem(lua_State* inState)
 {
     const char* theList = luaL_checkstring(inState, 1);
