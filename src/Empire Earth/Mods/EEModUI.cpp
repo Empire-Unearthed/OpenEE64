@@ -703,12 +703,11 @@ public:
             return theResult;
         const EEModUIEventGroup& theGroup = sGroups[this->mPlace];
         if (theGroup.mLists && inForm != NULL) {
-            // (the form's pieces as its open laid them out: the places, before the mods' handlers hide anything)
+            // (the form's pieces as its open laid them out: the places, before anything moves)
             UIEvent* theRelayout = new EEModUIListRelayoutEvent;
             inForm->SetFormRelayoutEvent(theRelayout);
             theRelayout->Dereference();
             EEModUITakeListPlaces(inForm);
-            EEModUILayOutLists(inForm);
         }
         if (theGroup.mCommandGroup >= 0 && inForm != NULL) {
             UIEvent* theUpdate = new EEModUICommandEvent((unsigned long)theGroup.mCommandGroup);
@@ -722,6 +721,10 @@ public:
         for (size_t i = 0; i < theGroup.mHandlers.size(); i++)
             if (theGroup.mHandlers[i] < sHandlers.size())
                 EEModCallUIHandler(sHandlers[theGroup.mHandlers[i]]);
+        // (after the handlers: what they asked of the lists while the form opens is laid out here, the form not yet
+        // on the stack, where ee.ui.show_item lays it out at once)
+        if (theGroup.mLists && inForm != NULL)
+            EEModUILayOutLists(inForm);
         return theResult;
     }
 
