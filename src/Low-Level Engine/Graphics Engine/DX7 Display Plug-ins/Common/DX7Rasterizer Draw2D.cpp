@@ -590,15 +590,18 @@ static std::string DX7TextKey(GEText* inText, const RECT* inClip, const RECT& in
 }
 
 // Draws a text on the target: onto the GPU copy of a GPU-resident target (no read-back), else onto its CPU copy (a
-// text-locked surface: the glyph atlases)
+// text-locked surface: the glyph atlases). On the GPU copy the text is drawn whole and kept by a key with no clip, and
+// only what of it is inside the clip is put on the target: a text a clip cuts at a new place each frame (a list or a
+// tree scrolled) is drawn once, not once for each place
 static long DX7DrawText(GEText* inText, const RECT* inClip, GESurface* inTarget)
 {
-    DX7TextJob theJob = {inText, inClip, kErrorOK};
     GXSurface* theSurface = *static_cast<DX7Surface*>(inTarget);
-    RECT theBounds = DX7TextBounds(inText, inClip);
-    std::string theKey = theSurface->IsGPUResident() ? DX7TextKey(inText, inClip, theBounds) : std::string();
+    const bool theIsGPU = theSurface->IsGPUResident();
+    DX7TextJob theJob = {inText, theIsGPU ? NULL : inClip, kErrorOK};
+    RECT theBounds = DX7TextBounds(inText, theIsGPU ? NULL : inClip);
+    std::string theKey = theIsGPU ? DX7TextKey(inText, NULL, theBounds) : std::string();
     if (theSurface->DrawText(theBounds, DX7DrawTextPlat, &theJob, theKey.empty() ? NULL : theKey.c_str(),
-                             theKey.size()) != GX_OK && theJob.mResult == kErrorOK)
+                             theKey.size(), theIsGPU ? inClip : NULL) != GX_OK && theJob.mResult == kErrorOK)
         theJob.mResult = kErrorNativeError;
     return theJob.mResult;
 }

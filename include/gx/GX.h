@@ -388,10 +388,12 @@ public:
     // and GDI text before). Not on the primary or a Z buffer. inKey (optional): all that makes the text's pixels
     // within inBounds (the string, the font, the colours, where it sits in inBounds and its clip): on a GPU-resident
     // surface the drawn text is kept by it, and a text drawn again with the same key is blended from what was kept
-    // (no drawing, no new texture)
+    // (no drawing, no new texture). inShow (optional, a GPU-resident surface): only that part of inBounds is put on
+    // the surface, the text drawn and kept whole, so that a text a clip cuts differently from frame to frame (a list
+    // scrolled) keeps one key
     typedef bool (*TextCallback)(const struct PlatFontTarget& inTarget, long inOriginX, long inOriginY, void* inContext);
     GXRESULT DrawText(const RECT& inBounds, TextCallback inDraw, void* inContext, const char* inKey = NULL,
-                      size_t inKeyLength = 0);
+                      size_t inKeyLength = 0, const RECT* inShow = NULL);
 
     GXSurfaceData* mData;
 private:

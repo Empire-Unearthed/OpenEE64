@@ -751,10 +751,21 @@ static void EEModUISeeCommands(EEModUIEventGroup& ioGroup)
         ioGroup.mSeen.push_back(EEModCommandsRun(sHandlers[ioGroup.mHandlers[i]].mModID));
 }
 
+// (under the interface's lock, as the game's own events run (UIManager::UpdateUI): the graphics thread copies the
+// screens for drawing under it (UIManager::CopyData), and a handler changes what it copies)
+static void EEModUIRunCommandHandlersLocked();
+
 void EEModUIRunCommandHandlers()
 {
     if (gUIManager == NULL)
         return;
+    gUIManager->LockUIForCopyData();
+    EEModUIRunCommandHandlersLocked();
+    gUIManager->UnlockUIForCopyData();
+}
+
+static void EEModUIRunCommandHandlersLocked()
+{
     for (size_t g = 0; g < sGroups.size(); g++) {
         EEModUIEventGroup& theGroup = sGroups[g];
         if (theGroup.mIsForm && theGroup.mTrigger == kModUIFormTick) {

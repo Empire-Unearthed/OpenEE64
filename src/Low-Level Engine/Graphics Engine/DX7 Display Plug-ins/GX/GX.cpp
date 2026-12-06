@@ -1430,10 +1430,13 @@ static GXSurfaceData* PointerOverlaySurface()
     return theData->mTexture ? theData : NULL;
 }
 
+static unsigned long long sTextFrame = 0;   // the frames shown (the kept texts' age: GXSurface::DrawText)
+
 void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
 {
     GXCore& theCore = GXGetCore();
     GXSceneEnd();   // a frame shown is a frame done
+    sTextFrame++;
     if (!this->mWindow || !inSource)
         return;
     if (sTestPresentHook)
@@ -2057,13 +2060,16 @@ bool GXSurface::IsGPUResident() const
 
 // The texts drawn onto GPU-resident surfaces, by their keys (GXSurface::DrawText): the interface draws its labels
 // again every frame, and drawing a text glyph by glyph into a texture of its own costs far more than blending it from
-// one kept. A text no frame has used for a while goes when there are many
+// one kept. A text no frame has used for a while goes when there are many: by the frames shown (Present), not by the
+// encoders submitted, of which a frame may have several (each would make every text on the screen old)
 struct GXKeptText {
     GXSurfaceData* mText;           // NULL: the text draws nothing there
-    unsigned long long mUsedSerial;
+    unsigned long long mUsedFrame;
 };
 static std::unordered_map<std::string, GXKeptText> sKeptTexts;
 static const size_t kMaximumKeptTexts = 2048;
+static const unsigned long long kKeptTextFrames = 60;   // the frames a text no frame drew is kept for
+// (sTextFrame: the frames shown, counted by Present)
 
 static void ReleaseText(GXSurfaceData* inText)
 {
@@ -2078,7 +2084,7 @@ static void ReleaseText(GXSurfaceData* inText)
 }
 
 GXRESULT GXSurface::DrawText(const RECT& inBounds, TextCallback inDraw, void* inContext, const char* inKey,
-                             size_t inKeyLength)
+                             size_t inKeyLength, const RECT* inShow)
 {
     GX_GUARD;
     GXSurfaceData* theTarget = this->mData;
@@ -2088,7 +2094,18 @@ GXRESULT GXSurface::DrawText(const RECT& inBounds, TextCallback inDraw, void* in
         return GX_OK;
     if (theTarget->mIsPrimary || theTarget->mIsZ)
         return GXERR_UNSUPPORTED;
-    GXCore& theCore = GXGetCore();
+    // the part put on the surface (the source: its place in the bounds)
+    RECT theShow = theBounds;
+    if (inShow != NULL && !theTarget->mCPUValid) {
+        theShow.left = (std::max)(theShow.left, inShow->left);
+        theShow.top = (std::max)(theShow.top, inShow->top);
+        theShow.right = (std::min)(theShow.right, inShow->right);
+        theShow.bottom = (std::min)(theShow.bottom, inShow->bottom);
+        if (theShow.right <= theShow.left || theShow.bottom <= theShow.top)
+            return GX_OK;
+    }
+    RECT theSource = {theShow.left - theBounds.left, theShow.top - theBounds.top, theShow.right - theBounds.left,
+                      theShow.bottom - theBounds.top};
     std::string theKey;
     if (!theTarget->mCPUValid && inKey != NULL) {
         // the key, and what the surface's edge cut off the bounds
@@ -2099,11 +2116,9 @@ GXRESULT GXSurface::DrawText(const RECT& inBounds, TextCallback inDraw, void* in
         theKey.append(inKey, inKeyLength);
         std::unordered_map<std::string, GXKeptText>::iterator theKept = sKeptTexts.find(theKey);
         if (theKept != sKeptTexts.end()) {
-            theKept->second.mUsedSerial = theCore.mSerial;
-            if (theKept->second.mText != NULL) {
-                RECT theSource = {0, 0, theWidth, theHeight};
-                GXBlit(theTarget, theBounds, theKept->second.mText, &theSource, kGXBlitPremultiplied, NULL, 0.0f, false);
-            }
+            theKept->second.mUsedFrame = sTextFrame;
+            if (theKept->second.mText != NULL)
+                GXBlit(theTarget, theShow, theKept->second.mText, &theSource, kGXBlitPremultiplied, NULL, 0.0f, false);
             return GX_OK;
         }
     }
@@ -2120,14 +2135,14 @@ GXRESULT GXSurface::DrawText(const RECT& inBounds, TextCallback inDraw, void* in
             theAny = theBits[i] != 0;
         if (!theKey.empty() && sKeptTexts.size() >= kMaximumKeptTexts)
             for (std::unordered_map<std::string, GXKeptText>::iterator i = sKeptTexts.begin(); i != sKeptTexts.end();)
-                if (i->second.mUsedSerial + 2 < theCore.mSerial) {
+                if (i->second.mUsedFrame + kKeptTextFrames < sTextFrame) {
                     ReleaseText(i->second.mText);
                     i = sKeptTexts.erase(i);
                 } else
                     ++i;
         if (!theAny) {
             if (!theKey.empty()) {
-                GXKeptText theNone = {NULL, theCore.mSerial};
+                GXKeptText theNone = {NULL, sTextFrame};
                 sKeptTexts[theKey] = theNone;
             }
             return GX_OK;
@@ -2143,11 +2158,10 @@ GXRESULT GXSurface::DrawText(const RECT& inBounds, TextCallback inDraw, void* in
         theText->mPitch = theWidth * 4;
         theText->mGPUValid = false;
         theText->Upload();
-        RECT theSource = {0, 0, theWidth, theHeight};
-        GXBlit(theTarget, theBounds, theText, &theSource, kGXBlitPremultiplied, NULL, 0.0f, false);
+        GXBlit(theTarget, theShow, theText, &theSource, kGXBlitPremultiplied, NULL, 0.0f, false);
         theText->mMemory = NULL;
         if (!theKey.empty()) {
-            GXKeptText theKept = {theText, theCore.mSerial};
+            GXKeptText theKept = {theText, sTextFrame};
             sKeptTexts[theKey] = theKept;
         } else
             ReleaseText(theText);
