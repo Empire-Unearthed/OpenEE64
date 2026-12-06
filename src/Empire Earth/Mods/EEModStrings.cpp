@@ -85,7 +85,7 @@ static std::string EEModStringKey(const std::string& inKey)
 // UTF-8 -> the game's code page (a byte that no UTF-8 sequence holds is a character the page lacks, and so is a
 // sequence longer than its character needs, one of a UTF-16 surrogate's, which is no character, and a NUL, which
 // would end the text)
-static std::string EEModGameText(const std::string& inText)
+std::string EEModGameText(const std::string& inText)
 {
     static const unsigned long kLeast[] = {0, 1, 0x80, 0x800, 0x10000};   // (the least character of each length)
     std::vector<wchar_t> theWide;

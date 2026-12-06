@@ -24,6 +24,7 @@
 #define EE_EEMODUI_H
 
 #include <string>
+#include <vector>
 
 class UIManager;
 
@@ -91,8 +92,13 @@ void EEModUIGameBegins();
 bool EEModUIOpen(const std::string& inForm, std::string& outError);
 // The form inForm closed, when it is the one in front
 bool EEModUIClose(const std::string& inForm, std::string& outError);
-// A control's text (a label's, a button's), shown or hidden, blinking or not (a blinking button). A control of a form
-// not open has none to change: false with no error (its form's "open" handler sets it)
+// The text of the string inKey (a key of the game's strings or a mod's new one) in the player's language, UTF-8, with
+// {1}, {2} ... in it each the value of that place in inValues (UTF-8; a place with no value is left as it is, so that a
+// translation's slip shows, never fails) -> false with outError when no string has the key
+bool EEModUIFormat(const std::string& inKey, const std::vector<std::string>& inValues, std::string& outText,
+                   std::string& outError);
+// A control's text (a label's, a button's; inText UTF-8), shown or hidden, blinking or not (a blinking button). A
+// control of a form not open has none to change: false with no error (its form's "open" handler sets it)
 bool EEModUISetText(const std::string& inControl, const std::string& inText, std::string& outError);
 bool EEModUIShow(const std::string& inControl, bool inShown, std::string& outError);
 bool EEModUIBlink(const std::string& inControl, bool inBlinking, std::string& outError);

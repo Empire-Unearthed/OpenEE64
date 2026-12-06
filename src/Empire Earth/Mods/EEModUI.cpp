@@ -899,13 +899,45 @@ bool EEModUIClose(const std::string& inForm, std::string& outError)
     return true;
 }
 
+bool EEModUIFormat(const std::string& inKey, const std::vector<std::string>& inValues, std::string& outText,
+                   std::string& outError)
+{
+    const long theID = EEModFindString(inKey);
+    UWideString theString;
+    if (theID < 0 || gResource->GetString(theID, theString) != kErrorOK || (const char*)theString == NULL) {
+        outError = "no string has the key \"" + inKey + "\" (a mod gives one in its Strings\\0409.txt, or ee.text)";
+        return false;
+    }
+    const std::string theTemplate = EEModScriptText(theString);
+    outText.clear();
+    for (size_t i = 0; i < theTemplate.size(); i++) {
+        // {n}: the value of place n, when there is one
+        if (theTemplate[i] == '{') {
+            size_t theEnd = i + 1;
+            unsigned long thePlace = 0;
+            while (theEnd < theTemplate.size() && theTemplate[theEnd] >= '0' && theTemplate[theEnd] <= '9'
+                   && thePlace <= inValues.size())
+                thePlace = thePlace * 10 + (unsigned long)(theTemplate[theEnd++] - '0');
+            if (theEnd > i + 1 && theEnd < theTemplate.size() && theTemplate[theEnd] == '}' && thePlace >= 1
+                && thePlace <= inValues.size()) {
+                outText += inValues[thePlace - 1];
+                i = theEnd;
+                continue;
+            }
+        }
+        outText += theTemplate[i];
+    }
+    return true;
+}
+
 bool EEModUISetText(const std::string& inControl, const std::string& inText, std::string& outError)
 {
     UIControl* theControl;
     long theFont;
     if (!EEModUIFindControl(inControl, theControl, theFont, outError) || theControl == NULL)
         return false;
-    UWideString theText(inText.empty() ? " " : inText.c_str());
+    // (the game's text is its code page's: EEModGameText)
+    UWideString theText(inText.empty() ? " " : EEModGameText(inText).c_str());
     if (UIButton* theButton = dynamic_cast<UIButton*>(theControl)) {
         GEFont* theGEFont = theButton->GetGEText() != NULL ? theButton->GetGEText()->GetFont() : NULL;
         if (theGEFont == NULL && theFont >= 0)

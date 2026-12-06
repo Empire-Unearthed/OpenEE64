@@ -2049,7 +2049,8 @@ void EEModCallScript(const EEModHandler& inHandler, const char* inName, EEModScr
 //
 // While the scripts first run: ee.ui.form and ee.ui.control make a form and a control as the kinds' blocks do, and
 // give them what tells them apart; ee.ui.on keeps a handler. From a handler of ee.ui.on alone: ee.ui.open, close,
-// text, show, blink and player, which change or read what is on this machine's screen.
+// text, format, show, blink and player, which change or read what is on this machine's screen. A text a screen shows
+// is a string's, by key, so that it is shown in the player's language (a mod's Strings\<language>.txt).
 
 // The name ee.ui's handlers run under (sRunningEvent): what tells their calls from every other handler's
 static const char* const kUIHandlerName = "ee.ui";
@@ -2200,41 +2201,76 @@ static bool EEModUISwitch(lua_State* inState, int inIndex)
     return lua_isnone(inState, inIndex) || lua_toboolean(inState, inIndex) != 0;
 }
 
-// What ee.ui.text, show and blink change of a control
-enum EEModUIChange { kUIChangeText, kUIChangeShown, kUIChangeBlinking };
-
-// ee.ui.text / show / blink -> true when the control was changed, false when its form is not open
-static int EEModScript_UISet(lua_State* inState, const char* inWhat, EEModUIChange inChange)
+// ee.ui.show / blink: a control switched (inSwitch, EEModUIShow or EEModUIBlink) -> true when it was changed, false
+// when its form is not open
+static int EEModScript_UISwitchControl(lua_State* inState, const char* inWhat,
+                                       bool (*inSwitch)(const std::string&, bool, std::string&))
 {
     const char* theControl = luaL_checkstring(inState, 1);
     EEModCheckUIHandler(inState, inWhat);
     std::string theError;
-    bool theDone;
-    if (inChange == kUIChangeText)
-        theDone = EEModUISetText(theControl, luaL_checkstring(inState, 2), theError);
-    else if (inChange == kUIChangeShown)
-        theDone = EEModUIShow(theControl, EEModUISwitch(inState, 2), theError);
-    else
-        theDone = EEModUIBlink(theControl, EEModUISwitch(inState, 2), theError);
+    const bool theDone = inSwitch(theControl, EEModUISwitch(inState, 2), theError);
     if (!theDone && !theError.empty())
         return luaL_error(inState, "%s(\"%s\"): %s", inWhat, theControl, theError.c_str());
     lua_pushboolean(inState, theDone);
     return 1;
 }
 
-static int EEModScript_UIText(lua_State* inState)
-{
-    return EEModScript_UISet(inState, "ee.ui.text", kUIChangeText);
-}
-
 static int EEModScript_UIShow(lua_State* inState)
 {
-    return EEModScript_UISet(inState, "ee.ui.show", kUIChangeShown);
+    return EEModScript_UISwitchControl(inState, "ee.ui.show", EEModUIShow);
 }
 
 static int EEModScript_UIBlink(lua_State* inState)
 {
-    return EEModScript_UISet(inState, "ee.ui.blink", kUIChangeBlinking);
+    return EEModScript_UISwitchControl(inState, "ee.ui.blink", EEModUIBlink);
+}
+
+// The text of the string whose key is at inIndex, in the player's language, with the values after it filled in
+// (EEModUIFormat) -> UTF-8. A text of this machine's language: the screens' alone, never the game's values
+static std::string EEModScript_UIFormatted(lua_State* inState, int inIndex, const char* inWhat)
+{
+    const char* theKey = luaL_checkstring(inState, inIndex);
+    std::vector<std::string> theValues;
+    const int theTop = lua_gettop(inState);
+    for (int i = inIndex + 1; i <= theTop; i++) {
+        if (lua_type(inState, i) != LUA_TSTRING && lua_type(inState, i) != LUA_TNUMBER)
+            luaL_error(inState, "%s(\"%s\"): a value filled into a text is a text or a number, not a %s", inWhat,
+                       theKey, luaL_typename(inState, i));
+        size_t theLength = 0;
+        const char* theValue = luaL_tolstring(inState, i, &theLength);
+        theValues.push_back(std::string(theValue, theLength));
+        lua_pop(inState, 1);
+    }
+    std::string theText, theError;
+    if (!EEModUIFormat(theKey, theValues, theText, theError))
+        luaL_error(inState, "%s(\"%s\"): %s", inWhat, theKey, theError.c_str());
+    return theText;
+}
+
+// ee.ui.text("Control", "key", ...): the control shows the string of that key in the player's language, {1}, {2} ...
+// in it the values given (EEModUIFormat) -> true, false when its form is not open
+static int EEModScript_UIText(lua_State* inState)
+{
+    const char* theControl = luaL_checkstring(inState, 1);
+    EEModCheckUIHandler(inState, "ee.ui.text");
+    const std::string theText = EEModScript_UIFormatted(inState, 2, "ee.ui.text");
+    std::string theError;
+    const bool theDone = EEModUISetText(theControl, theText, theError);
+    if (!theDone && !theError.empty())
+        return luaL_error(inState, "ee.ui.text(\"%s\"): %s", theControl, theError.c_str());
+    lua_pushboolean(inState, theDone);
+    return 1;
+}
+
+// ee.ui.format("key", ...): the string of that key in the player's language with the values filled in, a text to
+// fill into another (a list of names, a tech's name in a sentence)
+static int EEModScript_UIFormat(lua_State* inState)
+{
+    EEModCheckUIHandler(inState, "ee.ui.format");
+    const std::string theText = EEModScript_UIFormatted(inState, 1, "ee.ui.format");
+    lua_pushlstring(inState, theText.data(), theText.size());
+    return 1;
 }
 
 // ee.ui.group("Form", 1, true): a group of the form's controls switched on or off (EEModUIGroup)
@@ -2453,6 +2489,7 @@ static const luaL_Reg kUIFunctions[] = {
     {"open", EEModScript_UIOpen},
     {"close", EEModScript_UIClose},
     {"text", EEModScript_UIText},
+    {"format", EEModScript_UIFormat},
     {"show", EEModScript_UIShow},
     {"blink", EEModScript_UIBlink},
     {"group", EEModScript_UIGroup},
