@@ -378,7 +378,9 @@ static void EEModUIShowAlert(const EEModUIAlert& inAlert);
 // what the game counts); the items after it close up, each taking the place of the shown one before it. The places
 // are the game's own layout of the six, as the widescreen layout and the UI scale put them (lle/UIAnchor.h): taken
 // each time the form is laid out (its open, a new window size), before anything moves, so with every item shown no
-// piece moves at all.
+// piece moves at all. The bar's strip is one piece under all six, its tiles each an item's stone and number box (the
+// tile repeated, DB\dbuiback.dat): it ends one item's spacing sooner for each hidden item, the strip beside it
+// (kAnchorFill, plain stone) showing where it ended, its tiles kept at their width (UIStretchedTiledBackground).
 
 struct EEModUIListItem {
     const char* mName;
@@ -390,6 +392,7 @@ static const EEModUIListItem kResourceItems[] = {
     {"population", kMainGamePopulation, 123},
 };
 static const unsigned long kResourceItemCount = sizeof(kResourceItems) / sizeof(kResourceItems[0]);
+static const unsigned long kResourceStrip = 117;           // the bar's strip, the background piece under the items
 
 struct EEModUIListPlace {
     GERectangle mControl;
@@ -399,6 +402,7 @@ static bool sResourceHidden[kResourceItemCount];          // as the mods asked: 
 static bool sResourceWasHidden[kResourceItemCount];       // hidden here: shown again here once the mods ask (an item
                                                           // never hidden is left as the game has it)
 static EEModUIListPlace sResourcePlaces[kResourceItemCount];
+static GERectangle sResourceStripPlace;
 static bool sHaveResourcePlaces;                           // taken since the form was last laid out
 
 // The main game form's pieces of an item -> false when the form is not open
@@ -423,6 +427,10 @@ static void EEModUITakeListPlaces(UIForm* inForm)
         sResourcePlaces[i].mControl = theControl->GetRectangle();
         sResourcePlaces[i].mBackground = theBackground->GetRectangle();
     }
+    UIBackground* theStrip = inForm->GetBackgroundByID(kResourceStrip);
+    if (theStrip == NULL)
+        return;
+    sResourceStripPlace = theStrip->GetRectangle();
     sHaveResourcePlaces = true;
 }
 
@@ -453,6 +461,15 @@ static void EEModUILayOutLists(UIForm* inForm)
         if (theBackground->GetRectangle() != sResourcePlaces[theRank].mBackground)
             theBackground->SetRectangle(sResourcePlaces[theRank].mBackground);
         theRank++;
+    }
+    // the strip shortened by the hidden items' spacing (the items' own spacing, as the layout put them)
+    UIBackground* theStrip = inForm->GetBackgroundByID(kResourceStrip);
+    if (theStrip != NULL) {
+        const float theSpacing = sResourcePlaces[1].mControl.GetLeft() - sResourcePlaces[0].mControl.GetLeft();
+        GERectangle thePlace = sResourceStripPlace;
+        thePlace.SetRight(thePlace.GetRight() - theSpacing * (float)(kResourceItemCount - theRank));
+        if (theStrip->GetRectangle() != thePlace)
+            theStrip->SetRectangle(thePlace);
     }
     if (gUIManager->IsFormOnStack(inForm))
         inForm->SetAllControlsDirty();
