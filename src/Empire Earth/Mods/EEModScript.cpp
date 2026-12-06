@@ -233,6 +233,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <random>
 #include <set>
@@ -267,6 +268,8 @@ std::string EEEpochNameFromLabel(const char* inLabel);
 
 static const char* const kMainScript = "main.lua";
 static const char* const kKindType = "ee.kind";
+// The kinds' blocks kept in the registry under this and the kind's word (ee.ui makes rows with them)
+static const char* const kKindRegistry = "ee.kind.";
 static const char* const kUnmadeType = "ee.unmade";
 static const char* const kConnectionType = "ee.connection";
 static const char* const kRowType = "ee.row";
@@ -2047,10 +2050,13 @@ void EEModCallScript(const EEModHandler& inHandler, const char* inName, EEModScr
 
 // ---- ee.ui: what a mod adds to the game's screens (ee/EEModUI.h)
 //
-// While the scripts first run: ee.ui.form and ee.ui.control make a form and a control as the kinds' blocks do, and
-// give them what tells them apart; ee.ui.on keeps a handler. From a handler of ee.ui.on alone: ee.ui.open, close,
-// text, format, show, blink and player, which change or read what is on this machine's screen. A text a screen shows
-// is a string's, by key, so that it is shown in the player's language (a mod's Strings\<language>.txt).
+// While the scripts first run: ee.ui.form, control, alert and top_button make what a screen shows (as the kinds'
+// blocks do, given what tells them apart), and ee.ui.on keeps a handler. Every other ee.ui function only from a
+// handler of ee.ui.on: it changes or reads what is on this machine's screen, and gives back true when it changed it,
+// false (nil for what it reads) when the control's form is not open (its form's "open" handler sets it then).
+// A text: a control's (ee.ui.text, a line control's tip) is a string's key, shown in the player's language (a mod's
+// Strings\<language>.txt); an art layer's text and tip are the text itself, made by its handler with ee.ui.format.
+// A texture is named as a row names one, "textures\\name", or by its name alone.
 
 // The name ee.ui's handlers run under (sRunningEvent): what tells their calls from every other handler's
 static const char* const kUIHandlerName = "ee.ui";
@@ -2064,7 +2070,7 @@ static void EEModCheckUIHandler(lua_State* inState, const char* inWhat)
                    inWhat);
 }
 
-void EEModCallUIHandler(const EEModUIHandler& inHandler)
+void EEModCallUIHandler(const EEModUIHandler& inHandler, const EEModUIEventValue& inValue)
 {
     const EEMod* theMod = gModManager.FindActive(inHandler.mModID);
     if (theMod == NULL)
@@ -2076,7 +2082,13 @@ void EEModCallUIHandler(const EEModUIHandler& inHandler)
     lua_rawgeti(theState, LUA_REGISTRYINDEX, inHandler.mReference);
     lua_pushstring(theState, inHandler.mTarget.c_str());
     lua_pushstring(theState, inHandler.mWhat.c_str());
-    if (lua_pcall(theState, 2, 0, 0) != LUA_OK) {
+    if (inValue.mKind == EEModUIEventValue::kText)
+        lua_pushlstring(theState, inValue.mText.data(), inValue.mText.size());
+    else if (inValue.mKind == EEModUIEventValue::kWhole)
+        lua_pushinteger(theState, inValue.mWhole);
+    else
+        lua_pushnil(theState);
+    if (lua_pcall(theState, 3, 0, 0) != LUA_OK) {
         const char* theProblem = lua_tostring(theState, -1);
         gModManager.Log("%s: its handler of ee.ui.on(\"%s\", \"%s\") failed: %s", theMod->mFolder.c_str(),
                         inHandler.mTarget.c_str(), inHandler.mWhat.c_str(), theProblem != NULL ? theProblem : "?");
@@ -2088,7 +2100,7 @@ void EEModCallUIHandler(const EEModUIHandler& inHandler)
 // would be (inKind: the kind's word)
 static void EEModUIKindBlock(lua_State* inState, const char* inKind, const char* inName, int inBlock)
 {
-    lua_getglobal(inState, inKind);
+    lua_getfield(inState, LUA_REGISTRYINDEX, (std::string(kKindRegistry) + inKind).c_str());
     lua_pushstring(inState, inName);
     lua_call(inState, 1, 1);
     lua_pushvalue(inState, inBlock);
@@ -2119,24 +2131,47 @@ static int EEModScript_UIForm(lua_State* inState)
 
 static long EEModUIButtonOf(lua_State* inState, int inIndex, const char* inWhat, const char* inName);
 
+// The list of inCount numbers at inIndex into outValues -> false when it is not one
+static bool EEModUINumbers(lua_State* inState, int inIndex, float* outValues, int inCount)
+{
+    if (!lua_istable(inState, inIndex) || (int)lua_rawlen(inState, inIndex) != inCount)
+        return false;
+    for (int i = 0; i < inCount; i++) {
+        const int theType = lua_rawgeti(inState, inIndex, i + 1);
+        outValues[i] = (float)lua_tonumber(inState, -1);
+        lua_pop(inState, 1);
+        if (theType != LUA_TNUMBER)
+            return false;
+    }
+    return true;
+}
+
 // The numbers {a, b, ...} of the table at the top of the stack's field inField into outValues (inCount of them; none:
 // left as they are)
 static void EEModUIArtNumbers(lua_State* inState, const char* inField, float* outValues, int inCount,
                               const char* inWhat, const char* inName)
 {
     lua_getfield(inState, -1, inField);
-    if (!lua_isnil(inState, -1)) {
-        if (!lua_istable(inState, -1) || (int)lua_rawlen(inState, -1) != inCount)
-            luaL_error(inState, "%s(\"%s\"): a layer's %s is %d numbers", inWhat, inName, inField, inCount);
-        for (int i = 0; i < inCount; i++) {
-            lua_rawgeti(inState, -1, i + 1);
-            if (!lua_isnumber(inState, -1))
-                luaL_error(inState, "%s(\"%s\"): a layer's %s is %d numbers", inWhat, inName, inField, inCount);
-            outValues[i] = (float)lua_tonumber(inState, -1);
-            lua_pop(inState, 1);
-        }
-    }
+    if (!lua_isnil(inState, -1) && !EEModUINumbers(inState, lua_gettop(inState), outValues, inCount))
+        luaL_error(inState, "%s(\"%s\"): a layer's %s is %d numbers", inWhat, inName, inField, inCount);
     lua_pop(inState, 1);
+}
+
+// Whether the table at the top of the stack has the field inField
+static bool EEModUIHasField(lua_State* inState, const char* inField)
+{
+    const bool theHas = lua_getfield(inState, -1, inField) != LUA_TNIL;
+    lua_pop(inState, 1);
+    return theHas;
+}
+
+// A texture's name as the game's rows give it ("textures\\name"): a name alone is in the textures folder
+static std::string EEModUITexturePath(const char* inName)
+{
+    static const char kFolder[] = "textures\\";
+    if (PlatStrNICmp(inName, kFolder, sizeof(kFolder) - 1) == 0)
+        return inName;
+    return std::string(kFolder) + inName;
 }
 
 // The number of the table at the top of the stack's field inField, if it has one
@@ -2158,19 +2193,18 @@ static void EEModUIArtString(lua_State* inState, const char* inField, std::strin
 {
     lua_getfield(inState, -1, inField);
     if (!lua_isnil(inState, -1)) {
-        if (lua_type(inState, -1) != LUA_TSTRING && !lua_isnumber(inState, -1))
+        if (lua_type(inState, -1) != LUA_TSTRING && lua_type(inState, -1) != LUA_TNUMBER)
             luaL_error(inState, "%s(\"%s\"): a layer's %s is a text", inWhat, inName, inField);
         outValue = lua_tostring(inState, -1);
     }
     lua_pop(inState, 1);
 }
 
-// The layers of art {{texture = "textures\\x", rect = {l, t, r, b}, at = {x, y}, size = {w, h}, ...}, ...} at inIndex
+// The layers of art {{texture = "name", rect = {l, t, r, b}, at = {x, y}, size = {w, h}, ...}, ...} at inIndex
 // (include/ee/EEModUI.h: EEModUIArtLayer). A layer names a texture and its rectangle, or a picture (as ee.ui.picture
 // takes one), or is a text (text = "...", in its color) or an area (area = "name", its size; tip = "..." shown under
 // the pointer); at is where its top left goes in the control (none: its top left); size its width and height (none:
-// the rectangle's). Optional: name (for ee.ui.fill), part (for ee.ui.art), color {r, g, b}, opacity, saturation, fill,
-// round
+// the rectangle's). Optional: name (for ee.ui.fill), color {r, g, b}, opacity, saturation, fill, round
 static std::vector<EEModUIArtLayer> EEModUIArtLayers(lua_State* inState, int inIndex, const char* inWhat,
                                                      const char* inName)
 {
@@ -2185,47 +2219,33 @@ static std::vector<EEModUIArtLayer> EEModUIArtLayers(lua_State* inState, int inI
         if (!lua_istable(inState, -1))
             luaL_error(inState, "%s(\"%s\"): art is a list of layers, each a table", inWhat, inName);
         EEModUIArtLayer theLayer;
-        lua_getfield(inState, -1, "name");
-        if (lua_type(inState, -1) == LUA_TSTRING)
-            theLayer.mName = lua_tostring(inState, -1);
-        lua_pop(inState, 1);
-        EEModUIArtString(inState, "part", theLayer.mPart, inWhat, inName);
+        EEModUIArtString(inState, "name", theLayer.mName, inWhat, inName);
         EEModUIArtString(inState, "text", theLayer.mText, inWhat, inName);
         EEModUIArtString(inState, "area", theLayer.mArea, inWhat, inName);
         EEModUIArtString(inState, "tip", theLayer.mTip, inWhat, inName);
-        const bool theIsDrawn = theLayer.mText.empty() && theLayer.mArea.empty();
-        lua_getfield(inState, -1, "picture");
-        if (!lua_isnil(inState, -1) && theIsDrawn)
-            theLayer.mButton = EEModUIButtonOf(inState, lua_gettop(inState), inWhat, inName);
-        lua_pop(inState, 1);
-        lua_getfield(inState, -1, "texture");
-        if (lua_type(inState, -1) == LUA_TSTRING)
-            theLayer.mTexture = lua_tostring(inState, -1);
-        else if (theLayer.mButton < 0 && theIsDrawn)
-            luaL_error(inState, "%s(\"%s\"): a layer names its texture (texture = \"textures\\\\name\"), a picture, "
-                       "a text or an area", inWhat, inName);
-        lua_pop(inState, 1);
-        if (!theLayer.mArea.empty()) {
-            lua_getfield(inState, -1, "size");
-            const bool theHasSize = !lua_isnil(inState, -1);
-            lua_pop(inState, 1);
-            if (!theHasSize)
-                luaL_error(inState, "%s(\"%s\"): an area has its size, {width, height}", inWhat, inName);
-        } else if (theIsDrawn && theLayer.mButton < 0) {
-            lua_getfield(inState, -1, "rect");
-            const bool theHasRect = !lua_isnil(inState, -1);
-            lua_pop(inState, 1);
-            if (!theHasRect)
-                luaL_error(inState, "%s(\"%s\"): a layer of a texture has its rect, {left, top, right, bottom}",
-                           inWhat, inName);
+        std::string theTexture;
+        EEModUIArtString(inState, "texture", theTexture, inWhat, inName);
+        const bool theHasPicture = EEModUIHasField(inState, "picture");
+        const int theKinds = !theLayer.mText.empty() + !theLayer.mArea.empty() + !theTexture.empty() + theHasPicture;
+        if (theKinds != 1)
+            luaL_error(inState, "%s(\"%s\"): a layer is one of a texture (texture = \"name\"), a picture, a text or an "
+                       "area", inWhat, inName);
+        const char* theNeeds = NULL;
+        if (!theTexture.empty()) {
+            theLayer.mTexture = EEModUITexturePath(theTexture.c_str());
+            if (!EEModUIHasField(inState, "rect"))
+                theNeeds = "a layer of a texture has its rect, {left, top, right, bottom}";
             EEModUIArtNumbers(inState, "rect", theLayer.mRect, 4, inWhat, inName);
-        } else if (theIsDrawn) {
-            lua_getfield(inState, -1, "size");
-            const bool theHasSize = !lua_isnil(inState, -1);
+        } else if (theHasPicture) {
+            lua_getfield(inState, -1, "picture");
+            theLayer.mButton = EEModUIButtonOf(inState, lua_gettop(inState), inWhat, inName);
             lua_pop(inState, 1);
-            if (!theHasSize)
-                luaL_error(inState, "%s(\"%s\"): a layer of a picture has its size, {width, height}", inWhat, inName);
-        }
+            if (!EEModUIHasField(inState, "size"))
+                theNeeds = "a layer of a picture has its size, {width, height}";
+        } else if (!theLayer.mArea.empty() && !EEModUIHasField(inState, "size"))
+            theNeeds = "an area has its size, {width, height}";
+        if (theNeeds != NULL)
+            luaL_error(inState, "%s(\"%s\"): %s", inWhat, inName, theNeeds);
         EEModUIArtNumbers(inState, "at", theLayer.mAt, 2, inWhat, inName);
         EEModUIArtNumbers(inState, "size", theLayer.mSize, 2, inWhat, inName);
         EEModUIArtNumbers(inState, "color", theLayer.mColor, 3, inWhat, inName);
@@ -2298,22 +2318,21 @@ static int EEModScript_UIControl(lua_State* inState)
     return 0;
 }
 
-// ee.ui.on("Control or form", "click", function(name, what) ... end): a handler of a control's event or a form's
-// ("open", "close", "command": a command of the mod has run, "tick": the game ran a tick while the form is open), run
-// on this machine's interface when it comes. Its event is written once every script has run, so
-// the control or form may be made after it
+// ee.ui.on("Control or form", "click", function(name, what, value) ... end): a handler of a control's event or a
+// form's ("open", "close", "command": a command of the mod has run, "tick": the game ran a tick while the form is
+// open), run on this machine's interface when it comes. value: an art control's "click", the area clicked (nil: the
+// control outside its areas); a slider's "changed", its value; else nil. Its event is written once every script has
+// run, so the control or form may be made after it
 static int EEModScript_UIOn(lua_State* inState)
 {
     const char* theTarget = luaL_checkstring(inState, 1);
     const char* theWhat = luaL_checkstring(inState, 2);
     luaL_checktype(inState, 3, LUA_TFUNCTION);
-    if (!EEModScriptIsFirstRun())
-        return luaL_error(inState, "ee.ui.on(\"%s\", \"%s\") from a handler: a mod asks for its events while its "
-                          "scripts first run", theTarget, theWhat);
+    EEModCheckFirstRun(inState, "ee.ui.on");
     EEModUIHandler theHandler;
     std::string theError;
     if (!EEModUIFindTrigger(theWhat, theHandler.mIsForm, theHandler.mTrigger, theError))
-        return luaL_error(inState, "ee.ui.on(\"%s\"): %s", theTarget, theError.c_str());
+        return luaL_error(inState, "ee.ui.on(\"%s\", \"%s\"): %s", theTarget, theWhat, theError.c_str());
     if (strcmp(theWhat, "command") == 0 && !sRunningMod->mIsSimulation)
         return luaL_error(inState, "ee.ui.on(\"%s\", \"command\"): a cosmetic mod has no commands (ee.command): "
                           "Kind = simulation in its mod.ini", theTarget);
@@ -2327,24 +2346,33 @@ static int EEModScript_UIOn(lua_State* inState)
     return 0;
 }
 
+// What an ee.ui function that changes the screen gives back: true when done; false when its form is not open
+// (outError empty); a Lua error with outError
+static int EEModUIAnswer(lua_State* inState, bool inDone, const std::string& inError, const char* inWhat,
+                         const char* inName)
+{
+    if (!inDone && !inError.empty())
+        return luaL_error(inState, "%s(\"%s\"): %s", inWhat, inName, inError.c_str());
+    lua_pushboolean(inState, inDone);
+    return 1;
+}
+
+// ee.ui.open("Form"): the form shown over the screens open -> true
 static int EEModScript_UIOpen(lua_State* inState)
 {
     const char* theForm = luaL_checkstring(inState, 1);
     EEModCheckUIHandler(inState, "ee.ui.open");
     std::string theError;
-    if (!EEModUIOpen(theForm, theError))
-        return luaL_error(inState, "ee.ui.open(\"%s\"): %s", theForm, theError.c_str());
-    return 0;
+    return EEModUIAnswer(inState, EEModUIOpen(theForm, theError), theError, "ee.ui.open", theForm);
 }
 
+// ee.ui.close("Form"): the form closed -> true, false when it is not the one in front
 static int EEModScript_UIClose(lua_State* inState)
 {
     const char* theForm = luaL_checkstring(inState, 1);
     EEModCheckUIHandler(inState, "ee.ui.close");
     std::string theError;
-    if (!EEModUIClose(theForm, theError))
-        return luaL_error(inState, "ee.ui.close(\"%s\"): %s", theForm, theError.c_str());
-    return 0;
+    return EEModUIAnswer(inState, EEModUIClose(theForm, theError), theError, "ee.ui.close", theForm);
 }
 
 // The switch an ee.ui function takes at inIndex: true, false, or left out for true (shown, blinking, on, raised)
@@ -2361,11 +2389,8 @@ static int EEModScript_UISwitchControl(lua_State* inState, const char* inWhat,
     const char* theControl = luaL_checkstring(inState, 1);
     EEModCheckUIHandler(inState, inWhat);
     std::string theError;
-    const bool theDone = inSwitch(theControl, EEModUISwitch(inState, 2), theError);
-    if (!theDone && !theError.empty())
-        return luaL_error(inState, "%s(\"%s\"): %s", inWhat, theControl, theError.c_str());
-    lua_pushboolean(inState, theDone);
-    return 1;
+    return EEModUIAnswer(inState, inSwitch(theControl, EEModUISwitch(inState, 2), theError), theError, inWhat,
+                         theControl);
 }
 
 static int EEModScript_UIShow(lua_State* inState)
@@ -2389,6 +2414,13 @@ static std::string EEModScript_UIFormatted(lua_State* inState, int inIndex, cons
         if (lua_type(inState, i) != LUA_TSTRING && lua_type(inState, i) != LUA_TNUMBER)
             luaL_error(inState, "%s(\"%s\"): a value filled into a text is a text or a number, not a %s", inWhat,
                        theKey, luaL_typename(inState, i));
+        // (a number that is whole shows as one: 2, not 2.0)
+        const lua_Number theNumber = lua_tonumber(inState, i);
+        if (lua_type(inState, i) == LUA_TNUMBER && !lua_isinteger(inState, i) && theNumber == std::floor(theNumber)
+            && std::fabs(theNumber) < 1e15) {
+            theValues.push_back(std::to_string((long long)theNumber));
+            continue;
+        }
         size_t theLength = 0;
         const char* theValue = luaL_tolstring(inState, i, &theLength);
         theValues.push_back(std::string(theValue, theLength));
@@ -2408,11 +2440,7 @@ static int EEModScript_UIText(lua_State* inState)
     EEModCheckUIHandler(inState, "ee.ui.text");
     const std::string theText = EEModScript_UIFormatted(inState, 2, "ee.ui.text");
     std::string theError;
-    const bool theDone = EEModUISetText(theControl, theText, theError);
-    if (!theDone && !theError.empty())
-        return luaL_error(inState, "ee.ui.text(\"%s\"): %s", theControl, theError.c_str());
-    lua_pushboolean(inState, theDone);
-    return 1;
+    return EEModUIAnswer(inState, EEModUISetText(theControl, theText, theError), theError, "ee.ui.text", theControl);
 }
 
 // ee.ui.format("key", ...): the string of that key in the player's language with the values filled in, a text to
@@ -2425,25 +2453,30 @@ static int EEModScript_UIFormat(lua_State* inState)
     return 1;
 }
 
-// ee.ui.group("Form", 1, true): a group of the form's controls switched on or off (EEModUIGroup)
+// ee.ui.group("Form", 1, true): a group of the form's controls switched on or off (EEModUIGroup) -> true
 static int EEModScript_UIGroup(lua_State* inState)
 {
     const char* theForm = luaL_checkstring(inState, 1);
     const lua_Integer theGroup = luaL_checkinteger(inState, 2);
     EEModCheckUIHandler(inState, "ee.ui.group");
+    if (theGroup < 0 || theGroup > INT32_MAX)
+        return luaL_error(inState, "ee.ui.group(\"%s\"): a group is 0 or above", theForm);
     std::string theError;
-    if (!EEModUIGroup(theForm, (long)theGroup, EEModUISwitch(inState, 3), theError))
-        return luaL_error(inState, "ee.ui.group(\"%s\", %d): %s", theForm, (int)theGroup, theError.c_str());
-    return 0;
+    return EEModUIAnswer(inState, EEModUIGroup(theForm, (long)theGroup, EEModUISwitch(inState, 3), theError),
+                         theError, "ee.ui.group", theForm);
 }
 
 // The button whose picture the value at inIndex names: a unit's, a technology's (its mButton) or a button's (its row or
 // its number)
 static long EEModUIButtonOf(lua_State* inState, int inIndex, const char* inWhat, const char* inName)
 {
-    if (lua_type(inState, inIndex) == LUA_TNUMBER)
-        return (long)luaL_checkinteger(inState, inIndex);
-    EEModScriptRow* theRow = (EEModScriptRow*)luaL_checkudata(inState, inIndex, kRowType);
+    if (lua_isinteger(inState, inIndex) && lua_tointeger(inState, inIndex) >= 0
+        && lua_tointeger(inState, inIndex) <= INT32_MAX)
+        return (long)lua_tointeger(inState, inIndex);
+    EEModScriptRow* theRow = (EEModScriptRow*)luaL_testudata(inState, inIndex, kRowType);
+    if (theRow == NULL)
+        luaL_error(inState, "%s(\"%s\"): a picture is a unit, a technology, a button or a button's number", inWhat,
+                   inName);
     const long theIndex = EEModCheckRow(inState, theRow->mTable, theRow->mSerial);
     const std::string& theTable = theRow->mTable->GetName();
     if (PlatStrICmp(theTable.c_str(), "dbbuttons") == 0)
@@ -2464,44 +2497,41 @@ static int EEModScript_UIPicture(lua_State* inState)
     EEModCheckUIHandler(inState, "ee.ui.picture");
     const long theButton = EEModUIButtonOf(inState, 2, "ee.ui.picture", theControl);
     std::string theError;
-    const bool theDone = EEModUIPicture(theControl, theButton, theError);
-    if (!theDone && !theError.empty())
-        return luaL_error(inState, "ee.ui.picture(\"%s\"): %s", theControl, theError.c_str());
-    lua_pushboolean(inState, theDone);
-    return 1;
+    return EEModUIAnswer(inState, EEModUIPicture(theControl, theButton, theError), theError, "ee.ui.picture", theControl);
 }
 
 // ee.ui.art("Control", {layer, ...}, "part"): an art control's layers replaced (as ee.ui.control's art): all of them,
-// or with a part only that part's (the new ones in its place: what is drawn over what stays) -> true, false when its
-// form is not open
+// or with a part only that part's (the new ones in its place, else after the rest: drawn over what is before it)
+// -> true, false when its form is not open. The art's options (pixels, wheel) are the control's, given once by
+// ee.ui.control
 static int EEModScript_UIArt(lua_State* inState)
 {
     const char* theControl = luaL_checkstring(inState, 1);
     const char* thePart = luaL_optstring(inState, 3, "");
     EEModCheckUIHandler(inState, "ee.ui.art");
+    luaL_checktype(inState, 2, LUA_TTABLE);
+    lua_pushvalue(inState, 2);
+    if (EEModUIHasField(inState, "pixels") || EEModUIHasField(inState, "wheel"))
+        return luaL_error(inState, "ee.ui.art(\"%s\"): pixels and wheel are the control's, given by ee.ui.control",
+                          theControl);
+    lua_pop(inState, 1);
     const std::vector<EEModUIArtLayer> theLayers = EEModUIArtLayers(inState, 2, "ee.ui.art", theControl);
     std::string theError;
-    const bool theDone = EEModUISetArt(theControl, theLayers, thePart, theError);
-    if (!theDone && !theError.empty())
-        return luaL_error(inState, "ee.ui.art(\"%s\"): %s", theControl, theError.c_str());
-    lua_pushboolean(inState, theDone);
-    return 1;
+    return EEModUIAnswer(inState, EEModUISetArt(theControl, theLayers, thePart, theError), theError, "ee.ui.art", theControl);
 }
 
-// ee.ui.fill("Control", "layer", 0.4): the part of an art control's layer of that name drawn, from its left, the art's
-// right end at its edge (a bar's tip goes with it) -> true, false when its form is not open
+// ee.ui.fill("Control", "layer", 0.4, "part"): the part of an art control's layer of that name drawn, from its left,
+// the art's right end at its edge (a bar's tip goes with it); the layers of that name in the part given (ee.ui.art),
+// or in the whole art -> true, false when its form is not open
 static int EEModScript_UIFill(lua_State* inState)
 {
     const char* theControl = luaL_checkstring(inState, 1);
     const char* theLayer = luaL_checkstring(inState, 2);
     const float theFill = (float)luaL_checknumber(inState, 3);
+    const char* thePart = luaL_optstring(inState, 4, "");
     EEModCheckUIHandler(inState, "ee.ui.fill");
     std::string theError;
-    const bool theDone = EEModUIFill(theControl, theLayer, theFill, theError);
-    if (!theDone && !theError.empty())
-        return luaL_error(inState, "ee.ui.fill(\"%s\"): %s", theControl, theError.c_str());
-    lua_pushboolean(inState, theDone);
-    return 1;
+    return EEModUIAnswer(inState, EEModUIFill(theControl, theLayer, thePart, theFill, theError), theError, "ee.ui.fill", theControl);
 }
 
 // ee.ui.tint("Control", {r, g, b}, saturation): an art control's colour multiplied (nil: as it is) and its saturation
@@ -2511,27 +2541,15 @@ static int EEModScript_UITint(lua_State* inState)
     const char* theControl = luaL_checkstring(inState, 1);
     EEModCheckUIHandler(inState, "ee.ui.tint");
     float theColor[3] = {1.0f, 1.0f, 1.0f};
-    if (!lua_isnoneornil(inState, 2)) {
-        luaL_checktype(inState, 2, LUA_TTABLE);
-        for (int i = 0; i < 3; i++) {
-            lua_rawgeti(inState, 2, i + 1);
-            if (!lua_isnumber(inState, -1))
-                return luaL_error(inState, "ee.ui.tint(\"%s\"): the colour is {r, g, b}, 0 .. 1", theControl);
-            theColor[i] = (float)lua_tonumber(inState, -1);
-            lua_pop(inState, 1);
-        }
-    }
+    if (!lua_isnoneornil(inState, 2) && !EEModUINumbers(inState, 2, theColor, 3))
+        return luaL_error(inState, "ee.ui.tint(\"%s\"): the colour is {r, g, b}, 0 .. 1", theControl);
     const float theSaturation = (float)luaL_optnumber(inState, 3, 1.0);
     std::string theError;
-    const bool theDone = EEModUITint(theControl, theColor, theSaturation, theError);
-    if (!theDone && !theError.empty())
-        return luaL_error(inState, "ee.ui.tint(\"%s\"): %s", theControl, theError.c_str());
-    lua_pushboolean(inState, theDone);
-    return 1;
+    return EEModUIAnswer(inState, EEModUITint(theControl, theColor, theSaturation, theError), theError, "ee.ui.tint", theControl);
 }
 
-// ee.ui.scroll("Control", x, y): an art control's layers moved left by x and up by y (its layers' units) -> true,
-// false when its form is not open
+// ee.ui.scroll("Control", x, y): an art control's layers moved left by x and up by y (its layers' units; y left out:
+// 0) -> true, false when its form is not open
 static int EEModScript_UIScroll(lua_State* inState)
 {
     const char* theControl = luaL_checkstring(inState, 1);
@@ -2539,11 +2557,7 @@ static int EEModScript_UIScroll(lua_State* inState)
     const float theY = (float)luaL_optnumber(inState, 3, 0.0);
     EEModCheckUIHandler(inState, "ee.ui.scroll");
     std::string theError;
-    const bool theDone = EEModUIScroll(theControl, theX, theY, theError);
-    if (!theDone && !theError.empty())
-        return luaL_error(inState, "ee.ui.scroll(\"%s\"): %s", theControl, theError.c_str());
-    lua_pushboolean(inState, theDone);
-    return 1;
+    return EEModUIAnswer(inState, EEModUIScroll(theControl, theX, theY, theError), theError, "ee.ui.scroll", theControl);
 }
 
 // ee.ui.size("Control"): an art control's width and height in its layers' units, nil when its form is not open
@@ -2564,24 +2578,8 @@ static int EEModScript_UISize(lua_State* inState)
     return 2;
 }
 
-// ee.ui.area("Control"): the area of an art control last clicked (its "click" handler asks), nil when none or its
-// form is not open
-static int EEModScript_UIArea(lua_State* inState)
-{
-    const char* theControl = luaL_checkstring(inState, 1);
-    EEModCheckUIHandler(inState, "ee.ui.area");
-    std::string theError, theArea;
-    if (!EEModUIArea(theControl, theArea, theError) && !theError.empty())
-        return luaL_error(inState, "ee.ui.area(\"%s\"): %s", theControl, theError.c_str());
-    if (theArea.empty())
-        lua_pushnil(inState);
-    else
-        lua_pushstring(inState, theArea.c_str());
-    return 1;
-}
-
-// ee.ui.range("Slider", min, max, value, step): a slider's range, its value, and what a page or a turn of the mouse
-// wheel moves it (none: 1) -> true, false when its form is not open
+// ee.ui.range("Slider", min, max, value, step): a slider's range, its value (none: min), and what a page or a turn of
+// the mouse wheel moves it (none: 1) -> true, false when its form is not open
 static int EEModScript_UIRange(lua_State* inState)
 {
     const char* theControl = luaL_checkstring(inState, 1);
@@ -2590,14 +2588,13 @@ static int EEModScript_UIRange(lua_State* inState)
     const lua_Integer theValue = luaL_optinteger(inState, 4, theMin);
     const lua_Integer theStep = luaL_optinteger(inState, 5, 1);
     EEModCheckUIHandler(inState, "ee.ui.range");
-    if (theMin < 0)
-        return luaL_error(inState, "ee.ui.range(\"%s\"): a slider's range starts at 0 or above", theControl);
+    if (theMin < 0 || theMax < theMin || theMax > INT32_MAX)
+        return luaL_error(inState, "ee.ui.range(\"%s\"): a slider's range is min .. max, 0 <= min <= max <= 2147483647",
+                          theControl);
+    if (theValue < theMin || theValue > theMax || theStep < 1 || theStep > INT32_MAX)
+        return luaL_error(inState, "ee.ui.range(\"%s\"): its value is in its range, its step 1 or more", theControl);
     std::string theError;
-    const bool theDone = EEModUIRange(theControl, (long)theMin, (long)theMax, (long)theValue, (long)theStep, theError);
-    if (!theDone && !theError.empty())
-        return luaL_error(inState, "ee.ui.range(\"%s\"): %s", theControl, theError.c_str());
-    lua_pushboolean(inState, theDone);
-    return 1;
+    return EEModUIAnswer(inState, EEModUIRange(theControl, (long)theMin, (long)theMax, (long)theValue, (long)theStep, theError), theError, "ee.ui.range", theControl);
 }
 
 // ee.ui.value("Slider"): a slider's value, nil when its form is not open
@@ -2630,28 +2627,26 @@ static int EEModScript_UIAge(lua_State* inState)
     return 1;
 }
 
-// The rectangle {left, top, right, bottom} of the field inField of the table inTable into the block inBlock's fields
-// inPrefix_left ... (none given: inDefault's, the field of that name)
+// The rectangle {left, top, right, bottom} of the field inField of the table inTable (none given: of inDefault, when
+// one is given) into the block inBlock's fields inPrefix_left ...
 static void EEModUILineRect(lua_State* inState, const char* inWhat, const char* inName, int inTable,
                             const char* inField, const char* inDefault, int inBlock, const char* inPrefix)
 {
     static const char* const kSides[4] = {"left", "top", "right", "bottom"};
-    lua_getfield(inState, inTable, inField);
-    if (lua_isnil(inState, -1)) {
+    if (lua_getfield(inState, inTable, inField) == LUA_TNIL && inDefault != NULL) {
         lua_pop(inState, 1);
         lua_getfield(inState, inTable, inDefault);
     }
-    if (!lua_istable(inState, -1))
-        luaL_error(inState, "%s(\"%s\"): %s is the picture's place on its art, {left, top, right, bottom}", inWhat,
-                   inName, inField);
+    float theRect[4];
+    if (!EEModUINumbers(inState, lua_gettop(inState), theRect, 4))
+        luaL_error(inState, "%s(\"%s\"): %s is the picture's place on its art, {left, top, right, bottom}, in pixels",
+                   inWhat, inName, inField);
+    lua_pop(inState, 1);
     for (int theSide = 0; theSide < 4; theSide++) {
-        lua_rawgeti(inState, -1, theSide + 1);
-        if (!lua_isinteger(inState, -1))
-            luaL_error(inState, "%s(\"%s\"): %s is {left, top, right, bottom}, in pixels", inWhat, inName, inField);
         const std::string theField = std::string(inPrefix) + "_" + kSides[theSide];
+        lua_pushinteger(inState, (lua_Integer)theRect[theSide]);
         lua_setfield(inState, inBlock, theField.c_str());
     }
-    lua_pop(inState, 1);
 }
 
 // ee.ui.alert / ee.ui.top_button: a control of the mod's in a line of the HUD (inLine), a copy of the game's last in
@@ -2669,16 +2664,16 @@ static int EEModScript_UILine(lua_State* inState, const char* inWhat, long inLin
     lua_setfield(inState, theBlock, kBasedOn);
     lua_getfield(inState, 2, "art");
     if (lua_type(inState, -1) == LUA_TSTRING) {
-        const std::string theArt = std::string("textures\\") + lua_tostring(inState, -1);
+        const std::string theArt = EEModUITexturePath(lua_tostring(inState, -1));
         lua_getfield(inState, 2, "pressed_art");
         const std::string thePressed = lua_type(inState, -1) == LUA_TSTRING
-            ? std::string("textures\\") + lua_tostring(inState, -1) : theArt;
+            ? EEModUITexturePath(lua_tostring(inState, -1)) : theArt;
         lua_pop(inState, 1);
         lua_pushstring(inState, theArt.c_str());
         lua_setfield(inState, theBlock, "normal_file_name");
         lua_pushstring(inState, thePressed.c_str());
         lua_setfield(inState, theBlock, "pressed_file_name");
-        EEModUILineRect(inState, inWhat, theName, 2, "rect", "rect", theBlock, "normal");
+        EEModUILineRect(inState, inWhat, theName, 2, "rect", NULL, theBlock, "normal");
         EEModUILineRect(inState, inWhat, theName, 2, "pressed_rect", "rect", theBlock, "pressed");
     } else if (!lua_isnil(inState, -1) || inLine == kModUIAlert)
         return luaL_error(inState, "%s(\"%s\"): art names the texture it shows", inWhat, theName);
@@ -2714,15 +2709,14 @@ static int EEModScript_UITopButton(lua_State* inState)
     return EEModScript_UILine(inState, "ee.ui.top_button", kModUITopButton);
 }
 
-// ee.ui.raise("Alert", on): an alert of ee.ui.alert raised (on, or none given: shown, blinking) or not (hidden)
+// ee.ui.raise("Alert", on): an alert of ee.ui.alert raised (on, or none given: shown, blinking) or not (hidden) -> true
 static int EEModScript_UIRaise(lua_State* inState)
 {
     const char* theAlert = luaL_checkstring(inState, 1);
     EEModCheckUIHandler(inState, "ee.ui.raise");
     std::string theError;
-    if (!EEModUIRaise(theAlert, EEModUISwitch(inState, 2), theError))
-        return luaL_error(inState, "ee.ui.raise(\"%s\"): %s", theAlert, theError.c_str());
-    return 0;
+    return EEModUIAnswer(inState, EEModUIRaise(theAlert, EEModUISwitch(inState, 2), theError), theError, "ee.ui.raise",
+                         theAlert);
 }
 
 // ee.ui.send("name", ...): this machine's player sends the mod's command "name" with up to five values, each a whole
@@ -2773,7 +2767,7 @@ static int EEModScript_UISend(lua_State* inState)
 }
 
 // ee.ui.show_item("resources", "iron", false): an item of a list of the HUD shown or hidden on this machine's screen,
-// the rest closing up (EEModUIShowItem). The third argument left out: shown
+// the rest closing up (EEModUIShowItem). The third argument left out: shown -> true
 static int EEModScript_UIShowItem(lua_State* inState)
 {
     const char* theList = luaL_checkstring(inState, 1);
@@ -2782,7 +2776,8 @@ static int EEModScript_UIShowItem(lua_State* inState)
     std::string theError;
     if (!EEModUIShowItem(theList, theItem, EEModUISwitch(inState, 3), theError))
         return luaL_error(inState, "ee.ui.show_item(\"%s\", \"%s\"): %s", theList, theItem, theError.c_str());
-    return 0;
+    lua_pushboolean(inState, 1);
+    return 1;
 }
 
 // ee.ui.player(): the number of the player this machine watches, nil when no game is in play
@@ -2815,7 +2810,6 @@ static const luaL_Reg kUIFunctions[] = {
     {"age", EEModScript_UIAge},
     {"scroll", EEModScript_UIScroll},
     {"size", EEModScript_UISize},
-    {"area", EEModScript_UIArea},
     {"range", EEModScript_UIRange},
     {"value", EEModScript_UIValue},
     {"alert", EEModScript_UIAlert},
@@ -4278,6 +4272,8 @@ static lua_State* EEModNewState(const EEMod& inMod)
         EEModScriptKind* theKind = (EEModScriptKind*)lua_newuserdatauv(theState, sizeof(EEModScriptKind), 0);
         theKind->mKind = i;
         luaL_setmetatable(theState, kKindType);
+        lua_pushvalue(theState, -1);   // (kept for ee.ui too, whatever the mod's globals become)
+        lua_setfield(theState, LUA_REGISTRYINDEX, (std::string(kKindRegistry) + kKinds[i].mWord).c_str());
         lua_setglobal(theState, kKinds[i].mWord);
     }
     luaL_newmetatable(theState, kUnmadeType);

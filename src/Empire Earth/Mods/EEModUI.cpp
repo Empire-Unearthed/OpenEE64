@@ -66,6 +66,7 @@
 #include "ee/EEButtonObject.h"
 #include "ee/EEUserInterface.h"
 #include "ee/EEUIManager.h"
+#include "ee/EEUIFMainGame.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModUI.h"
 #include "ee/EEModCommands.h"
@@ -148,9 +149,7 @@ unsigned long EEModUIAddHandler(const EEModUIHandler& inHandler)
 }
 
 static void EEModUIClearLines();
-
 static void EEModUIClearLists();
-
 static void EEModUIClearArt();
 
 void EEModUIClearHandlers()
@@ -163,11 +162,6 @@ void EEModUIClearHandlers()
 
 // ---- the tables
 
-static EEModTable* EEModUITable(const char* inName, std::string& outError)
-{
-    return gModDatabase.GetTable(inName, outError);
-}
-
 static bool EEModUIGet(EEModTable* inTable, long inRow, const char* inField, double& outValue, std::string& outError)
 {
     EEModValue theValue;
@@ -175,6 +169,13 @@ static bool EEModUIGet(EEModTable* inTable, long inRow, const char* inField, dou
         return false;
     outValue = theValue.mNumber;
     return true;
+}
+
+// A row's number that may be missing (a row without the field: false, no error)
+static bool EEModUITryGet(EEModTable* inTable, long inRow, const char* inField, double& outValue)
+{
+    std::string theError;
+    return EEModUIGet(inTable, inRow, inField, outValue, theError);
 }
 
 static bool EEModUISet(EEModTable* inTable, long inRow, const char* inField, double inValue, std::string& outError)
@@ -186,25 +187,21 @@ static bool EEModUISet(EEModTable* inTable, long inRow, const char* inField, dou
 static long EEModUIHighest(EEModTable* inTable, const char* inField, long inBelow)
 {
     long theHighest = -1;
-    std::string theError;
     for (long i = 0; i < inTable->GetRowCount(); i++) {
         double theValue;
-        if (EEModUIGet(inTable, i, inField, theValue, theError) && (inBelow <= 0 || theValue < inBelow))
+        if (EEModUITryGet(inTable, i, inField, theValue) && (inBelow <= 0 || theValue < inBelow))
             theHighest = (std::max)(theHighest, (long)theValue);
     }
     return theHighest;
 }
 
-// The Mods page's controls take their ids from here, after the scripts (Mods/EEModSettingsPage.cpp kFirstControlID): a
-// mod's new control takes the next id below
-static const long kModsPageControlIDs = 0x7e00;
 // A mod's new form takes an id from here, far above the game's own (39 the highest; ee/EEUIManager.h)
 static const long kFirstModFormID = 100;
 
 bool EEModUIPlaceControl(const std::string& inControl, const std::string& inForm, std::string& outError)
 {
-    EEModTable* theControls = EEModUITable("dbuicontrols", outError);
-    EEModTable* theForms = theControls != NULL ? EEModUITable("dbuiforms", outError) : NULL;
+    EEModTable* theControls = gModDatabase.GetTable("dbuicontrols", outError);
+    EEModTable* theForms = theControls != NULL ? gModDatabase.GetTable("dbuiforms", outError) : NULL;
     if (theForms == NULL)
         return false;
     const long theRow = theControls->FindRow(inControl);
@@ -228,10 +225,9 @@ bool EEModUIPlaceControl(const std::string& inControl, const std::string& inForm
     long theFormRow = -1;
     for (long i = 0; i < theForms->GetRowCount() && theFormRow < 0; i++) {
         double theID;
-        if (EEModUIGet(theForms, i, "mFormID", theID, outError) && theID == theFormID)
+        if (EEModUITryGet(theForms, i, "mFormID", theID) && theID == theFormID)
             theFormRow = i;
     }
-    outError.clear();   // (a row without the field is no form of that id)
     double theCount;
     if (theFormRow < 0 || !EEModUIGet(theForms, theFormRow, "mControlCount", theCount, outError)) {
         if (outError.empty())
@@ -255,12 +251,16 @@ bool EEModUIPlaceControl(const std::string& inControl, const std::string& inForm
     long thePlace = (long)theCount;
     for (long i = 0; i < theControls->GetRowCount(); i++) {
         double theOtherForm, theOtherPlace;
-        if (i != theRow && EEModUIGet(theControls, i, "mFormID", theOtherForm, outError) && theOtherForm == theFormID
-            && EEModUIGet(theControls, i, "mFormIndex", theOtherPlace, outError))
+        if (i != theRow && EEModUITryGet(theControls, i, "mFormID", theOtherForm) && theOtherForm == theFormID
+            && EEModUITryGet(theControls, i, "mFormIndex", theOtherPlace))
             thePlace = (std::max)(thePlace, (long)theOtherPlace + 1);
     }
-    const long theID = EEModUIHighest(theControls, "mID", kModsPageControlIDs) + 1;
-    outError.clear();
+    // its id: the next below the Mods page's
+    const long theID = EEModUIHighest(theControls, "mID", kModUIModsPageControlIDs) + 1;
+    if (theID >= kModUIModsPageControlIDs) {
+        outError = "no control id is free below the Mods page's";
+        return false;
+    }
     return EEModUISet(theControls, theRow, "mFormID", theFormID, outError) &&
            EEModUISet(theControls, theRow, "mFormIndex", (double)thePlace, outError) &&
            EEModUISet(theControls, theRow, "mID", (double)theID, outError) &&
@@ -269,8 +269,8 @@ bool EEModUIPlaceControl(const std::string& inControl, const std::string& inForm
 
 bool EEModUIMakeForm(const std::string& inForm, const std::string& inSource, std::string& outError)
 {
-    EEModTable* theForms = EEModUITable("dbuiforms", outError);
-    EEModTable* theBackgrounds = theForms != NULL ? EEModUITable("dbuiback", outError) : NULL;
+    EEModTable* theForms = gModDatabase.GetTable("dbuiforms", outError);
+    EEModTable* theBackgrounds = theForms != NULL ? gModDatabase.GetTable("dbuiback", outError) : NULL;
     if (theBackgrounds == NULL)
         return false;
     const long theRow = theForms->FindRow(inForm);
@@ -354,7 +354,7 @@ static void EEModUIPlaceLines()
     if (sLineControls.empty())
         return;
     std::string theError;
-    EEModTable* theControls = EEModUITable("dbuicontrols", theError);
+    EEModTable* theControls = gModDatabase.GetTable("dbuicontrols", theError);
     if (theControls == NULL)
         return;
     for (long theLine = 0; theLine < (long)(sizeof(kLines) / sizeof(kLines[0])); theLine++) {
@@ -593,12 +593,18 @@ static void EEModUIClearLists()
     sResourceStripCut = NULL;
 }
 
+// (by the thread that made the game ready: under the interface's lock, as the interface reads them)
 void EEModUIGameBegins()
 {
+    if (gUIManager != NULL)
+        gUIManager->LockUIForCopyData();
     for (unsigned long i = 0; i < kResourceItemCount; i++)
         sResourceHidden[i] = false;
+    sResourceStripCut = NULL;
     for (size_t i = 0; i < sLineControls.size(); i++)
         sLineControls[i].mRaised = false;
+    if (gUIManager != NULL)
+        gUIManager->UnlockUIForCopyData();
 }
 
 // ---- the events
@@ -609,13 +615,13 @@ void EEModUIGameBegins()
 // the mods ran. The main game form's open puts the alerts as they are raised (its controls are made anew each time).
 
 struct EEModUIEventGroup {
-    bool mIsForm;
-    double mOwner;                        // the control's id, the form's id
-    unsigned long mTrigger;
-    unsigned long mGameEvent;             // the game's own event id, 0 for none
-    bool mAlerts;                         // the main game form's open: the alerts put as raised
-    long mCommandGroup;                   // a form's open: the place of its "command" group, -1 for none
-    bool mLists;                          // the main game form's open: the HUD's lists laid out (below)
+    bool mIsForm = false;
+    double mOwner = 0;                    // the control's id, the form's id
+    unsigned long mTrigger = 0;
+    unsigned long mGameEvent = 0;         // the game's own event id, 0 for none
+    bool mAlerts = false;                 // the main game form's open: the alerts put as raised
+    long mCommandGroup = -1;              // a form's open: the place of its "command" group, -1 for none
+    bool mLists = false;                  // the main game form's open: the HUD's lists laid out (below)
     std::vector<unsigned long> mHandlers; // places in sHandlers
     std::vector<unsigned long> mSeen;     // a "command" group's, by handler: its mod's count of commands when it last
                                           // ran (or its form last opened)
@@ -632,10 +638,6 @@ static EEModUIEventGroup& EEModUIGroupFor(bool inIsForm, double inOwner, unsigne
     theGroup.mIsForm = inIsForm;
     theGroup.mOwner = inOwner;
     theGroup.mTrigger = inTrigger;
-    theGroup.mGameEvent = 0;
-    theGroup.mAlerts = false;
-    theGroup.mCommandGroup = -1;
-    theGroup.mLists = false;
     sGroups.push_back(theGroup);
     return sGroups.back();
 }
@@ -643,7 +645,7 @@ static EEModUIEventGroup& EEModUIGroupFor(bool inIsForm, double inOwner, unsigne
 // The id of the control or form a handler's label names
 static bool EEModUIOwner(const EEModUIHandler& inHandler, double& outOwner, std::string& outError)
 {
-    EEModTable* theOwners = EEModUITable(inHandler.mIsForm ? "dbuiforms" : "dbuicontrols", outError);
+    EEModTable* theOwners = gModDatabase.GetTable(inHandler.mIsForm ? "dbuiforms" : "dbuicontrols", outError);
     if (theOwners == NULL)
         return false;
     const long theRow = theOwners->FindRow(inHandler.mTarget);
@@ -658,20 +660,19 @@ static bool EEModUIOwner(const EEModUIHandler& inHandler, double& outOwner, std:
 // The group's event row: the game's own row of that owner and trigger, named ours now, or a new one
 static bool EEModUIWriteGroup(EEModUIEventGroup& ioGroup, unsigned long inPlace, std::string& outError)
 {
-    EEModTable* theEvents = EEModUITable(ioGroup.mIsForm ? "dbuiformevents" : "dbuicontrolevents", outError);
+    EEModTable* theEvents = gModDatabase.GetTable(ioGroup.mIsForm ? "dbuiformevents" : "dbuicontrolevents", outError);
     if (theEvents == NULL)
         return false;
     const double theOurs = (double)(kModUIEventFirst + (long)inPlace);
     for (long i = 0; i < theEvents->GetRowCount(); i++) {
         double theOwner, theType, theID;
-        if (EEModUIGet(theEvents, i, "mOwnerID", theOwner, outError) && theOwner == ioGroup.mOwner
-            && EEModUIGet(theEvents, i, "mEventType", theType, outError) && (unsigned long)theType == ioGroup.mTrigger
-            && EEModUIGet(theEvents, i, "mEventID", theID, outError) && theID < (double)kModUIEventFirst) {
+        if (EEModUITryGet(theEvents, i, "mOwnerID", theOwner) && theOwner == ioGroup.mOwner
+            && EEModUITryGet(theEvents, i, "mEventType", theType) && (unsigned long)theType == ioGroup.mTrigger
+            && EEModUITryGet(theEvents, i, "mEventID", theID) && theID < (double)kModUIEventFirst) {
             ioGroup.mGameEvent = (unsigned long)theID;
             return EEModUISet(theEvents, i, "mEventID", theOurs, outError);
         }
     }
-    outError.clear();
     if (theEvents->GetRowCount() == 0) {
         outError = "the table of events has no row to copy";
         return false;
@@ -751,21 +752,18 @@ static void EEModUISeeCommands(EEModUIEventGroup& ioGroup)
         ioGroup.mSeen.push_back(EEModCommandsRun(sHandlers[ioGroup.mHandlers[i]].mModID));
 }
 
-// (under the interface's lock, as the game's own events run (UIManager::UpdateUI): the graphics thread copies the
-// screens for drawing under it (UIManager::CopyData), and a handler changes what it copies)
-static void EEModUIRunCommandHandlersLocked();
+// The interface's lock held while in scope, as the game's own events run under it (UIManager::UpdateUI): the graphics
+// thread copies the screens for drawing under it (UIManager::CopyData), and a handler changes what it copies
+struct EEModUILocked {
+    EEModUILocked() { gUIManager->LockUIForCopyData(); }
+    ~EEModUILocked() { gUIManager->UnlockUIForCopyData(); }
+};
 
 void EEModUIRunCommandHandlers()
 {
     if (gUIManager == NULL)
         return;
-    gUIManager->LockUIForCopyData();
-    EEModUIRunCommandHandlersLocked();
-    gUIManager->UnlockUIForCopyData();
-}
-
-static void EEModUIRunCommandHandlersLocked()
-{
+    EEModUILocked theLock;
     for (size_t g = 0; g < sGroups.size(); g++) {
         EEModUIEventGroup& theGroup = sGroups[g];
         if (theGroup.mIsForm && theGroup.mTrigger == kModUIFormTick) {
@@ -794,6 +792,9 @@ static void EEModUIRunCommandHandlersLocked()
         }
     }
 }
+
+// What a control's event gives its handlers beyond its name and word: an art control's area clicked, a slider's value
+static EEModUIEventValue EEModUIValueOf(UIEntity* inEntity);
 
 // The mods' event of a trigger: the game's own event first, then the handlers
 class EEModUIEvent : public UIEvent {
@@ -825,7 +826,8 @@ public:
             return theResult;
         const EEModUIEventGroup& theGroup = sGroups[this->mPlace];
         if (theGroup.mLists && inForm != NULL) {
-            // (the form's pieces as its open laid them out: the places, before anything moves)
+            // (the form's pieces as its open laid them out: the places, before anything moves. The main game form's
+            // relayout event is this one's: the game sets none on it)
             UIEvent* theRelayout = new EEModUIListRelayoutEvent;
             inForm->SetFormRelayoutEvent(theRelayout);
             theRelayout->Dereference();
@@ -837,9 +839,10 @@ public:
             for (size_t i = 0; i < sLineControls.size(); i++)
                 if (sLineControls[i].mLine == kModUIAlert)
                     EEModUIShowAlert(sLineControls[i]);
+        const EEModUIEventValue theValue = theGroup.mIsForm ? EEModUIEventValue() : EEModUIValueOf(inEntity);
         for (size_t i = 0; i < theGroup.mHandlers.size(); i++)
             if (theGroup.mHandlers[i] < sHandlers.size())
-                EEModCallUIHandler(sHandlers[theGroup.mHandlers[i]]);
+                EEModCallUIHandler(sHandlers[theGroup.mHandlers[i]], theValue);
         // (after the handlers: what they asked of the lists while the form opens is laid out here, the form not yet
         // on the stack, where ee.ui.show_item lays it out at once)
         if (theGroup.mLists && inForm != NULL)
@@ -886,7 +889,7 @@ void EEModUIRegisterFactories(UIManager* inManager)
 
 static UIForm* EEModUIFindForm(const std::string& inForm, std::string& outError)
 {
-    EEModTable* theForms = EEModUITable("dbuiforms", outError);
+    EEModTable* theForms = gModDatabase.GetTable("dbuiforms", outError);
     if (theForms == NULL)
         return NULL;
     const long theRow = theForms->FindRow(inForm);
@@ -905,10 +908,17 @@ static UIForm* EEModUIFindForm(const std::string& inForm, std::string& outError)
 // The control the label inControl names, when its form is open (outControl NULL, no error, when it is not); its row's
 // font for a text
 static bool EEModUIFindControl(const std::string& inControl, UIControl*& outControl, long& outFont,
+                               std::string& outError);
+static bool EEModUIFindControl(const std::string& inControl, UIControl*& outControl, std::string& outError)
+{
+    long theFont;
+    return EEModUIFindControl(inControl, outControl, theFont, outError);
+}
+static bool EEModUIFindControl(const std::string& inControl, UIControl*& outControl, long& outFont,
                                std::string& outError)
 {
     outControl = NULL;
-    EEModTable* theControls = EEModUITable("dbuicontrols", outError);
+    EEModTable* theControls = gModDatabase.GetTable("dbuicontrols", outError);
     if (theControls == NULL)
         return false;
     const long theRow = theControls->FindRow(inControl);
@@ -942,10 +952,8 @@ bool EEModUIClose(const std::string& inForm, std::string& outError)
     UIForm* theForm = EEModUIFindForm(inForm, outError);
     if (theForm == NULL)
         return false;
-    if (gUIManager->GetCurrentForm() != theForm) {
-        outError = "the form \"" + inForm + "\" is not the one in front";
+    if (gUIManager->GetCurrentForm() != theForm)
         return false;
-    }
     gUIManager->Pop();
     return true;
 }
@@ -1007,8 +1015,7 @@ bool EEModUISetText(const std::string& inControl, const std::string& inText, std
 bool EEModUIShow(const std::string& inControl, bool inShown, std::string& outError)
 {
     UIControl* theControl;
-    long theFont;
-    if (!EEModUIFindControl(inControl, theControl, theFont, outError) || theControl == NULL)
+    if (!EEModUIFindControl(inControl, theControl, outError) || theControl == NULL)
         return false;
     theControl->SetDisplayMode(inShown ? kDisplayModeShown : kDisplayModeHidden);
     return true;
@@ -1017,8 +1024,7 @@ bool EEModUIShow(const std::string& inControl, bool inShown, std::string& outErr
 bool EEModUIBlink(const std::string& inControl, bool inBlinking, std::string& outError)
 {
     UIControl* theControl;
-    long theFont;
-    if (!EEModUIFindControl(inControl, theControl, theFont, outError) || theControl == NULL)
+    if (!EEModUIFindControl(inControl, theControl, outError) || theControl == NULL)
         return false;
     UIBlinkingButton* theButton = dynamic_cast<UIBlinkingButton*>(theControl);
     if (theButton == NULL) {
@@ -1053,11 +1059,24 @@ bool EEModUIGroup(const std::string& inForm, long inGroup, bool inOn, std::strin
     return true;
 }
 
+// A game button's picture held for the mods (ee.ui.picture, an art layer's): loaded the first time a mod shows it, on
+// the interface's thread, and kept loaded while the game runs (the game loads a button with the player's units,
+// EEPlayer: one no player has would be unloaded under the picture) -> false when it did not load (asked again next time)
+static bool EEModUIHoldButton(long inButton)
+{
+    static std::set<long> sHeld;
+    EEButtonObject* theButton = inButton >= 0 ? EEButtonObject::Get((unsigned long)inButton) : NULL;
+    if (theButton == NULL)
+        return false;
+    if (sHeld.count(inButton) == 0 && theButton->Acquire() == 0 && theButton->GetTexture() != NULL)
+        sHeld.insert(inButton);
+    return theButton->GetTexture() != NULL;
+}
+
 bool EEModUIPicture(const std::string& inControl, long inButton, std::string& outError)
 {
     UIControl* theControl;
-    long theFont;
-    if (!EEModUIFindControl(inControl, theControl, theFont, outError) || theControl == NULL)
+    if (!EEModUIFindControl(inControl, theControl, outError) || theControl == NULL)
         return false;
     UIBitmap* theImage = dynamic_cast<UIBitmap*>(theControl);
     if (theImage == NULL) {
@@ -1069,12 +1088,7 @@ bool EEModUIPicture(const std::string& inControl, long inButton, std::string& ou
         outError = "there is no button " + std::to_string(inButton);
         return false;
     }
-    // the button's texture, loaded the first time a mod shows it, stays loaded while the game runs (the game loads a
-    // button with the player's units, EEPlayer: one no player has would be unloaded under the image)
-    static std::set<long> sHeld;
-    if (sHeld.insert(inButton).second)
-        theButton->Acquire();
-    if (theButton->GetTexture() == NULL) {
+    if (!EEModUIHoldButton(inButton)) {
         outError = "the picture of button " + std::to_string(inButton) + " did not load";
         return false;
     }
@@ -1088,9 +1102,8 @@ bool EEModUIPicture(const std::string& inControl, long inButton, std::string& ou
 static void EEModUIShowAlert(const EEModUILineControl& inAlert)
 {
     UIControl* theControl;
-    long theFont;
     std::string theError;
-    if (!EEModUIFindControl(inAlert.mName, theControl, theFont, theError) || theControl == NULL)
+    if (!EEModUIFindControl(inAlert.mName, theControl, theError) || theControl == NULL)
         return;
     UIBlinkingButton* theButton = dynamic_cast<UIBlinkingButton*>(theControl);
     if (theButton == NULL)
@@ -1131,7 +1144,7 @@ void EEModUISetArtDefine(const std::string& inControl, const EEModUIArtOptions& 
                          const std::vector<EEModUIArtLayer>& inLayers)
 {
     std::string theError;
-    EEModTable* theControls = EEModUITable("dbuicontrols", theError);
+    EEModTable* theControls = gModDatabase.GetTable("dbuicontrols", theError);
     const long theRow = theControls != NULL ? theControls->FindRow(inControl) : -1;
     double theID;
     if (theRow < 0 || !EEModUIGet(theControls, theRow, "mID", theID, theError))
@@ -1168,6 +1181,7 @@ public:
         this->mScroll[0] = this->mScroll[1] = 0.0f;
         this->mLayers = inLayers;   // (not SetLayers: it marks the control dirty, which its form cannot yet)
         this->mBuilt.resize(inLayers.size());
+        this->Load(inLayers);
     }
     virtual ~EEModUIArt()
     {
@@ -1206,13 +1220,15 @@ public:
             theLayers[i].mPart = inPart;
         this->mLayers.insert(this->mLayers.begin() + thePlace, theLayers.begin(), theLayers.end());
         this->mBuilt.insert(this->mBuilt.begin() + thePlace, theLayers.size(), Built());
+        this->Load(theLayers);
         this->SetDirty(true);
     }
-    bool Fill(const std::string& inLayer, float inFill)
+    // Its layers of that name (in the part inPart, or empty: in any) filled -> false when it has none
+    bool Fill(const std::string& inLayer, const std::string& inPart, float inFill)
     {
         bool theFound = false;
         for (size_t i = 0; i < this->mLayers.size(); i++)
-            if (this->mLayers[i].mName == inLayer) {
+            if (this->mLayers[i].mName == inLayer && (inPart.empty() || this->mLayers[i].mPart == inPart)) {
                 if (this->mLayers[i].mFill != inFill) {
                     this->mLayers[i].mFill = inFill;
                     this->mBuilt[i].mIsDirty = true;
@@ -1292,8 +1308,9 @@ public:
             this->GetForm()->DrawClippedText(this->mCopiedDrawRectangle, this->mCopiedTexts[i], this);
         return theResult;
     }
-    // The pointer on its areas: the one it is over (its tip), the one pressed, the one clicked (pressed and let go on)
-    virtual long MouseMove(const GE2DPoint& inLocation)
+    // The pointer on its areas: the one it is over (its tip), the one pressed, the one clicked (pressed and let go on).
+    // (The pointer's place is the form's, GetMouseLocation, as its other events have it)
+    virtual long MouseMove(const GE2DPoint& /*inLocation*/)
     {
         const std::string theOver = this->AreaAt(this->GetMouseLocation());
         if (theOver != this->mOver) {
@@ -1306,13 +1323,16 @@ public:
     virtual long MouseLButtonDown()
     {
         this->mPressed = this->AreaAt(this->GetMouseLocation());
+        this->mIsPressed = true;
         return kErrorOK;
     }
+    // A click: let go on what it was pressed on, an area or the control outside them ("" then)
     virtual long MouseLButtonUp()
     {
         const std::string theArea = this->AreaAt(this->GetMouseLocation());
-        const bool theClicked = !theArea.empty() && theArea == this->mPressed;
+        const bool theClicked = this->mIsPressed && theArea == this->mPressed && this->IsOver(this->GetMouseLocation());
         this->mPressed.clear();
+        this->mIsPressed = false;
         if (theClicked) {
             this->mClicked = theArea;
             this->FireTriggerEvent(kControlTriggerButtonUp);
@@ -1333,10 +1353,9 @@ public:
     virtual long MouseWheelTurned(long inDelta)
     {
         UIControl* theControl;
-        long theFont;
         std::string theError;
         if (this->mOptions.mWheel.empty()
-            || !EEModUIFindControl(this->mOptions.mWheel, theControl, theFont, theError) || theControl == NULL)
+            || !EEModUIFindControl(this->mOptions.mWheel, theControl, theError) || theControl == NULL)
             return kErrorFailed;
         UISlider* theSlider = dynamic_cast<UISlider*>(theControl);
         if (theSlider == NULL)
@@ -1396,12 +1415,17 @@ private:
         outPlace[2] = floorf(theRectangle.GetLeft() + (theX + inWidth) * theUnit + 0.5f);
         outPlace[3] = floorf(theRectangle.GetTop() + (theY + inHeight) * theUnit + 0.5f);
     }
+    // Whether the point is on the control
+    bool IsOver(const GE2DPoint& inPoint) const
+    {
+        const GERectangle& theRectangle = this->GetRectangle();
+        return inPoint.GetX() >= theRectangle.GetLeft() && inPoint.GetX() < theRectangle.GetRight()
+               && inPoint.GetY() >= theRectangle.GetTop() && inPoint.GetY() < theRectangle.GetBottom();
+    }
     // The area under the point, the last laid over it ("" none); only what of an area is inside the control
     std::string AreaAt(const GE2DPoint& inPoint) const
     {
-        const GERectangle& theRectangle = this->GetRectangle();
-        if (inPoint.GetX() < theRectangle.GetLeft() || inPoint.GetX() >= theRectangle.GetRight()
-            || inPoint.GetY() < theRectangle.GetTop() || inPoint.GetY() >= theRectangle.GetBottom())
+        if (!this->IsOver(inPoint))
             return std::string();
         for (size_t i = this->mLayers.size(); i-- > 0;) {
             const EEModUIArtLayer& theLayer = this->mLayers[i];
@@ -1415,6 +1439,25 @@ private:
                 return theLayer.mArea;
         }
         return std::string();
+    }
+    // The layers' textures and pictures loaded (by the interface's thread, as its layers are set: CopyData, under the
+    // interface's lock on the graphics thread, only finds them)
+    void Load(const std::vector<EEModUIArtLayer>& inLayers)
+    {
+        for (size_t i = 0; i < inLayers.size(); i++) {
+            if (inLayers[i].mButton >= 0)
+                EEModUIHoldButton(inLayers[i].mButton);
+            else if (!inLayers[i].mTexture.empty())
+                this->LoadTexture(inLayers[i].mTexture);
+        }
+    }
+    // A texture loaded already (Load) -> NULL when it did not load
+    GETexture* FindTexture(const std::string& inName) const
+    {
+        for (size_t i = 0; i < this->mTextures.size(); i++)
+            if (this->mTextures[i].first == inName)
+                return this->mTextures[i].second;
+        return NULL;
     }
     // A texture as the image controls load theirs (UIControlsTable::CreateBitmap), each loaded once and referenced
     GETexture* LoadTexture(const std::string& inName)
@@ -1495,28 +1538,21 @@ private:
         GEBitmap* theBitmap = new GEBitmap;
         float theUV[4];   // the texture coordinates of the place's left, top, right and bottom
         if (inLayer.mButton >= 0) {
-            // the button's picture, its whole cell as the game cuts it (EEButtonObject::SetFaceBitmap)
-            static std::set<long> sHeld;
+            // the button's picture (held by Load), its whole cell as the game cuts it (EEButtonObject::SetFaceBitmap)
             EEButtonObject* theButton = EEButtonObject::Get((unsigned long)inLayer.mButton);
-            if (theButton == NULL) {
-                theBitmap->Dereference();
-                return;
-            }
-            if (sHeld.insert(inLayer.mButton).second)
-                theButton->Acquire();
-            if (theButton->GetTexture() == NULL) {
+            if (theButton == NULL || theButton->GetTexture() == NULL) {
                 theBitmap->Dereference();
                 return;
             }
             theButton->SetFaceBitmap(theBitmap, theRectangle, theScreen);
-            GETextureCoordinate theCorners[4];   // in the order of the bitmap's corners: top left, top right, bottom
+            GETextureCoordinate theCorners[4];   // in the bitmap's order: top left, top right, bottom left, bottom right
             theBitmap->GetTextureCoordinatesPerVertex(theCorners[0], theCorners[1], theCorners[2], theCorners[3]);
-            theUV[0] = theCorners[0].GetU();   // left, bottom right
+            theUV[0] = theCorners[0].GetU();   // the top left's, the bottom right's
             theUV[1] = theCorners[0].GetV();
             theUV[2] = theCorners[3].GetU();
             theUV[3] = theCorners[3].GetV();
         } else {
-            GETexture* theTexture = this->LoadTexture(inLayer.mTexture);
+            GETexture* theTexture = this->FindTexture(inLayer.mTexture);
             if (theTexture == NULL) {
                 theBitmap->Dereference();
                 return;
@@ -1570,16 +1606,32 @@ private:
     size_t mCopiedTextCount = 0;
     std::string mOver;                      // the area under the pointer
     std::string mPressed;                   // the area the left button went down on
-    std::string mClicked;                   // the area last clicked
+    bool mIsPressed = false;                // the left button went down on it
+    std::string mClicked;                   // the area last clicked ("" the control outside them)
 };
+
+static EEModUIEventValue EEModUIValueOf(UIEntity* inEntity)
+{
+    EEModUIEventValue theValue;
+    if (EEModUIArt* theArt = dynamic_cast<EEModUIArt*>(inEntity)) {
+        theValue.mKind = theArt->GetClicked().empty() ? EEModUIEventValue::kNone : EEModUIEventValue::kText;
+        theValue.mText = theArt->GetClicked();
+    } else if (UISlider* theSlider = dynamic_cast<UISlider*>(inEntity)) {
+        theValue.mKind = EEModUIEventValue::kWhole;
+        theValue.mWhole = theSlider->GetCurrentRangeValue();
+    }
+    return theValue;
+}
 
 UIControl* EEModUICreateArtControl(const UIControlsTable& inTable, const GERectangle& inRectangle, UIForm* inForm)
 {
     EEModUIArtDefine theDefine;
     theDefine.mID = inTable.GetID();
     for (size_t i = 0; i < sArtDefines.size(); i++)
-        if (sArtDefines[i].mID == inTable.GetID())
+        if (sArtDefines[i].mID == inTable.GetID()) {
             theDefine = sArtDefines[i];
+            break;
+        }
     // its texts' font, its row's: at its size in the screen's pixels, else scaled with its form as the game's are
     // (UIControlsTable::SetupFont)
     GEFont* theFont = NULL;
@@ -1601,9 +1653,8 @@ UIControl* EEModUICreateArtControl(const UIControlsTable& inTable, const GERecta
 static bool EEModUIFindArt(const std::string& inControl, EEModUIArt*& outArt, std::string& outError)
 {
     UIControl* theControl;
-    long theFont;
     outArt = NULL;
-    if (!EEModUIFindControl(inControl, theControl, theFont, outError) || theControl == NULL)
+    if (!EEModUIFindControl(inControl, theControl, outError) || theControl == NULL)
         return false;
     outArt = dynamic_cast<EEModUIArt*>(theControl);
     if (outArt == NULL) {
@@ -1623,13 +1674,15 @@ bool EEModUISetArt(const std::string& inControl, const std::vector<EEModUIArtLay
     return true;
 }
 
-bool EEModUIFill(const std::string& inControl, const std::string& inLayer, float inFill, std::string& outError)
+bool EEModUIFill(const std::string& inControl, const std::string& inLayer, const std::string& inPart, float inFill,
+                 std::string& outError)
 {
     EEModUIArt* theArt;
     if (!EEModUIFindArt(inControl, theArt, outError))
         return false;
-    if (!theArt->Fill(inLayer, inFill)) {
-        outError = "the art of \"" + inControl + "\" has no layer \"" + inLayer + "\"";
+    if (!theArt->Fill(inLayer, inPart, inFill)) {
+        outError = "the art of \"" + inControl + "\" has no layer \"" + inLayer + "\""
+            + (inPart.empty() ? std::string() : " in its part \"" + inPart + "\"");
         return false;
     }
     return true;
@@ -1662,22 +1715,12 @@ bool EEModUISize(const std::string& inControl, float& outWidth, float& outHeight
     return true;
 }
 
-bool EEModUIArea(const std::string& inControl, std::string& outArea, std::string& outError)
-{
-    EEModUIArt* theArt;
-    if (!EEModUIFindArt(inControl, theArt, outError))
-        return false;
-    outArea = theArt->GetClicked();
-    return true;
-}
-
 // The slider inControl names, when its form is open
 static bool EEModUIFindSlider(const std::string& inControl, UISlider*& outSlider, std::string& outError)
 {
     UIControl* theControl;
-    long theFont;
     outSlider = NULL;
-    if (!EEModUIFindControl(inControl, theControl, theFont, outError) || theControl == NULL)
+    if (!EEModUIFindControl(inControl, theControl, outError) || theControl == NULL)
         return false;
     outSlider = dynamic_cast<UISlider*>(theControl);
     if (outSlider == NULL) {
@@ -1693,11 +1736,12 @@ bool EEModUIRange(const std::string& inControl, long inMin, long inMax, long inV
     UISlider* theSlider;
     if (!EEModUIFindSlider(inControl, theSlider, outError))
         return false;
-    if (inMax < inMin)
-        inMax = inMin;
     theSlider->SetRange((unsigned long)inMin, (unsigned long)inMax);
-    theSlider->SetPageSize((unsigned long)(std::max)(1L, inStep));
+    theSlider->SetPageSize((unsigned long)inStep);
     theSlider->SetCurrentRangeValue(inValue);
+    // (SetRange moves the thumb only for a value it clamps, and SetCurrentRangeValue none for the value it has: the
+    // slider placed again where it is puts the thumb at its value in the new range)
+    theSlider->SetLocation(theSlider->GetRectangle().GetTopLeft());
     theSlider->SetDirty(true);
     return true;
 }
@@ -1711,15 +1755,15 @@ bool EEModUIValue(const std::string& inControl, long& outValue, std::string& out
     return true;
 }
 
-// The HUD's art by the age's media (EEUIFMainGame::UpdateBackgroundMedia: the player's technologies' mMediaID)
+// The HUD's art by the media the main game form shows (EEUIFMainGame::UpdateBackgroundMedia: the player's age's, or
+// Art of Conquest's carbon, another set)
 long EEModUIAge()
 {
-    static const long kMedia[5] = {365, 366, 490, 634, 637};   // ingamebackground_01 .. _05
-    EEPlayer* thePlayer = gWorld.GetNumPlayers() == 0 ? NULL : gWorld.GetCurrentPlayer();
-    if (thePlayer == NULL || thePlayer->mTechnologies == NULL)
-        return 0;
-    for (long i = 0; i < 5; i++)
-        if (thePlayer->mTechnologies->mMediaID == kMedia[i])
+    static const long kAgeMedia[5] = {365, 366, 490, 634, 637};   // dbgraphics: ingamebackground_01 .. _05
+    EEUIFMainGame* theForm = gUIManager != NULL && gWorld.GetNumPlayers() != 0
+        ? dynamic_cast<EEUIFMainGame*>(gUIManager->GetFormByID(kFormMainGame)) : NULL;
+    for (long i = 0; theForm != NULL && i < 5; i++)
+        if (theForm->mMediaID == kAgeMedia[i])
             return i + 1;
     return 0;
 }

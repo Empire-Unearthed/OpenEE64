@@ -28,6 +28,9 @@
 
 class UIManager;
 
+// The Mods page's controls take their ids from here (Mods/EEModSettingsPage.cpp): a mod's new control the next id below
+const long kModUIModsPageControlIDs = 0x7e00;
+
 // The first event id the mods' events take (one for each trigger the mods' handlers are on); the game's own ids end far
 // below (dbuicontrolevents' and dbuiformevents' highest is 255)
 const long kModUIEventFirst = 0x10000000;
@@ -90,7 +93,7 @@ void EEModUIGameBegins();
 
 // The form inForm shown over the screens open now (as the game shows its diplomacy screen)
 bool EEModUIOpen(const std::string& inForm, std::string& outError);
-// The form inForm closed, when it is the one in front
+// The form inForm closed, when it is the one in front (else false with no error)
 bool EEModUIClose(const std::string& inForm, std::string& outError);
 // The text of the string inKey (a key of the game's strings or a mod's new one) in the player's language, UTF-8, with
 // {1}, {2} ... in it each the value of that place in inValues (UTF-8; a place with no value is left as it is, so that a
@@ -134,11 +137,12 @@ void EEModUITickEnded();
 //
 // What is drawn is what of the layers falls inside the control: they are cut at its edges, so a control shows a part of
 // a larger picture, which the mod moves by scrolling it (EEModUIScroll). A layer may be a text (drawn in the control's
-// font, its row's font_table_index) or an area (nothing drawn: a place that answers the pointer, a click on it the
-// control's "click", its tip shown under the pointer). The control's wheel option names a slider the mouse wheel moves
+// font, its row's font_table_index) or an area (nothing drawn: a place that answers the pointer, its tip shown under
+// the pointer). A click on the control is its "click", given the area clicked (EEModUIEventValue). The control's wheel option names a slider the mouse wheel moves
 // while the pointer is over the control, as if the slider were dragged (its "changed").
 
-const unsigned long kModUIArtControl = 0x7e01;   // a row's control_type: the art control (above the game's own types)
+const unsigned long kModUIArtControl = 0x7e01;   // a row's control_type (not an id): the art control, above the game's
+                                                 // own types
 
 struct EEModUIArtLayer {
     std::string mName;                      // what ee.ui.fill names it by (may be empty)
@@ -152,9 +156,9 @@ struct EEModUIArtLayer {
     float mSaturation = 1;                  // 1 as it is, 0 grey
     float mFill = 1;                        // the part of its width drawn, from the left (the art's right end at its edge)
     bool mIsRound = false;                  // only the ellipse inside it drawn (a picture in a ring)
-    std::string mPart;                      // the part of the art it is of (ee.ui.art replaces a part's layers)
+    std::string mPart;                      // the part of the art it is of: EEModUISetArt's inPart, as it was given
     std::string mText;                      // a text (UTF-8) drawn at mAt in mColor, in place of a texture
-    std::string mArea;                      // an area of mAt and mSize, in place of a texture: what ee.ui.area gives
+    std::string mArea;                      // an area of mAt and mSize, in place of a texture: what a click on it gives
     std::string mTip;                       // an area's tip (UTF-8), shown under the pointer
 };
 
@@ -166,21 +170,20 @@ struct EEModUIArtOptions {
 // The art of the control inControl as made: kept by its id until the mods are loaded again
 void EEModUISetArtDefine(const std::string& inControl, const EEModUIArtOptions& inOptions,
                          const std::vector<EEModUIArtLayer>& inLayers);
-// The control's layers replaced (inPart not empty: only that part's, the new ones in their place), its layer of that
-// name filled to inFill (0 .. 1), or the whole control tinted (inColor multiplied, inSaturation: 1 as it is, 0 grey)
+// The control's layers replaced (inPart not empty: only that part's, the new ones in their place), its layers of that
+// name (in the part inPart, or empty: anywhere) filled to inFill (0 .. 1), or the whole control tinted (inColor multiplied, inSaturation: 1 as it is, 0 grey)
 // over its layers' own. -> false with no error when its form is not open
 bool EEModUISetArt(const std::string& inControl, const std::vector<EEModUIArtLayer>& inLayers,
                    const std::string& inPart, std::string& outError);
-// The control's layers moved left and up by inX, inY (its units: the layers'); its width and height in those units;
-// the area last clicked (ee.ui.area: "" when none)
+// The control's layers moved left and up by inX, inY (its units: the layers'); its width and height in those units
 bool EEModUIScroll(const std::string& inControl, float inX, float inY, std::string& outError);
 bool EEModUISize(const std::string& inControl, float& outWidth, float& outHeight, std::string& outError);
-bool EEModUIArea(const std::string& inControl, std::string& outArea, std::string& outError);
 // A slider's range and value (inStep: what a page and a turn of the wheel move it), and its value
 bool EEModUIRange(const std::string& inControl, long inMin, long inMax, long inValue, long inStep,
                   std::string& outError);
 bool EEModUIValue(const std::string& inControl, long& outValue, std::string& outError);
-bool EEModUIFill(const std::string& inControl, const std::string& inLayer, float inFill, std::string& outError);
+bool EEModUIFill(const std::string& inControl, const std::string& inLayer, const std::string& inPart, float inFill,
+                 std::string& outError);
 bool EEModUITint(const std::string& inControl, const float inColor[3], float inSaturation, std::string& outError);
 // The set of HUD art (1 .. 5: ingamebackground_01 .. _05) the watching player's age shows -> 0 when no game is in play
 // or the HUD shows another
@@ -192,7 +195,14 @@ class UIForm;
 class GERectangle;
 UIControl* EEModUICreateArtControl(const UIControlsTable& inTable, const GERectangle& inRectangle, UIForm* inForm);
 
+// What a control's event gives its handlers after its name and word: an art control's click, the area clicked (none
+// for the control outside its areas); a slider's "changed", its value
+struct EEModUIEventValue {
+    enum { kNone, kText, kWhole } mKind = kNone;
+    std::string mText;
+    long mWhole = 0;
+};
 // The handler inHandler run (Mods/EEModScript.cpp): its mod's script state locked, outside the simulation
-void EEModCallUIHandler(const EEModUIHandler& inHandler);
+void EEModCallUIHandler(const EEModUIHandler& inHandler, const EEModUIEventValue& inValue = EEModUIEventValue());
 
 #endif

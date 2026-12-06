@@ -66,6 +66,7 @@
 #include "ee/EEUIManager.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EEModManager.h"
+#include "ee/EEModUI.h"
 
 #include "EEModDatabase.h"
 #include "EEModSettingsPage.h"
@@ -86,7 +87,7 @@ static const char* const kButtonModel = "GS Sound Volume Test Button";
 static const char* const kSliderModel = "GS Music Volume Slider";
 static const char* const kComboModel = "GS Adaptor Seletion Combo Box";
 static const char* const kListModel = "GS Screen Res List Box";
-static const long kFirstControlID = 0x7e00;   // (the table's own ids end far below)
+static const long kFirstControlID = kModUIModsPageControlIDs;   // (the table's own ids end far below)
 
 // The page in the form's 0..1 design. A control's text is sized from its height, so a copy keeps its model's height.
 static const float kTabsLeft = 0.224f;        // the four tabs share the width the three had
