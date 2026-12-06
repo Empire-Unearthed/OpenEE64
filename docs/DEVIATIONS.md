@@ -1111,7 +1111,8 @@ the game's answers the original's; each entry says how that was shown. One entry
   - the names on screen: an epoch's string is found by its stable id (14 places).
   - the epochs a game can be in are the chain's (`gEpochChoiceCount`): the lobby's and the scenario editor's lists,
     the game options' start and end epoch and their "random epoch" value, which the original put at the number of
-    epochs; the options made before the table was read are put right (`EEEpochChoicesChanged`); a saved option
+    epochs; the options made before the table was read are put right, the lobby's and the player's last game's
+    (`EEEpochChoicesChanged`); a saved option
     keeps the original's value for random (`EEEpochToSaved`);
   - an epoch's name on screen: `EETechTree::GetEpochName`, a running mod's name for it before the original's
     string;
@@ -3987,8 +3988,9 @@ no line here.
 - `EEAScroll::Update` (`src/Empire Earth/Actions/EEAScroll.cpp`, Empire Earth.exe 0x4051a0; marked presentation): the
   posted step is the real elapsed time and the velocities reset on a stop; not carried: as Virtual4.
 - `EEScrollEdges` (`src/Empire Earth/Actions/EEAScroll.cpp`, ours: the edges' scroll at each frame; marked
-  presentation): Art of Conquest's is its accelerating scroll (`Virtual4`'s step) for the frame's seconds, by the
-  edges its `Update` found, and resets the velocities on a stop. Without it the mod's edges scrolled from the
+  presentation): Art of Conquest's is its accelerating scroll (`Virtual4`'s step) for the frame's seconds, counted in
+  its 10 ms poll's periods as `Virtual4`'s step was, by the edges its `Update` found, and resets the velocities on a
+  stop. Without it the mod's edges scrolled from the
   interface's thread once a 10 ms poll, between the frames, and the view moved in steps while the arrow keys' did
   not; not carried: as Virtual4.
 - `EEAScroll::EEAScroll` (`src/Empire Earth/Actions/EEAScroll.cpp`, Empire Earth.exe 0x40509d; marked presentation): Art
