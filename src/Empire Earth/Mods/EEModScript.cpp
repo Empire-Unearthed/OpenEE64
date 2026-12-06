@@ -2221,8 +2221,8 @@ static int EEModScript_UIPicture(lua_State* inState)
 
 // The rectangle {left, top, right, bottom} of the field inField of the table inTable into the block inBlock's fields
 // inPrefix_left ... (none given: inDefault's, the field of that name)
-static void EEModUIAlertRect(lua_State* inState, const char* inName, int inTable, const char* inField,
-                             const char* inDefault, int inBlock, const char* inPrefix)
+static void EEModUILineRect(lua_State* inState, const char* inWhat, const char* inName, int inTable,
+                            const char* inField, const char* inDefault, int inBlock, const char* inPrefix)
 {
     static const char* const kSides[4] = {"left", "top", "right", "bottom"};
     lua_getfield(inState, inTable, inField);
@@ -2231,62 +2231,76 @@ static void EEModUIAlertRect(lua_State* inState, const char* inName, int inTable
         lua_getfield(inState, inTable, inDefault);
     }
     if (!lua_istable(inState, -1))
-        luaL_error(inState, "ee.ui.alert(\"%s\"): %s is the picture's place on its art, {left, top, right, bottom}",
+        luaL_error(inState, "%s(\"%s\"): %s is the picture's place on its art, {left, top, right, bottom}", inWhat,
                    inName, inField);
     for (int theSide = 0; theSide < 4; theSide++) {
         lua_rawgeti(inState, -1, theSide + 1);
         if (!lua_isinteger(inState, -1))
-            luaL_error(inState, "ee.ui.alert(\"%s\"): %s is {left, top, right, bottom}, in pixels", inName, inField);
+            luaL_error(inState, "%s(\"%s\"): %s is {left, top, right, bottom}, in pixels", inWhat, inName, inField);
         const std::string theField = std::string(inPrefix) + "_" + kSides[theSide];
         lua_setfield(inState, inBlock, theField.c_str());
     }
     lua_pop(inState, 1);
 }
 
-// ee.ui.alert("Name", { art = "texture", rect = {l, t, r, b}, pressed_art = ..., pressed_rect = ..., tip = "key" }):
-// an alert of the mod's, in the line of the game's alerts above the mini map, after the ones made before it (left of
-// them). It is a copy of the game's civilization builder alert, with the mod's art (a texture of its Data\Textures;
-// pressed: shown under the pointer, else the same as art) and its tip (a key of its strings, or none). Hidden until
-// raised (ee.ui.raise)
-static int EEModScript_UIAlert(lua_State* inState)
+// ee.ui.alert / ee.ui.top_button: a control of the mod's in a line of the HUD (inLine), a copy of the game's last in
+// it, with the mod's art (a texture of its Data\Textures and the picture's place on it, rect; pressed: shown under
+// the pointer, else the same as art) and its tip (a key of its strings, or none). A top button's art may be left out:
+// the civilization builder's, until the mod has its own
+static int EEModScript_UILine(lua_State* inState, const char* inWhat, long inLine)
 {
     const char* theName = luaL_checkstring(inState, 1);
     luaL_checktype(inState, 2, LUA_TTABLE);
-    EEModCheckFirstRun(inState, "ee.ui.alert");
-    lua_getfield(inState, 2, "art");
-    if (lua_type(inState, -1) != LUA_TSTRING)
-        return luaL_error(inState, "ee.ui.alert(\"%s\"): art names the texture it shows", theName);
-    const std::string theArt = std::string("textures\\") + lua_tostring(inState, -1);
-    lua_pop(inState, 1);
-    lua_getfield(inState, 2, "pressed_art");
-    const std::string thePressed = lua_type(inState, -1) == LUA_TSTRING
-        ? std::string("textures\\") + lua_tostring(inState, -1) : theArt;
-    lua_pop(inState, 1);
-
+    EEModCheckFirstRun(inState, inWhat);
     lua_newtable(inState);
     const int theBlock = lua_gettop(inState);
-    lua_pushstring(inState, EEModUIAlertSource());
+    lua_pushstring(inState, EEModUILineSource(inLine));
     lua_setfield(inState, theBlock, kBasedOn);
-    lua_pushstring(inState, theArt.c_str());
-    lua_setfield(inState, theBlock, "normal_file_name");
-    lua_pushstring(inState, thePressed.c_str());
-    lua_setfield(inState, theBlock, "pressed_file_name");
-    EEModUIAlertRect(inState, theName, 2, "rect", "rect", theBlock, "normal");
-    EEModUIAlertRect(inState, theName, 2, "pressed_rect", "rect", theBlock, "pressed");
+    lua_getfield(inState, 2, "art");
+    if (lua_type(inState, -1) == LUA_TSTRING) {
+        const std::string theArt = std::string("textures\\") + lua_tostring(inState, -1);
+        lua_getfield(inState, 2, "pressed_art");
+        const std::string thePressed = lua_type(inState, -1) == LUA_TSTRING
+            ? std::string("textures\\") + lua_tostring(inState, -1) : theArt;
+        lua_pop(inState, 1);
+        lua_pushstring(inState, theArt.c_str());
+        lua_setfield(inState, theBlock, "normal_file_name");
+        lua_pushstring(inState, thePressed.c_str());
+        lua_setfield(inState, theBlock, "pressed_file_name");
+        EEModUILineRect(inState, inWhat, theName, 2, "rect", "rect", theBlock, "normal");
+        EEModUILineRect(inState, inWhat, theName, 2, "pressed_rect", "rect", theBlock, "pressed");
+    } else if (!lua_isnil(inState, -1) || inLine == kModUIAlert)
+        return luaL_error(inState, "%s(\"%s\"): art names the texture it shows", inWhat, theName);
+    lua_pop(inState, 1);
     lua_getfield(inState, 2, "tip");
     if (lua_isnil(inState, -1)) {
         lua_pop(inState, 1);
         lua_pushinteger(inState, 0);
     }
     lua_setfield(inState, theBlock, "string_table_id");
-    lua_pushinteger(inState, 0);
+    lua_pushinteger(inState, inLine == kModUIAlert ? 0 : 1);   // an alert hidden until raised
     lua_setfield(inState, theBlock, "is_visible");
     EEModUIKindBlock(inState, "control", theName, theBlock);
     std::string theError;
     if (!EEModUIPlaceControl(theName, "", theError))
-        return luaL_error(inState, "ee.ui.alert(\"%s\"): %s", theName, theError.c_str());
-    EEModUIAddAlert(theName, sRunningMod->mID);
+        return luaL_error(inState, "%s(\"%s\"): %s", inWhat, theName, theError.c_str());
+    EEModUIAddToLine(inLine, theName, sRunningMod->mID);
     return 0;
+}
+
+// ee.ui.alert("Name", { art = "texture", rect = {l, t, r, b}, pressed_art = ..., pressed_rect = ..., tip = "key" }):
+// an alert in the line of the game's above the mini map, after the ones made before it (left of them). Hidden until
+// raised (ee.ui.raise)
+static int EEModScript_UIAlert(lua_State* inState)
+{
+    return EEModScript_UILine(inState, "ee.ui.alert", kModUIAlert);
+}
+
+// ee.ui.top_button("Name", { art = ..., rect = ..., tip = "key" }): a button in the top bar, after the game's on its
+// left and the ones made before it (right of them). Always there; ee.ui.on(name, "click") is what it does
+static int EEModScript_UITopButton(lua_State* inState)
+{
+    return EEModScript_UILine(inState, "ee.ui.top_button", kModUITopButton);
 }
 
 // ee.ui.raise("Alert", on): an alert of ee.ui.alert raised (on, or none given: shown, blinking) or not (hidden)
@@ -2325,6 +2339,7 @@ static const luaL_Reg kUIFunctions[] = {
     {"group", EEModScript_UIGroup},
     {"picture", EEModScript_UIPicture},
     {"alert", EEModScript_UIAlert},
+    {"top_button", EEModScript_UITopButton},
     {"raise", EEModScript_UIRaise},
     {"player", EEModScript_UIPlayer},
     {NULL, NULL}};

@@ -2,6 +2,7 @@
 // side (a new form's and control's ids and places, the handlers' event rows) and the screens' side (the factory of the
 // handlers' events, what a handler changes on a screen).
 #include <windows.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <algorithm>
@@ -254,40 +255,51 @@ bool EEModUIMakeForm(const std::string& inForm, const std::string& inSource, std
     return true;
 }
 
-// ---- the alerts above the mini map
+// ---- the lines of the HUD the mods add to: the alerts above the mini map, the buttons of the top bar
 //
-// The game has two, side by side above the mini map, right to left: the scenario briefing's and the civilization
-// builder's, shown only while raised (blinking). The mods' alerts go on in that line, to the left, in the order the
-// mods declared them, at the game's spacing; the line is as wide as six of them, and more alerts than fit are drawn
-// closer together (they overlap past about twice that many). Every alert is held at the window's right edge, as the
-// mini map is (the HUD's rule for what lies in its right third, lle/UIAnchor.h): the line keeps its place by the mini
-// map. The game's two keep their rows as they are.
+// The game has two alerts side by side above the mini map, right to left: the scenario briefing's and the civilization
+// builder's, shown only while raised (blinking). The mods' alerts go on in that line, to the left. The top bar has its
+// buttons on the left, left to right: the options', the diplomacy screen's, the civilization builder's; the mods' go on
+// to the right. In each line the mods' go in the order declared, at the game's spacing; a line holds four of the
+// mods' at that spacing, and more than fit are drawn closer together (they overlap past about twice that many). Each
+// line lies in a third of the HUD the widescreen layout holds to its side (lle/UIAnchor.h): the alerts' at the right
+// edge, as the mini map, the top bar's at the left. The game's own controls keep their rows as they are.
 
-static const char* const kGameAlerts[] = {"SRM Large Scen Briefing Alert*", "SRM Large Civ Builder Alert*"};
-static const long kAlertLineSlots = 6;   // the line's width, in alerts at the game's spacing
+struct EEModUILine {
+    const char* mSource;       // the game's control a mod's is a copy of, the last of the game's in the line
+    const char* mBefore;       // the game's control before it: the line's spacing
+    double mDirection;         // the way the line goes on: -1 left, 1 right
+};
+static const EEModUILine kLines[] = {
+    {"SRM Large Civ Builder Alert*", "SRM Large Scen Briefing Alert*", -1.0},   // kModUIAlert
+    {"SRMCiv Selector/Builder*", "SRMDiplomacy(alliances)*", 1.0},              // kModUITopButton
+};
+static const long kLineFreeSlots = 4;   // the mods' controls a line holds at the game's spacing
 
 struct EEModUIAlert {
     std::string mName;
     std::string mModID;
+    long mLine;
     bool mRaised;
 };
-static std::vector<EEModUIAlert> sAlerts;   // in the order declared
+static std::vector<EEModUIAlert> sAlerts;   // the lines' controls, in the order declared
 
-const char* EEModUIAlertSource()
+const char* EEModUILineSource(long inLine)
 {
-    return kGameAlerts[1];
+    return kLines[inLine].mSource;
 }
 
-void EEModUIAddAlert(const std::string& inName, const std::string& inModID)
+void EEModUIAddToLine(long inLine, const std::string& inName, const std::string& inModID)
 {
     EEModUIAlert theAlert;
     theAlert.mName = inName;
     theAlert.mModID = inModID;
+    theAlert.mLine = inLine;
     theAlert.mRaised = false;
     sAlerts.push_back(theAlert);
 }
 
-// The mods' alerts placed in the line, once every script has run (how many there are sets their spacing)
+// The mods' controls placed in their lines, once every script has run (how many there are sets their spacing)
 static void EEModUIPlaceAlerts()
 {
     if (sAlerts.empty())
@@ -296,32 +308,50 @@ static void EEModUIPlaceAlerts()
     EEModTable* theControls = EEModUITable("dbuicontrols", theError);
     if (theControls == NULL)
         return;
-    const long theFirst = theControls->FindRow(kGameAlerts[0]);
-    const long theSecond = theControls->FindRow(kGameAlerts[1]);
-    double theFirstLeft, theSecondLeft, theSecondRight, theTop, theBottom;
-    if (theFirst < 0 || theSecond < 0 || !EEModUIGet(theControls, theFirst, "mLeftOffset", theFirstLeft, theError)
-        || !EEModUIGet(theControls, theSecond, "mLeftOffset", theSecondLeft, theError)
-        || !EEModUIGet(theControls, theSecond, "mRightOffset", theSecondRight, theError)
-        || !EEModUIGet(theControls, theSecond, "mTopOffset", theTop, theError)
-        || !EEModUIGet(theControls, theSecond, "mBottomOffset", theBottom, theError)) {
-        gModManager.Log("the mods' alerts are not placed: the game's alerts are not in dbuicontrols");
-        return;
+    for (long theLine = 0; theLine < (long)(sizeof(kLines) / sizeof(kLines[0])); theLine++) {
+        const EEModUILine& theKind = kLines[theLine];
+        long theCount = 0;
+        for (size_t i = 0; i < sAlerts.size(); i++)
+            theCount += sAlerts[i].mLine == theLine;
+        if (theCount == 0)
+            continue;
+        const long theSource = theControls->FindRow(theKind.mSource);
+        const long theBefore = theControls->FindRow(theKind.mBefore);
+        double theSourceLeft, theBeforeLeft, theTop, theBottom;
+        if (theSource < 0 || theBefore < 0
+            || !EEModUIGet(theControls, theSource, "mLeftOffset", theSourceLeft, theError)
+            || !EEModUIGet(theControls, theBefore, "mLeftOffset", theBeforeLeft, theError)
+            || !EEModUIGet(theControls, theSource, "mTopOffset", theTop, theError)
+            || !EEModUIGet(theControls, theSource, "mBottomOffset", theBottom, theError)) {
+            gModManager.Log("the mods' controls after \"%s\" are not placed: the game's are not in dbuicontrols",
+                            theKind.mSource);
+            continue;
+        }
+        const double theStep = fabs(theSourceLeft - theBeforeLeft);
+        const double theSpacing = (std::min)(theStep, theStep * (double)kLineFreeSlots / (double)theCount);
+        long theNumber = 0;
+        for (size_t i = 0; i < sAlerts.size(); i++) {
+            if (sAlerts[i].mLine != theLine)
+                continue;
+            theNumber++;
+            const long theRow = theControls->FindRow(sAlerts[i].mName);
+            double theLeft, theRight;
+            if (theRow < 0 || !EEModUIGet(theControls, theRow, "mLeftOffset", theLeft, theError)
+                || !EEModUIGet(theControls, theRow, "mRightOffset", theRight, theError)) {
+                gModManager.Log("\"%s\" is not placed: %s", sAlerts[i].mName.c_str(), theError.c_str());
+                continue;
+            }
+            const double theWidth = theRight - theLeft;   // the source's
+            const double theNewLeft = theSourceLeft + theKind.mDirection * theSpacing * (double)theNumber;
+            if (!EEModUISet(theControls, theRow, "mLeftOffset", theNewLeft, theError)
+                || !EEModUISet(theControls, theRow, "mRightOffset", theNewLeft + theWidth, theError)
+                || !EEModUISet(theControls, theRow, "mTopOffset", theTop, theError)
+                || !EEModUISet(theControls, theRow, "mBottomOffset", theBottom, theError))
+                gModManager.Log("\"%s\" is not placed: %s", sAlerts[i].mName.c_str(), theError.c_str());
+        }
+        gModManager.Log("the mods' controls after \"%s\": %ld, %.4f apart (the game's spacing %.4f)", theKind.mSource,
+                        theCount, theSpacing, theStep);
     }
-    const double theStep = theFirstLeft - theSecondLeft;
-    const double theWidth = theSecondRight - theSecondLeft;
-    const double theLineLeft = theFirstLeft - theStep * (kAlertLineSlots - 1);   // the leftmost slot's left edge
-    const long theCount = (long)sAlerts.size();
-    const double theSpacing = (std::min)(theStep, (theSecondLeft - theLineLeft) / (double)theCount);
-    for (long i = 0; i < theCount; i++) {
-        const long theRow = theControls->FindRow(sAlerts[i].mName);
-        const double theLeft = theSecondLeft - theSpacing * (double)(i + 1);
-        if (theRow < 0 || !EEModUISet(theControls, theRow, "mLeftOffset", theLeft, theError)
-            || !EEModUISet(theControls, theRow, "mRightOffset", theLeft + theWidth, theError)
-            || !EEModUISet(theControls, theRow, "mTopOffset", theTop, theError)
-            || !EEModUISet(theControls, theRow, "mBottomOffset", theBottom, theError))
-            gModManager.Log("the alert \"%s\" is not placed: %s", sAlerts[i].mName.c_str(), theError.c_str());
-    }
-    gModManager.Log("the mods' alerts: %ld, %.4f apart (the game's spacing %.4f)", theCount, theSpacing, theStep);
 }
 
 static void EEModUIClearAlerts()
@@ -426,8 +456,11 @@ void EEModUIWriteEvents()
         }
         EEModUIGroupFor(theHandler.mIsForm, theOwner, theHandler.mTrigger).mHandlers.push_back(i);
     }
-    if (!sAlerts.empty())
-        EEModUIGroupFor(true, (double)kFormMainGame, kUIEventFormOpen).mAlerts = true;
+    for (size_t i = 0; i < sAlerts.size(); i++)
+        if (sAlerts[i].mLine == kModUIAlert) {
+            EEModUIGroupFor(true, (double)kFormMainGame, kUIEventFormOpen).mAlerts = true;
+            break;
+        }
     for (unsigned long i = 0; i < sGroups.size(); i++) {
         std::string theError;
         if (!EEModUIWriteGroup(sGroups[i], i, theError)) {
@@ -480,7 +513,8 @@ public:
         const EEModUIEventGroup& theGroup = sGroups[this->mPlace];
         if (theGroup.mAlerts)
             for (size_t i = 0; i < sAlerts.size(); i++)
-                EEModUIShowAlert(sAlerts[i]);
+                if (sAlerts[i].mLine == kModUIAlert)
+                    EEModUIShowAlert(sAlerts[i]);
         for (size_t i = 0; i < theGroup.mHandlers.size(); i++)
             if (theGroup.mHandlers[i] < sHandlers.size())
                 EEModCallUIHandler(sHandlers[theGroup.mHandlers[i]]);
@@ -710,7 +744,7 @@ static void EEModUIShowAlert(const EEModUIAlert& inAlert)
 bool EEModUIRaise(const std::string& inAlert, bool inRaised, std::string& outError)
 {
     for (size_t i = 0; i < sAlerts.size(); i++)
-        if (sAlerts[i].mName == inAlert) {
+        if (sAlerts[i].mName == inAlert && sAlerts[i].mLine == kModUIAlert) {
             sAlerts[i].mRaised = inRaised;
             EEModUIShowAlert(sAlerts[i]);
             return true;

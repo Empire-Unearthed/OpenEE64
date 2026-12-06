@@ -12,7 +12,9 @@
 // row of the trigger names it, in place of the game's id), once every script has run (EEModUIWriteEvents).
 //
 // An alert (ee.ui.alert) is a mod's in the line of the game's alerts above the mini map: raised, it is shown and
-// blinks, as the game's are; else hidden. EEModUIPlaceAlerts (in EEModUIWriteEvents) lays the line out.
+// blinks, as the game's are; else hidden. A top button (ee.ui.top_button) is a mod's in the line of the top bar's
+// buttons on its left, always there, as the game's civilization builder's is. EEModUIPlaceAlerts (in
+// EEModUIWriteEvents) lays the lines out.
 //
 // A handler is the interface's, never the simulation's: it runs on the interface's thread, on this machine alone, and
 // changes nothing of the game (EEModIsOutsideSimulation). What it may change is what is on the screen (the functions
@@ -47,10 +49,15 @@ struct EEModUIHandler {
 bool EEModUIFindTrigger(const std::string& inWhat, bool inIsForm, unsigned long& outTrigger, std::string& outError);
 // A handler kept -> its place among the handlers
 unsigned long EEModUIAddHandler(const EEModUIHandler& inHandler);
-// The control an alert is a copy of (the civilization builder's alert: its size, its blinking, its sound)
-const char* EEModUIAlertSource();
-// The control inName (made, and placed on the main game form) an alert of the mod inModID, after the ones made before
-void EEModUIAddAlert(const std::string& inName, const std::string& inModID);
+// The lines of the HUD a mod's control goes on in
+const long kModUIAlert = 0;       // the alerts above the mini map, right to left
+const long kModUITopButton = 1;   // the top bar's buttons on its left, left to right
+// The game's control a mod's in the line inLine is a copy of (the civilization builder's alert, or its top button: its
+// size, its blinking, its sound)
+const char* EEModUILineSource(long inLine);
+// The control inName (made, and on the main game form) one of the line inLine's, of the mod inModID, after the ones
+// made before
+void EEModUIAddToLine(long inLine, const std::string& inName, const std::string& inModID);
 // Every handler and alert forgotten (the scripts' states close: EEModCloseScripts)
 void EEModUIClearHandlers();
 // The control inControl given its own id and the next free place on the form inForm ("": the form it is on) -> false
