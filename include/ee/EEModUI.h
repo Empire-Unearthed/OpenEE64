@@ -5,9 +5,14 @@
 //
 // What a control or a form does is a handler of the script's (ee.ui.on). The game binds a control's events to C++ by an
 // event id, through the control event factories of the UI manager (UIManager::CreateControlEvent); the mods' handlers
-// are one more factory, after the game's, which answers only the ids from kModUIEventFirst. ee.ui.on writes the rows of
-// dbuicontrolevents / dbuiformevents that give the control or the form such an id, once every script has run
-// (EEModUIWriteEvents).
+// are one more factory, after the game's, which answers only the ids from kModUIEventFirst. A control holds one event
+// for each trigger and a form one for each of its events, so each trigger the mods ask for gets one event of theirs,
+// which runs the game's own event of that trigger first, then every mod's handler in the order the mods ran. ee.ui.on
+// writes the rows of dbuicontrolevents / dbuiformevents that give the control or the form such an id (the game's own
+// row of the trigger names it, in place of the game's id), once every script has run (EEModUIWriteEvents).
+//
+// An alert (ee.ui.alert) is a mod's in the line of the game's alerts above the mini map: raised, it is shown and
+// blinks, as the game's are; else hidden. EEModUIPlaceAlerts (in EEModUIWriteEvents) lays the line out.
 //
 // A handler is the interface's, never the simulation's: it runs on the interface's thread, on this machine alone, and
 // changes nothing of the game (EEModIsOutsideSimulation). What it may change is what is on the screen (the functions
@@ -20,7 +25,7 @@
 
 class UIManager;
 
-// The first event id the mods' handlers take (one each, in the order ee.ui.on was called); the game's own ids end far
+// The first event id the mods' events take (one for each trigger the mods' handlers are on); the game's own ids end far
 // below (dbuicontrolevents' and dbuiformevents' highest is 255)
 const long kModUIEventFirst = 0x10000000;
 
@@ -40,9 +45,13 @@ struct EEModUIHandler {
 // The event word inWhat on a control (inIsForm false) or a form -> its trigger or event type in outTrigger; false
 // with the words there are in outError
 bool EEModUIFindTrigger(const std::string& inWhat, bool inIsForm, unsigned long& outTrigger, std::string& outError);
-// A handler kept -> its place, from which its event id is kModUIEventFirst + the place
+// A handler kept -> its place among the handlers
 unsigned long EEModUIAddHandler(const EEModUIHandler& inHandler);
-// Every handler forgotten (the scripts' states close: EEModCloseScripts)
+// The control an alert is a copy of (the civilization builder's alert: its size, its blinking, its sound)
+const char* EEModUIAlertSource();
+// The control inName (made, and placed on the main game form) an alert of the mod inModID, after the ones made before
+void EEModUIAddAlert(const std::string& inName, const std::string& inModID);
+// Every handler and alert forgotten (the scripts' states close: EEModCloseScripts)
 void EEModUIClearHandlers();
 // The control inControl given its own id and the next free place on the form inForm ("": the form it is on) -> false
 // with outError
@@ -50,9 +59,9 @@ bool EEModUIPlaceControl(const std::string& inControl, const std::string& inForm
 // The form inForm, a copy of inSource's row, given its own id, and copies of inSource's backgrounds -> false with
 // outError
 bool EEModUIMakeForm(const std::string& inForm, const std::string& inSource, std::string& outError);
-// The handlers' event rows written, each on the control or form its label names as the tables end: after every script
-// has run, before the game reads the UI tables (EEModDatabase::RunScripts). A handler of a mod whose script failed,
-// or whose label names nothing, is logged and left out
+// The alerts placed in their line, and the events' rows written, each on the control or form its handlers' label names
+// as the tables end: after every script has run, before the game reads the UI tables (EEModDatabase::RunScripts). A
+// handler of a mod whose script failed, or whose label names nothing, is logged and left out
 void EEModUIWriteEvents();
 
 // ---- the game's side
@@ -75,6 +84,9 @@ bool EEModUIBlink(const std::string& inControl, bool inBlinking, std::string& ou
 // pointer only while it is on. A form starts with group 0 on and the others off, as the game's pages and tabs are; the
 // pointer finds a higher group's control first. It stays as set while the game runs, its form closed or open
 bool EEModUIGroup(const std::string& inForm, long inGroup, bool inOn, std::string& outError);
+// A mod's alert raised (shown, blinking) or not (hidden). It stays so while the game runs: the main game form's
+// controls, made anew each time it opens, are put so
+bool EEModUIRaise(const std::string& inAlert, bool inRaised, std::string& outError);
 // An image control (control_type 0) shows the picture of the game's button inButton (a row of dbbuttons: what a
 // unit's or a technology's mButton names), cut from its texture as the game cuts it for its own buttons
 bool EEModUIPicture(const std::string& inControl, long inButton, std::string& outError);

@@ -117,9 +117,12 @@ unsigned long EEModUIAddHandler(const EEModUIHandler& inHandler)
     return (unsigned long)sHandlers.size() - 1;
 }
 
+static void EEModUIClearAlerts();
+
 void EEModUIClearHandlers()
 {
     sHandlers.clear();
+    EEModUIClearAlerts();
 }
 
 // ---- the tables
@@ -251,87 +254,268 @@ bool EEModUIMakeForm(const std::string& inForm, const std::string& inSource, std
     return true;
 }
 
-// A handler's event row: on the control or form its label names, of the event id kModUIEventFirst + inPlace
-static bool EEModUIWriteEvent(const EEModUIHandler& inHandler, unsigned long inPlace, std::string& outError)
+// ---- the alerts above the mini map
+//
+// The game has two, side by side above the mini map, right to left: the scenario briefing's and the civilization
+// builder's, shown only while raised (blinking). The mods' alerts go on in that line, to the left, in the order the
+// mods declared them, at the game's spacing; the line is as wide as six of them, and more alerts than fit are drawn
+// closer together (they overlap past about twice that many). Every alert is held at the window's right edge, as the
+// mini map is (the HUD's rule for what lies in its right third, lle/UIAnchor.h): the line keeps its place by the mini
+// map. The game's two keep their rows as they are.
+
+static const char* const kGameAlerts[] = {"SRM Large Scen Briefing Alert*", "SRM Large Civ Builder Alert*"};
+static const long kAlertLineSlots = 6;   // the line's width, in alerts at the game's spacing
+
+struct EEModUIAlert {
+    std::string mName;
+    std::string mModID;
+    bool mRaised;
+};
+static std::vector<EEModUIAlert> sAlerts;   // in the order declared
+
+const char* EEModUIAlertSource()
+{
+    return kGameAlerts[1];
+}
+
+void EEModUIAddAlert(const std::string& inName, const std::string& inModID)
+{
+    EEModUIAlert theAlert;
+    theAlert.mName = inName;
+    theAlert.mModID = inModID;
+    theAlert.mRaised = false;
+    sAlerts.push_back(theAlert);
+}
+
+// The mods' alerts placed in the line, once every script has run (how many there are sets their spacing)
+static void EEModUIPlaceAlerts()
+{
+    if (sAlerts.empty())
+        return;
+    std::string theError;
+    EEModTable* theControls = EEModUITable("dbuicontrols", theError);
+    if (theControls == NULL)
+        return;
+    const long theFirst = theControls->FindRow(kGameAlerts[0]);
+    const long theSecond = theControls->FindRow(kGameAlerts[1]);
+    double theFirstLeft, theSecondLeft, theSecondRight, theTop, theBottom;
+    if (theFirst < 0 || theSecond < 0 || !EEModUIGet(theControls, theFirst, "mLeftOffset", theFirstLeft, theError)
+        || !EEModUIGet(theControls, theSecond, "mLeftOffset", theSecondLeft, theError)
+        || !EEModUIGet(theControls, theSecond, "mRightOffset", theSecondRight, theError)
+        || !EEModUIGet(theControls, theSecond, "mTopOffset", theTop, theError)
+        || !EEModUIGet(theControls, theSecond, "mBottomOffset", theBottom, theError)) {
+        gModManager.Log("the mods' alerts are not placed: the game's alerts are not in dbuicontrols");
+        return;
+    }
+    const double theStep = theFirstLeft - theSecondLeft;
+    const double theWidth = theSecondRight - theSecondLeft;
+    const double theLineLeft = theFirstLeft - theStep * (kAlertLineSlots - 1);   // the leftmost slot's left edge
+    const long theCount = (long)sAlerts.size();
+    const double theSpacing = (std::min)(theStep, (theSecondLeft - theLineLeft) / (double)theCount);
+    for (long i = 0; i < theCount; i++) {
+        const long theRow = theControls->FindRow(sAlerts[i].mName);
+        const double theLeft = theSecondLeft - theSpacing * (double)(i + 1);
+        if (theRow < 0 || !EEModUISet(theControls, theRow, "mLeftOffset", theLeft, theError)
+            || !EEModUISet(theControls, theRow, "mRightOffset", theLeft + theWidth, theError)
+            || !EEModUISet(theControls, theRow, "mTopOffset", theTop, theError)
+            || !EEModUISet(theControls, theRow, "mBottomOffset", theBottom, theError))
+            gModManager.Log("the alert \"%s\" is not placed: %s", sAlerts[i].mName.c_str(), theError.c_str());
+    }
+    gModManager.Log("the mods' alerts: %ld, %.4f apart (the game's spacing %.4f)", theCount, theSpacing, theStep);
+}
+
+static void EEModUIClearAlerts()
+{
+    sAlerts.clear();
+}
+
+// The alert's control shown and blinking, or hidden, as it is raised (its form not open: nothing to change)
+static void EEModUIShowAlert(const EEModUIAlert& inAlert);
+
+// ---- the events
+//
+// A control holds one event for each of its triggers, a form one for each of its events: the game's own row and a
+// mod's would put each other out, and so would two mods'. So each trigger a mod asks for has one event of ours, which
+// runs the game's own first (its row then names ours, the game's kept here), then every mod's handler, in the order
+// the mods ran. The main game form's open puts the alerts as they are raised (its controls are made anew each time).
+
+struct EEModUIEventGroup {
+    bool mIsForm;
+    double mOwner;                        // the control's id, the form's id
+    unsigned long mTrigger;
+    unsigned long mGameEvent;             // the game's own event id, 0 for none
+    bool mAlerts;                         // the main game form's open: the alerts put as raised
+    std::vector<unsigned long> mHandlers; // places in sHandlers
+};
+static std::vector<EEModUIEventGroup> sGroups;   // by place: the event id kModUIEventFirst + the place
+
+static EEModUIEventGroup& EEModUIGroupFor(bool inIsForm, double inOwner, unsigned long inTrigger)
+{
+    for (size_t i = 0; i < sGroups.size(); i++)
+        if (sGroups[i].mIsForm == inIsForm && sGroups[i].mOwner == inOwner && sGroups[i].mTrigger == inTrigger)
+            return sGroups[i];
+    EEModUIEventGroup theGroup;
+    theGroup.mIsForm = inIsForm;
+    theGroup.mOwner = inOwner;
+    theGroup.mTrigger = inTrigger;
+    theGroup.mGameEvent = 0;
+    theGroup.mAlerts = false;
+    sGroups.push_back(theGroup);
+    return sGroups.back();
+}
+
+// The id of the control or form a handler's label names
+static bool EEModUIOwner(const EEModUIHandler& inHandler, double& outOwner, std::string& outError)
 {
     EEModTable* theOwners = EEModUITable(inHandler.mIsForm ? "dbuiforms" : "dbuicontrols", outError);
-    EEModTable* theEvents = theOwners != NULL
-                                ? EEModUITable(inHandler.mIsForm ? "dbuiformevents" : "dbuicontrolevents", outError)
-                                : NULL;
-    if (theEvents == NULL)
+    if (theOwners == NULL)
         return false;
-    const long theOwnerRow = theOwners->FindRow(inHandler.mTarget);
-    double theOwner;
-    if (theOwnerRow < 0) {
+    const long theRow = theOwners->FindRow(inHandler.mTarget);
+    if (theRow < 0) {
         outError = std::string("there is no ") + (inHandler.mIsForm ? "form" : "control") + " \"" + inHandler.mTarget + "\"";
         return false;
     }
-    if (!EEModUIGet(theOwners, theOwnerRow, inHandler.mIsForm ? "mFormID" : "mID", theOwner, outError))
+    return EEModUIGet(theOwners, theRow, inHandler.mIsForm ? "mFormID" : "mID", outOwner, outError);
+}
+
+// The group's event row: the game's own row of that owner and trigger, named ours now, or a new one
+static bool EEModUIWriteGroup(EEModUIEventGroup& ioGroup, unsigned long inPlace, std::string& outError)
+{
+    EEModTable* theEvents = EEModUITable(ioGroup.mIsForm ? "dbuiformevents" : "dbuicontrolevents", outError);
+    if (theEvents == NULL)
         return false;
+    const double theOurs = (double)(kModUIEventFirst + (long)inPlace);
+    for (long i = 0; i < theEvents->GetRowCount(); i++) {
+        double theOwner, theType, theID;
+        if (EEModUIGet(theEvents, i, "mOwnerID", theOwner, outError) && theOwner == ioGroup.mOwner
+            && EEModUIGet(theEvents, i, "mEventType", theType, outError) && (unsigned long)theType == ioGroup.mTrigger
+            && EEModUIGet(theEvents, i, "mEventID", theID, outError) && theID < (double)kModUIEventFirst) {
+            ioGroup.mGameEvent = (unsigned long)theID;
+            return EEModUISet(theEvents, i, "mEventID", theOurs, outError);
+        }
+    }
+    outError.clear();
     if (theEvents->GetRowCount() == 0) {
         outError = "the table of events has no row to copy";
         return false;
     }
     const long theRow = theEvents->AddRow(0, -1);
-    char theLabel[160];
-    snprintf(theLabel, sizeof(theLabel), "%s: %s %s", inHandler.mModID.c_str(), inHandler.mTarget.c_str(),
-             inHandler.mWhat.c_str());
+    char theLabel[80];
+    snprintf(theLabel, sizeof(theLabel), "mods: event %lu", inPlace);
     return theEvents->Set(theRow, "label", 0, EEModValue(std::string(theLabel)), outError) &&
-           EEModUISet(theEvents, theRow, "mEventID", (double)(kModUIEventFirst + (long)inPlace), outError) &&
-           EEModUISet(theEvents, theRow, "mOwnerID", theOwner, outError) &&
-           EEModUISet(theEvents, theRow, "mEventType", (double)inHandler.mTrigger, outError);
+           EEModUISet(theEvents, theRow, "mEventID", theOurs, outError) &&
+           EEModUISet(theEvents, theRow, "mOwnerID", ioGroup.mOwner, outError) &&
+           EEModUISet(theEvents, theRow, "mEventType", (double)ioGroup.mTrigger, outError);
 }
 
 void EEModUIWriteEvents()
 {
+    sGroups.clear();
+    EEModUIPlaceAlerts();
     for (unsigned long i = 0; i < sHandlers.size(); i++) {
         const EEModUIHandler& theHandler = sHandlers[i];
         const EEMod* theMod = gModManager.FindActive(theHandler.mModID);
         if (theMod == NULL || !gModDatabase.GetFailure(theHandler.mModID).empty())
             continue;
         std::string theError;
-        if (EEModUIWriteEvent(theHandler, i, theError))
-            gModManager.Log("%s: ee.ui.on(\"%s\", \"%s\") is the %s's event %ld", theMod->mFolder.c_str(),
-                            theHandler.mTarget.c_str(), theHandler.mWhat.c_str(), theHandler.mIsForm ? "form" : "control",
-                            kModUIEventFirst + (long)i);
-        else
+        double theOwner;
+        if (!EEModUIOwner(theHandler, theOwner, theError)) {
             gModManager.Log("%s: ee.ui.on(\"%s\", \"%s\") is left out: %s", theMod->mFolder.c_str(),
                             theHandler.mTarget.c_str(), theHandler.mWhat.c_str(), theError.c_str());
+            continue;
+        }
+        EEModUIGroupFor(theHandler.mIsForm, theOwner, theHandler.mTrigger).mHandlers.push_back(i);
+    }
+    if (!sAlerts.empty())
+        EEModUIGroupFor(true, (double)kFormMainGame, kUIEventFormOpen).mAlerts = true;
+    for (unsigned long i = 0; i < sGroups.size(); i++) {
+        std::string theError;
+        if (!EEModUIWriteGroup(sGroups[i], i, theError)) {
+            gModManager.Log("the mods' event %lu (%s %.0f) is left out: %s", i, sGroups[i].mIsForm ? "form" : "control",
+                            sGroups[i].mOwner, theError.c_str());
+            sGroups[i].mHandlers.clear();
+            sGroups[i].mAlerts = false;
+            continue;
+        }
+        for (size_t j = 0; j < sGroups[i].mHandlers.size(); j++) {
+            const EEModUIHandler& theHandler = sHandlers[sGroups[i].mHandlers[j]];
+            const EEMod* theMod = gModManager.FindActive(theHandler.mModID);
+            gModManager.Log("%s: ee.ui.on(\"%s\", \"%s\") is in the mods' event %lu%s", theMod->mFolder.c_str(),
+                            theHandler.mTarget.c_str(), theHandler.mWhat.c_str(), i,
+                            sGroups[i].mGameEvent != 0 ? ", after the game's own" : "");
+        }
     }
 }
 
 // ---- the screens
 
-// A handler's event: its handler run when the control's trigger or the form's event comes
+// The mods' event of a trigger: the game's own event first, then the handlers
 class EEModUIEvent : public UIEvent {
 public:
-    explicit EEModUIEvent(unsigned long inPlace) : mPlace(inPlace) {}
+    EEModUIEvent(unsigned long inPlace, UIEvent* inGame) : mPlace(inPlace), mGame(inGame) {}
+    virtual ~EEModUIEvent()
+    {
+        if (this->mGame != NULL)
+            this->mGame->Dereference();
+    }
+    virtual long InitializeEvent()
+    {
+        if (this->mGame != NULL)
+            this->mGame->Initialize();
+        return kErrorOK;
+    }
+    virtual long UninitializeEvent()
+    {
+        if (this->mGame != NULL)
+            this->mGame->Uninitialize();
+        return kErrorOK;
+    }
     virtual long ProcessEvent(UIForm* inForm, UIEntity* inEntity)
     {
-        if (this->mPlace < sHandlers.size())
-            EEModCallUIHandler(sHandlers[this->mPlace]);
-        return kErrorOK;
+        long theResult = kErrorOK;
+        if (this->mGame != NULL)
+            theResult = this->mGame->ProcessEvent(inForm, inEntity);
+        if (this->mPlace >= sGroups.size())
+            return theResult;
+        const EEModUIEventGroup& theGroup = sGroups[this->mPlace];
+        if (theGroup.mAlerts)
+            for (size_t i = 0; i < sAlerts.size(); i++)
+                EEModUIShowAlert(sAlerts[i]);
+        for (size_t i = 0; i < theGroup.mHandlers.size(); i++)
+            if (theGroup.mHandlers[i] < sHandlers.size())
+                EEModCallUIHandler(sHandlers[theGroup.mHandlers[i]]);
+        return theResult;
     }
 
     unsigned long mPlace;
+    UIEvent* mGame;   // (referenced) the game's own event of the trigger, NULL for none
 };
 
-// The event of an id the mods' handlers took; NULL for any other (the game's factories answer those)
-static UIEvent* EEModUIEventFor(unsigned long inID)
+// The group of an id ours took -> its place, -1 for any other id (the game's factories answer those)
+static long EEModUIGroupPlace(unsigned long inID)
 {
-    if (inID < (unsigned long)kModUIEventFirst || inID - (unsigned long)kModUIEventFirst >= sHandlers.size())
-        return NULL;
-    return new EEModUIEvent(inID - (unsigned long)kModUIEventFirst);
+    if (inID < (unsigned long)kModUIEventFirst || inID - (unsigned long)kModUIEventFirst >= sGroups.size())
+        return -1;
+    return (long)(inID - (unsigned long)kModUIEventFirst);
 }
 
 static UIEvent* EEModCreateUIControlEvent(UIForm* inForm, unsigned long inID)
 {
-    return EEModUIEventFor(inID);
+    const long thePlace = EEModUIGroupPlace(inID);
+    if (thePlace < 0)
+        return NULL;
+    const unsigned long theGame = sGroups[thePlace].mGameEvent;
+    return new EEModUIEvent((unsigned long)thePlace,
+                            theGame != 0 ? inForm->GetManager()->CreateControlEvent(inForm, theGame) : NULL);
 }
 
 static UIEvent* EEModCreateUIFormEvent(UIManager* inManager, unsigned long inID)
 {
-    return EEModUIEventFor(inID);
+    const long thePlace = EEModUIGroupPlace(inID);
+    if (thePlace < 0)
+        return NULL;
+    const unsigned long theGame = sGroups[thePlace].mGameEvent;
+    return new EEModUIEvent((unsigned long)thePlace, theGame != 0 ? inManager->CreateFormEvent(theGame) : NULL);
 }
 
 void EEModUIRegisterFactories(UIManager* inManager)
@@ -506,6 +690,33 @@ bool EEModUIPicture(const std::string& inControl, long inButton, std::string& ou
     theImage->SetBitmap(theBitmap);
     theBitmap->Dereference();
     return true;
+}
+
+static void EEModUIShowAlert(const EEModUIAlert& inAlert)
+{
+    UIControl* theControl;
+    long theFont;
+    std::string theError;
+    if (!EEModUIFindControl(inAlert.mName, theControl, theFont, theError) || theControl == NULL)
+        return;
+    UIBlinkingButton* theButton = dynamic_cast<UIBlinkingButton*>(theControl);
+    if (theButton == NULL)
+        return;
+    // as the game raises its own (EESetCivBuilderButtonBlinking): shown and blinking, or hidden
+    theButton->SetDisplayMode(inAlert.mRaised ? kDisplayModeShown : kDisplayModeHidden);
+    theButton->SetIsBlinking(inAlert.mRaised);
+}
+
+bool EEModUIRaise(const std::string& inAlert, bool inRaised, std::string& outError)
+{
+    for (size_t i = 0; i < sAlerts.size(); i++)
+        if (sAlerts[i].mName == inAlert) {
+            sAlerts[i].mRaised = inRaised;
+            EEModUIShowAlert(sAlerts[i]);
+            return true;
+        }
+    outError = "there is no alert \"" + inAlert + "\" (ee.ui.alert makes one)";
+    return false;
 }
 
 long EEModUIWatchingPlayer()
