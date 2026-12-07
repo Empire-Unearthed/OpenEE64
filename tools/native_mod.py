@@ -47,8 +47,8 @@ NATIVE_SOURCE_SUFFIXES = (*NATIVE_UNIT_SUFFIXES, ".h", ".hpp", ".hxx", ".hh", ".
 # are); Include = <folders, with commas>, relative to the mod's folder, are searched for its units' headers after
 # the mod's folder; CFlags = <flags> are given to its C units after the platform's own, in clang's spelling (a C
 # unit is compiled as standard C with the platform's C compiler and the game's float model, none of the game's C++
-# dialect); Libs.windows = <libraries, with commas> are the Windows libraries the module links besides the game's
-# own list (winhttp, uxtheme ...; a module links no library by a #pragma: the link names every one)
+# dialect); Libs.windows = <libraries, with commas> (link_libs) are the Windows libraries the module links besides
+# the game's own list (winhttp, uxtheme ...; a module links no library by a #pragma: the link names every one)
 NATIVE_DESCRIPTION = "module.build"
 
 
@@ -290,7 +290,7 @@ def compile_units(plat, work, name, sources, jobs, scan=True, includes=None, vie
     the module carries)."""
     # a unit's object in `work` by its file's name; units of one name in different folders of the mod (api/unit.cpp,
     # api/gen/unit.cpp) or with different suffixes (api/x.c, api/x.cpp) by their path from the folder above them all,
-    # its suffix kept (api__unit_cpp, x_c), so that neither overwrites the other
+    # its suffix kept (unit_cpp and gen__unit_cpp, x_c and x_cpp), so that neither overwrites the other
     own = [pathlib.Path(s) for s in sources if not (includes and pathlib.Path(s) in includes)]
     stems = collections.Counter(s.stem.lower() for s in own)
     top = pathlib.Path(os.path.commonpath([str(s.parent) for s in own])) if own else None
@@ -299,6 +299,13 @@ def compile_units(plat, work, name, sources, jobs, scan=True, includes=None, vie
         if stems[src.stem.lower()] < 2:
             return src.stem
         return "__".join(src.relative_to(top).parts).replace(".", "_")
+
+    # (a name made from a path can be another unit's own, x.c and x.cpp beside x_c.cpp: compared without case, as
+    # Windows names files)
+    names = collections.Counter(object_name(s).lower() for s in own)
+    clash = sorted(n for n, c in names.items() if c > 1)
+    if clash:
+        sys.exit(f"native module {name}: units build to one object ({', '.join(clash)}): rename one")
 
     def one(src):
         src = pathlib.Path(src)

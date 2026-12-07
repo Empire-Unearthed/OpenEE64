@@ -17,8 +17,8 @@ game's own code where a moment is announced is an opening in that code, so for e
   - an entry of its own in DEVIATIONS.md under the section "## Hooks": a line "### `<the event's name>`".
 
 And the other way round: no entry under "## Hooks" for an event the table does not have, and no
-EEModFireEvent("<name>") anywhere for a name that is not in the table. `check` runs with every build (tools/build.py,
-tools/xbuild.py) and refuses anything else.
+EEModFireEvent("<name>") or EEModAnnounceGameBegins("<name>") anywhere for a name that is not in the table. `check`
+runs with every build (tools/build.py, tools/xbuild.py) and refuses anything else.
 """
 import pathlib
 import re
@@ -105,10 +105,10 @@ def problems():
         inside = MODS in path.parents or path.name == 'EEModEvents.h'
         lines = text.split('\n')
         for number, line in enumerate(lines, 1):
-            for fired in re.findall(r'EEModFireEvent\(\s*"([^"]*)"', line):
+            for caller, fired in re.findall(r'(EEModFireEvent|EEModAnnounceGameBegins)\(\s*"([^"]*)"', line):
                 if fired not in names:
-                    out.append('%s(%d): EEModFireEvent("%s"): no such event in the table'
-                               % (path.relative_to(ROOT), number, fired))
+                    out.append('%s(%d): %s("%s"): no such event in the table'
+                               % (path.relative_to(ROOT), number, caller, fired))
             if not inside and MARK.search(line):
                 for name in names:
                     if re.search(r'\b%s\b' % re.escape(name), line):

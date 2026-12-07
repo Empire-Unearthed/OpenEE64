@@ -3418,8 +3418,7 @@ generalization; entries that change how data is held follow the form of "Data in
   to it, as before. A file whose start fails after `Load` worked (a campaign's archive that cannot be opened) has had
   its readers called, as the store has its values. Art of Conquest's text of `EEAQuickSaveLoad::SaveToFile`, which its
   mod's module runs, writes no mods block, so under that mod the editor's quick save calls no writer and its quick
-  load gives every reader `NULL` and 0 (as it loses the store's values there). Not built and not run: a save and a
-  load with `tests/state_probe` on.
+  load gives every reader `NULL` and 0 (as it loses the store's values there).
 - **Off switch:** no running mod's module registers a saved state.
 
 ### A mod's native module reads a table of its own with the game's tables
@@ -3897,9 +3896,10 @@ generalization; entries that change how data is held follow the form of "Data in
   reference to F (a call, a virtual table's entry, an address taken) is the new F's. The mark is the only list:
   nothing names a marked function anywhere else, and nothing knows a mod. A module overrides F by defining a function
   of F's decorated name and signature; its build finds such definitions in its units' IR and writes its table;
-  the loader checks it before the module's `EEModMain` runs (a name that is not marked, a cosmetic mod's function
-  that is not presentation: the mod is left out, logged; the module's static initialisers and `DllMain` have run at
-  its load) and sets the slots once `EEModMain` succeeded.
+  the loader checks it before the module's `EEModMain` runs (a table that counts overrides and holds none, a name
+  that is not marked, a name the table holds twice, an override without its `F$next`, a cosmetic mod's function
+  that is not presentation: the mod is left out, logged; the module's static initialisers and `DllMain` have run
+  at its load) and sets the slots once `EEModMain` succeeded.
 - **Several mods, one function (2026-12-05, for Age of AI, which adds to functions Art of Conquest's module
   overrides):** the overrides of one function lie over one another in load order. A module's build gives each of
   its overrides a variable `F$next`, which the loader fills in with what was underneath: the override of the mod
@@ -5529,12 +5529,12 @@ tells the call by its override of the caller, which is marked too (here or in th
   marked ai): Age of AI answers not taken, without the game's text, while it calls its groups off and for a unit its own
   land army, fleet or transports hold; otherwise the game's text runs and a unit taken is counted in its census. No
   general form carries it: the refusal must come before the game's text places the unit in a group or makes a new one,
-  and both callers (EECPPersonnel::DraftUnit, EECPAttackSubGroup::Disband) call the member directly.
+  and both callers (`EECPPersonnel::DraftUnit`, `EECPAttackSubGroup::Disband`) call the member directly.
 - `EECPAttackSubGroup::BuildMoveMask` (`src/Empire Earth/AI Thread/EECPAttackSubGroup.cpp`, Empire Earth.exe 0x45ad2f;
   marked ai): Age of AI takes the member records without a unit out of the sub-group's member vector, then runs the
   game's text, which reads `mUnits[i]->GetUnit()->mUnitClass` unchecked for every member. No general form carries it:
   the guard must run directly before the loop inside the virtual method, which is called only as `this->BuildMoveMask()`
-  from RefreshUnits; `EECPASGLand` has a text of its own, which this mark does not reach.
+  from `RefreshUnits`; `EECPASGLand` has a text of its own, which this mark does not reach.
 - `EECPAttackSubGroup::GiveGoal` (`src/Empire Earth/AI Thread/EECPAttackSubGroup.cpp`, Empire Earth.exe 0x45cbea;
   marked ai): Age of AI returns false (the callers delete the goal) while its landing leads the sub-group or its
   fleet, massing, expansion, cover or transport code holds the unit; otherwise it may redirect a march, runs the
@@ -5545,12 +5545,12 @@ tells the call by its override of the caller, which is marked too (here or in th
   marked ai): Age of AI checks first that the building's type's technology has a node in the player's tech tree and,
   without one, skips the game's text and raises a notice; the game's text takes `GetTechTree()->Get(theID)` and calls
   `theNode->GetCost` on it unchecked for the refund. No general form carries it: the test must stand before the body of
-  this one member, which EEUGBuildRepair::Abandon calls directly.
+  this one member, which `EEUGBuildRepair::Abandon` calls directly.
 - `EECPCivilizationManager::GetFishingBoatClass` (`src/Empire Earth/AI Thread/EECPCivilizationManager.cpp`, Empire
   Earth.exe 0x46d209; marked ai): Age of AI runs the game's text, then for its own players returns the newest fishing
   boat type the player's tech tree has available, keeping the game's answer when there is none. No general form carries
   it: the choice is three unit types written in the code by epoch (0x6c, 0x6d, 0xd3), read by the two callers
-  (EECPUnitManager::GetNumWorkers and RequestFishingBoats), not a table a mod could fill.
+  (`EECPUnitManager::GetNumWorkers` and `RequestFishingBoats`), not a table a mod could fill.
 - `EECPCombatManager::RespondToUnit` (`src/Empire Earth/AI Thread/EECPCombatManager.cpp`, Empire Earth.exe 0x472bc1;
   marked ai): When a wonder is started the game's computer player defends an own or allied one or sends its groups at
   an enemy's; Age of AI leaves that answer out for the players it runs unless its `wonder_reactions` setting is on
@@ -6906,7 +6906,7 @@ tells the call by its override of the caller, which is marked too (here or in th
 ### A game with other players: the host's settings, a refusal that names the mods, the registry of message kinds
 
 - **Code:** `ee/EEModJoin.h` and `Mods/EEModJoin.cpp` (new: our players' join request, the refusal's list; the
-  host's settings travel in the join package since 2026-12-06, "A mod's synced files" below);
+  host's settings travel in the join package, "A mod's synced files" below);
   `EEModManager::GetHostSettings`, `SetHostSettings`, `EndHostSettings` and `ApplyLiveOptions` (`Mods/EEModOptions.cpp`)
   and `GetModsChecksum` (`Mods/EEModManager.cpp`); the openings: `EEServer::ProcessConnectionRequest`
   (`Communications/EEServer.cpp`: the host's own join ends a game's host settings),
@@ -6951,7 +6951,7 @@ tells the call by its override of the caller, which is marked too (here or in th
   fixed the running mods); a tags message received when every simulation mod was left out since
   is made by `BuildEEMessage`.
 - **What a retail game sees** (by reading the original's code, its reconstruction here): a join request of ours
-  has 8 bytes after the original's fields (and the synced files' digests since 2026-12-06: 2 bytes, and 8 a
+  has 8 bytes after the original's fields (and the synced files' digests: 2 bytes, and 8 a
   digest), which a retail host's `LobbyGame::HandleJoinRequest` does not read (its
   game code reads the version text and the checksum, and the request is answered from those); a refusal of ours has
   the mods' list and checksum after the status, which a retail player's `HandleJoinReply` does not read. The join
@@ -9570,7 +9570,7 @@ nothing else and are gone.
     the purchase finds them and applies their traits; one that comes after it applies them to the civilization already
     applied. Only while a running mod declares a tag or a trait, and in a game with other players only when its host is
     one of ours (`EEModHostIsOurs`, `ee/EEModJoinTransfer.h`: this PC is the host, or the lobby join's answer carried
-    our marker; since 2026-12-06): a retail host does not know the kind and would leave the game over it, so a player of
+    our marker): a retail host does not know the kind and would leave the game over it, so a player of
     ours at a retail host sends none, logged ("civilization tags not sent"), and every player alike plays his
     civilization without its tags. A player who joined without the lobby (a test's direct join) sends none either, nor
     one whose game moved to another player's host (`EEModForgetHostIsOurs`). The saved game keeps the players' tags,
@@ -9690,8 +9690,8 @@ nothing else and are gone.
     host's join package, its settings that apply at once and its synced files (`EEModOpenJoinTransfer`); a
     connection request he sends again keeps the package and its id.
   - `NESynchronousClient::Receive` (`Low-Level Engine/Network Engine/NESynchronousClient.cpp`): each datagram received
-    is shown to a hook first (`gNEClientDatagramHook`, NULL unless a simulation mod runs), which takes the join
-    package's kinds 0xfe and 0xff; every other goes on to the factory as before.
+    is shown to a hook first (`gNEClientDatagramHook`, NULL unless a simulation mod ran as the game's classes
+    were registered), which takes the join package's kinds 0xfe and 0xff; every other goes on to the factory as before.
   - `NESynchronousServer::ProcessPendingPlayerInputs` (`Low-Level Engine/Network Engine/NESynchronousServer.cpp`): the
     same, with the sender's slot (`gNEServerDatagramHook`).
   - `EELobbyGame::GetJoinGameReplyHook` and `HandleJoinGameReplyHook`
@@ -9747,8 +9747,9 @@ nothing else and are gone.
   asks only a host whose lobby answer was ours. The digests are after the bytes a retail host reads. Nothing of it
   enters a tick, so no other player, retail or ours, sees a byte. Neither original game has a constructor for 0xfe or
   0xff, so a stray one would be dropped.
-- **Consequences:** with no running simulation mod, no package and no wait: the hooks stay unset, and a lobby answer to
-  one of our players still carries the 5 bytes (no package said to come). With one, a joining player of ours waits as
+- **Consequences:** with no running simulation mod, no package and no wait: the hooks stay unset (set but idle when
+  every simulation mod was left out after the registrations), and a lobby answer to one of our players still carries
+  the 5 bytes (no package said to come). With one, a joining player of ours waits as
   his game loads for his package: a few datagrams when he has the host's files, about a second for Age of AI's 154 KB of
   personalities (the test's channel, 30 ms each way: 0.8 s with no loss, 5 to 6 s at 10 % lost, about 17 s at 30 %),
   about 11 s for the 2.4 MB limit at 30 ms each way and 49 s at 250 ms there and back, 92 s with 3 % lost there. The
