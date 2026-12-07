@@ -356,7 +356,8 @@ is not listed (it goes back to the original's behaviour).
 
 - **Code:** the focus-lost case of `EEUserInterface::HandleEvent`
   (`src/Empire Earth/User Interface Thread/EEUserInterface.cpp`); `PlatWindowMinimizeInBackground`
-  (`src/Platform/SDL/PlatWindow.cpp`).
+  (`src/Platform/SDL/PlatWindow.cpp`); `RTSMouseGameDrawsPointer` (ours, `src/RTS Engine/Graphics/RTSMouse.cpp`),
+  read by `RTSGraphics::Render` and `RTSMousePointer::Main`.
 - **The original's behaviour:** the game minimises itself the moment it stops being the active application. The
   snipping tool (Win+Shift+S), the Game Bar, the emoji panel and the task switcher all take the foreground for a
   moment, so each of them put the game away.
@@ -364,6 +365,12 @@ is not listed (it goes back to the original's behaviour).
   to something that is not such an overlay: a watch looks every 200 ms and drops the request when the game is in
   front again. The rest of the original's handling (input suspended, the pointer recentred and its thread stopped) is
   unchanged. On Linux and macOS the window is not minimised at all.
+  While the input is suspended the game draws no pointer of its own. The system's pointer shows the game's picture,
+  and with the input suspended that was taken as the game's turn to draw its own, at the middle of the window where
+  focus loss puts it. The frames and the menus' pointer thread then drew it into the same screen, each saving the
+  other's picture as the ground under it, and the picture stayed in the menus once the system's pointer was back (a
+  second pointer, still, after Alt+Tab: issue #5). The game's own pointer is drawn only while the mouse is tracked and
+  the system's cannot show it (held, frozen, or a picture no system pointer is made of).
 - **Off switch:** none.
 
 ## The pointer follows the system's pointer

@@ -76,9 +76,12 @@ static float GetPointerScale()
 // the original drew it into every frame (and in the menus from its own thread, every 25 ms), so the pointer on the
 // screen trailed the mouse by the frames waiting to be shown, where the system's pointer moves as the mouse does. The
 // game draws its own only while the system's cannot stand for it: while the pointer is held (the camera's free look
-// and the grab scroll freeze the game's pointer while the mouse moves), while the mouse is suspended (the lobby has
-// the pointer), and for a picture no system pointer could be made of.
+// and the grab scroll freeze the game's pointer while the mouse moves), and for a picture no system pointer could be
+// made of. While the mouse is suspended (the game's window lost the focus, the lobby has the pointer) neither is
+// drawn: the game's own pointer drawn then, at the middle of the window where focus loss puts it, was left in the
+// screen once the system's took over again (the duplicate pointer after Alt+Tab, issue #5).
 static std::atomic<bool> sOnSystemPointer(false);
+static std::atomic<bool> sGameDrawsPointer(false);   // (RTSMouseGameDrawsPointer)
 // DEVIATION: not in the original. The game's own pointer over the frames (RTSMouseDrawOwnPointer): the picture of
 // each system pointer as it was made (the very pixels), the one now shown (the interface's thread sets it, the
 // graphics thread takes it), and whether the system's pointer is hidden for it yet
@@ -133,9 +136,9 @@ bool RTSGetPointerPixels(GESurface* inSurface, std::vector<uint32_t>& outPixels,
     return true;
 }
 
-bool RTSMouseOnSystemPointer()
+bool RTSMouseGameDrawsPointer()
 {
-    return sOnSystemPointer;
+    return sGameDrawsPointer;
 }
 
 void RTSMouseDrawOwnPointer(bool inOwn, float inX, float inY)
@@ -240,6 +243,7 @@ void RTSMouse::UpdateSystemPointer()
         PlatCursorShow(0);   // the game draws its own again (a held pointer is hidden already)
     }
     sOnSystemPointer = theCursor != NULL;
+    sGameDrawsPointer = theIsTracked && theCursor == NULL;
 }
 // SYNTHETIC: EXE 0x51ab55   (wrapper)
 // SYNTHETIC: EXE 0x51ab5f   (ctor)

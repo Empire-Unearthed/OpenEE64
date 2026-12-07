@@ -71,9 +71,9 @@ unsigned long RTSMousePointer::Main(void* inPointer)
             UMSetFloatingPointRoundingMode(0);
         if (theResult == kErrorOK)
             thePointer->HandleMessage(theMessage, theParameter1, theParameter2);
-        // DEVIATION: none drawn while the system's pointer shows the game's (RTSMouseOnSystemPointer); one drawn
-        // before is taken off once, and the next restore after it skipped (the save under it is put back already)
-        if (thePointer->mIsShown && !thePointer->mQuit && thePointer->mSurface != NULL && RTSMouseOnSystemPointer()) {
+        // DEVIATION: drawn only while the game draws its own (RTSMouseGameDrawsPointer); one drawn before is taken
+        // off once, and the next restore after it skipped (the save under it is put back already)
+        if (thePointer->mIsShown && !thePointer->mQuit && thePointer->mSurface != NULL && !RTSMouseGameDrawsPointer()) {
             if (theLastPosition != GE2DPoint(-1.0f, -1.0f)) {
                 if (thePointer->mSurface->GetParentScreen()->GetIsFullScreen())
                     theOrigin = GE2DPoint(0.0f, 0.0f);

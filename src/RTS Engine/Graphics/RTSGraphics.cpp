@@ -361,9 +361,9 @@ long RTSGraphics::RestoreSurfaces()
 void RTSGraphics::Render(bool inDrawMouse, bool inShowScene)
 {
     GE2DPoint theOrigin(0.0f, 0.0f);
-    // DEVIATION: no pointer is drawn while the system's pointer shows the game's (RTSMouseOnSystemPointer): taken
-    // once, for the frame's draw and its restore together
-    const bool theDrawMouse = inDrawMouse && !RTSMouseOnSystemPointer();
+    // DEVIATION: the pointer is drawn only while the game draws its own (RTSMouseGameDrawsPointer): taken once, for
+    // the frame's draw and its restore together
+    const bool theDrawMouse = inDrawMouse && RTSMouseGameDrawsPointer();
     long theResult;
     if (this->mMovie != NULL && ((this->mMovie->GetIsReady() && this->mMovie->GetIsPlaying()) || this->mMovie->GetJustStarted())) {
         this->mIsMoviePlaying = true;

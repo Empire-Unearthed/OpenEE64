@@ -51,8 +51,9 @@ public:
     void SetPosition(const GE2DPoint& inPosition) { this->mPosition = inPosition; this->ClampPosition(); }
     void ClampPosition();                   // 0x11b31c: mPosition into mBounds (provisional name)
     // DEVIATION: the system's pointer takes the current picture (mPointer, with the overlay in shift mode) at the
-    // pointer's scale and is shown, while the mouse is tracked and not held; else the game draws its own
-    // (RTSMouseOnSystemPointer). The window system's thread only (EEUserInterface::UpdateInterface, each pass)
+    // pointer's scale and is shown, while the mouse is tracked and not held; else the game draws its own while the
+    // mouse is tracked (RTSMouseGameDrawsPointer). The window system's thread only (EEUserInterface::UpdateInterface,
+    // each pass)
     void UpdateSystemPointer();
 
     GE2DPoint mPosition;                    // +0x04 (provisional name; the unit calamities pick the unit under it)
@@ -103,9 +104,10 @@ extern unsigned long gMouseScale;
 // The pointer's scale in a picture of this height: gMouseScale's percent, or the height over 768, within what the
 // save-under surfaces hold (RTSMouse.cpp). The game's pointer takes it of the game window, the lobby's of its picture
 float RTSGetPointerScale(float inHeight);
-// DEVIATION: whether the system's pointer shows the game's (RTSMouse::UpdateSystemPointer): the game draws its own
-// only while it does not (RTSGraphics::Render, the mouse-pointer thread). Any thread
-bool RTSMouseOnSystemPointer();
+// DEVIATION: whether the game draws its own pointer (RTSGraphics::Render, the mouse-pointer thread): only while the
+// mouse is tracked and the system's pointer cannot show the game's (RTSMouse::UpdateSystemPointer). None is drawn
+// while the mouse is suspended. Any thread
+bool RTSMouseGameDrawsPointer();
 // DEVIATION: not in the original. While inOwn every frame carries the game's own pointer as it goes to the window
 // (gx/GX.h GXSetPointerOverlay), at a place of the picture (fractions, as ISMouse::GetPointer's), and the system's
 // pointer is hidden: a frame that moves its view by the pointer's place (the grab scroll that holds the ground)
