@@ -155,6 +155,13 @@ extern "C" void PlatMessageSetHandler(PlatMessageHandler inHandler)
     (void)inHandler;
 }
 
+extern "C" int PlatStackCapture(void** outFrames, int inMax)
+{
+    if (outFrames == NULL || inMax <= 0)
+        return 0;
+    return CaptureStackBackTrace(1, (DWORD)inMax, outFrames, NULL);   // (1: PlatStackCapture's own frame left out)
+}
+
 extern "C" void PlatDebugOutput(const char* inText)
 {
     OutputDebugStringA(inText);

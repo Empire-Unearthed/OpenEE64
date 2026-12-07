@@ -14,7 +14,6 @@
 #include <stdint.h>
 #ifndef _WIN32
 #include <dlfcn.h>
-#include <execinfo.h>
 #endif
 
 // Not the lle/LowLevelEngine.h umbrella: the first unit emits the exported inline members of every class it sees,
@@ -190,11 +189,7 @@ static const char* ESFrameModule(void* inAddress, char* outName, size_t inSize, 
 static void ESRecordAbortStack(const char* inWhy)
 {
     void* theFrames[62];
-#ifdef _WIN32
-    unsigned short theCount = CaptureStackBackTrace(0, 62, theFrames, NULL);
-#else
-    int theCount = backtrace(theFrames, 62);
-#endif
+    int theCount = PlatStackCapture(theFrames, 62);
     fprintf(stderr, "abort (%s), the call stack:\n", inWhy);
     ESReportMessage("abort (%s), the call stack:\n", inWhy);
     for (int i = 0; i < (int)theCount; i++) {

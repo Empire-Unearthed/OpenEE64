@@ -257,6 +257,8 @@ struct GXSurfaceData {
 struct GXDeviceData;   // GXDevice.cpp
 
 WGPUShaderModule GXCreateShader(const char* inSource);   // GX.cpp
+// the swap chain's format of those a surface offers (GX.cpp): a plain BGRA8 or RGBA8, never sRGB while another is there
+WGPUTextureFormat GXChooseSwapFormat(const WGPUTextureFormat* inFormats, size_t inCount);
 
 // ---- effects (GXEffects.cpp; include/gx/GX.h GXEFFECT)
 struct GXEffects {

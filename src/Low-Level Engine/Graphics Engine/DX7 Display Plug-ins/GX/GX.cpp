@@ -440,7 +440,7 @@ bool GXCore::Start()
     }
     WGPUInstanceExtras theExtras = {};
     theExtras.chain.sType = (WGPUSType)WGPUSType_InstanceExtras;
-    // Windows: DX12 (WARP without a GPU), else Vulkan; Linux: Vulkan; macOS: Metal
+    // Windows: DX12 (WARP without a GPU), else Vulkan; Linux and Android: Vulkan; macOS: Metal
     theExtras.backends = WGPUInstanceBackend_DX12 | WGPUInstanceBackend_Vulkan | WGPUInstanceBackend_Metal;
     if (const char* theFlags = getenv("EE_WGPU_FLAGS"))   // wgpu instance flags (debugging: 1 debug, 2 validation)
         theExtras.flags = (WGPUInstanceFlag)strtoul(theFlags, NULL, 0);
@@ -1430,6 +1430,44 @@ static GXSurfaceData* PointerOverlaySurface()
     return theData->mTexture ? theData : NULL;
 }
 
+static bool IsSrgb(WGPUTextureFormat inFormat)
+{
+    return inFormat == WGPUTextureFormat_BGRA8UnormSrgb || inFormat == WGPUTextureFormat_RGBA8UnormSrgb;
+}
+
+// The game's colours are already gamma encoded, so the swap chain must be a plain (UNORM) format: an sRGB one encodes
+// them a second time (washed out, grey blacks). BGRA8Unorm first (what the desktops offer), then RGBA8Unorm (Android's
+// Vulkan has no BGRA8, and often lists the sRGB variant first), then any other format that is not sRGB, then the
+// first offered; BGRA8Unorm when nothing is
+WGPUTextureFormat GXChooseSwapFormat(const WGPUTextureFormat* inFormats, size_t inCount)
+{
+    WGPUTextureFormat theChoice = inCount ? inFormats[0] : WGPUTextureFormat_BGRA8Unorm;
+    int theBestRank = 4;   // 0 BGRA8Unorm, 1 RGBA8Unorm, 2 another format, 3 an sRGB format
+    for (size_t i = 0; i < inCount; i++) {
+        WGPUTextureFormat theFormat = inFormats[i];
+        int theRank = theFormat == WGPUTextureFormat_BGRA8Unorm ? 0
+                    : theFormat == WGPUTextureFormat_RGBA8Unorm ? 1
+                    : IsSrgb(theFormat)                         ? 3
+                                                                : 2;
+        if (theRank < theBestRank) {
+            theBestRank = theRank;
+            theChoice = theFormat;
+        }
+    }
+    return theChoice;
+}
+
+// The surface goes, to be made again from the window's native handles at the next present
+static void ReleaseSwapChain(GXSurfaceData* inData)
+{
+    if (inData->mSwapChain) {
+        wgpuSurfaceRelease(inData->mSwapChain);
+        inData->mSwapChain = NULL;
+    }
+    inData->mSwapWidth = inData->mSwapHeight = 0;
+    inData->mSwapFormat = WGPUTextureFormat_Undefined;   // (a new surface may offer other formats)
+}
+
 void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
 {
     GXCore& theCore = GXGetCore();
@@ -1449,6 +1487,21 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
               theClientHeight);
         sLastWidth = inSource->mWidth;
         sLastHeight = inSource->mHeight;
+    }
+    // The native handles are taken again for every frame: a system may give the window new ones (Android does when
+    // the app comes back from the background), and a surface over the old ones must not be configured again
+    PlatNativeWindow theNative = {};
+    if (!PlatWindowGetNative(this->mWindow, &theNative)) {
+        if (this->mSwapChain)
+            GXLog("GX: the window has no native window now: surface released");
+        ReleaseSwapChain(this);
+        return;
+    }
+    if (theNative.mWindow != this->mNative.mWindow || theNative.mDisplay != this->mNative.mDisplay) {
+        if (this->mSwapChain)
+            GXLog("GX: native window %p -> %p: new surface", this->mNative.mWindow, theNative.mWindow);
+        ReleaseSwapChain(this);
+        this->mNative = theNative;
     }
     inSource->ForGPURead();
     static const bool sCheck = getenv("EE_GX_CHECK_PRESENT") != NULL;
@@ -1476,12 +1529,14 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
                   inSource->mWidth, inSource->mHeight, theL, theT, theR, theB);
     }
     if (!this->mSwapChain) {
-        // the wgpu surface of the window's native kind (Win32 HWND, X11 Window, Wayland surface, Metal layer)
+        // the wgpu surface of the window's native kind (Win32 HWND, X11 Window, Wayland surface, Metal layer, Android
+        // native window)
         WGPUSurfaceDescriptor theDescriptor = {};
         WGPUSurfaceSourceWindowsHWND theWin32 = {};
         WGPUSurfaceSourceXlibWindow theX11 = {};
         WGPUSurfaceSourceWaylandSurface theWayland = {};
         WGPUSurfaceSourceMetalLayer theMetal = {};
+        WGPUSurfaceSourceAndroidNativeWindow theAndroid = {};
         const PlatNativeWindow& n = this->mNative;
         switch (n.mKind) {
         case PLAT_NATIVE_WIN32:
@@ -1507,6 +1562,11 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
             theMetal.layer = n.mWindow;
             theDescriptor.nextInChain = &theMetal.chain;
             break;
+        case PLAT_NATIVE_ANDROID:
+            theAndroid.chain.sType = WGPUSType_SurfaceSourceAndroidNativeWindow;
+            theAndroid.window = n.mWindow;
+            theDescriptor.nextInChain = &theAndroid.chain;
+            break;
         default:
             return;
         }
@@ -1521,17 +1581,13 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
         for (size_t i = 0; i < theCaps.presentModeCount; i++)
             if (theCaps.presentModes[i] == WGPUPresentMode_Immediate || theCaps.presentModes[i] == WGPUPresentMode_Mailbox)
                 theMode = theCaps.presentModes[i];
-        if (this->mSwapFormat == WGPUTextureFormat_Undefined && theCaps.formatCount)
-            this->mSwapFormat = theCaps.formats[0];
         wgpuSurfaceCapabilitiesFreeMembers(theCaps);
     }
     if (this->mSwapFormat == WGPUTextureFormat_Undefined) {
         WGPUSurfaceCapabilities theCaps = {};
         wgpuSurfaceGetCapabilities(this->mSwapChain, theCore.mAdapter, &theCaps);
-        this->mSwapFormat = theCaps.formatCount ? theCaps.formats[0] : WGPUTextureFormat_BGRA8Unorm;
-        for (size_t i = 0; i < theCaps.formatCount; i++)
-            if (theCaps.formats[i] == WGPUTextureFormat_BGRA8Unorm)
-                this->mSwapFormat = WGPUTextureFormat_BGRA8Unorm;
+        this->mSwapFormat = GXChooseSwapFormat(theCaps.formats, theCaps.formatCount);
+        GXLog("GX: swap chain format %d (of %d offered)", (int)this->mSwapFormat, (int)theCaps.formatCount);
         wgpuSurfaceCapabilitiesFreeMembers(theCaps);
     }
     if ((unsigned long)theClient.right != this->mSwapWidth || (unsigned long)theClient.bottom != this->mSwapHeight ||
@@ -1557,7 +1613,15 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
         theTexture.status != WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal) {
         if (theTexture.texture)
             wgpuTextureRelease(theTexture.texture);
-        this->mSwapWidth = 0;   // reconfigure next time
+        // the frame is skipped and the surface configured again (outdated: the window's size changed). A lost surface is
+        // made again from the window, which a configure cannot mend (Android, after the app comes back)
+        static unsigned long sFailures;
+        if ((sFailures++ % 60) == 0)
+            GXLog("GX: getting the frame's texture failed (status %d, %lu times)", (int)theTexture.status, sFailures);
+        if (theTexture.status == WGPUSurfaceGetCurrentTextureStatus_Lost)
+            ReleaseSwapChain(this);
+        else
+            this->mSwapWidth = 0;
         return;
     }
     // the frame keeps its shape in the window, with black beside it (PlatWindowGetPictureArea)

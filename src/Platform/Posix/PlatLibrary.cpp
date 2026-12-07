@@ -27,8 +27,17 @@ extern "C" PlatLibrary* PlatLibraryOpen(const char* inPath)
         return NULL;
     }
     void* theHandle = dlopen(theNative.c_str(), RTLD_NOW | RTLD_LOCAL);
-    if (theHandle == NULL)
-        SetError(inPath, dlerror());
+    if (theHandle != NULL)
+        return (PlatLibrary*)theHandle;
+    SetError(inPath, dlerror());   // (the first attempt's reason, which a failed retry below keeps)
+#ifdef __ANDROID__
+    // An app may not load code from its data folder, so a mod's module there is refused. The APK carries each mod's
+    // module in its lib folder as libmod_<name>.so (installer/android_apk.py), which the loader finds by that name
+    size_t theSlash = theNative.find_last_of('/');   // (npos + 1: the whole path is the name)
+    theHandle = dlopen(("libmod_" + theNative.substr(theSlash + 1)).c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (theHandle != NULL)
+        tLibraryError[0] = 0;
+#endif
     return (PlatLibrary*)theHandle;
 }
 

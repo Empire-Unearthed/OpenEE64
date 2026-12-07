@@ -26,7 +26,7 @@ PLATFORM_UNITS = ["Platform/Win32/PlatTime.cpp", "Platform/Win32/PlatThread.cpp"
                   "Platform/Win32/PlatSocket.cpp", "Platform/Win32/PlatMessage.cpp",
                   "Platform/Win32/PlatLibrary.cpp",
                   # the window, its events and input (SDL3; docs/PORT.md step 4.3)
-                  "Platform/SDL/PlatWindow.cpp",
+                  "Platform/SDL/PlatWindow.cpp", "Platform/SDL/PlatCursor.cpp",
                   # text (stb_truetype) with the fonts built in (docs/PORT.md step 4.5)
                   "Platform/Common/PlatFont.cpp", "Platform/Common/PlatFontData.c"]
 OPEN_FORMAT_UNITS = ["Low-Level Engine/Graphics Engine/GEOpenFormats.cpp",

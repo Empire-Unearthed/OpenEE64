@@ -77,7 +77,7 @@ class Target:
 
     @property
     def posix(self):
-        return self.os in ("linux", "macos")
+        return self.os in ("linux", "macos", "android")
 
     @property
     def exe_suffix(self):
@@ -103,6 +103,8 @@ class Target:
     def clang(self, cxx=True):
         if self.os == "windows":
             return str(ee.CLANG)
+        if self.os == "android":
+            return str(NDK / "bin" / (("clang++" if cxx else "clang") + HOST_EXE))
         env = os.environ.get("CXX" if cxx else "CC")
         if env:
             return env
@@ -118,6 +120,11 @@ class Target:
             if root:
                 f += [f"--sysroot={root}"]
             return f
+        if self.os == "android":
+            # -fsigned-char: AArch64 Linux/Android make a plain char unsigned; x86-64 and Apple arm64 make it signed,
+            # and the simulation must read its bytes as they do (lockstep with the other builds)
+            return [f"--target=aarch64-linux-android{ANDROID_API}", f"--sysroot={NDK / 'sysroot'}", "-fPIC",
+                    "-fsigned-char"]
         if self.os == "macos":
             arch = "arm64" if self.arch == "arm64" else "x86_64"
             f = ["-arch", arch, "-mmacosx-version-min=" + ("11.0" if arch == "arm64" else "10.15")]
@@ -142,6 +149,8 @@ class Target:
         """'' when this machine can build for the target, else why not."""
         if self.os == "windows":
             return "" if IS_WINDOWS else "Windows builds run on Windows only"
+        if self.os == "android":
+            return "" if (NDK / "bin" / ("clang" + HOST_EXE)).exists() else f"no NDK at {NDK}"
         if self.os == "macos" and not IS_MACOS:
             return "macOS builds need the Xcode SDK: they run on macOS (CI: macos-latest)"
         if self.os == "linux" and not IS_LINUX and not (TC / "sysroot" / "debian_bullseye_amd64").exists():
@@ -159,7 +168,12 @@ def host_target_name():
     return f"linux-{arch}"
 
 
-TARGETS = ["windows-x86_64", "linux-x86_64", "macos-arm64", "macos-x86_64"]
+TARGETS = ["windows-x86_64", "linux-x86_64", "macos-arm64", "macos-x86_64", "android-arm64"]
+# the NDK's tools for this machine (set up by hand for now: docs/ANDROID.md)
+HOST_EXE = ".exe" if IS_WINDOWS else ""
+NDK = TC / "android-ndk-r27c" / "toolchains" / "llvm" / "prebuilt" / (
+    "windows-x86_64" if IS_WINDOWS else "darwin-x86_64" if IS_MACOS else "linux-x86_64")
+ANDROID_API = 26
 
 
 def run(cmd, env=None, cwd=None, quiet=False):
@@ -513,7 +527,7 @@ def cmake_exe():
 
 
 def ninja_exe():
-    for c in (os.environ.get("EE_NINJA"), shutil.which("ninja"),
+    for c in (os.environ.get("EE_NINJA"), shutil.which("ninja"), str(TC / "pytools" / "bin" / "ninja.exe"),
               os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Links\ninja.exe")):
         if c and pathlib.Path(c).exists():
             return c
@@ -577,6 +591,10 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
                  "-DSDL_PIPEWIRE=OFF", "-DSDL_PULSEAUDIO=OFF", "-DSDL_ALSA=OFF", "-DSDL_JACK=OFF",
                  "-DSDL_SNDIO=OFF", "-DSDL_DBUS=OFF", "-DSDL_IBUS=OFF", "-DSDL_LIBUDEV=OFF",
                  "-DSDL_KMSDRM=OFF", "-DSDL_OPENGL=ON", "-DSDL_VULKAN=ON"]
+    elif t.os == "android":
+        args += [f"-DCMAKE_TOOLCHAIN_FILE={(NDK.parents[3] / 'build' / 'cmake' / 'android.toolchain.cmake').as_posix()}",
+                 "-DANDROID_ABI=arm64-v8a", f"-DANDROID_PLATFORM=android-{ANDROID_API}", "-DANDROID_STL=c++_static",
+                 "-DSDL_OPENGLES=OFF", "-DSDL_VULKAN=ON"]   # (GX draws with wgpu on Vulkan; SDL has no use for EGL)
     elif t.os == "macos":
         args += [f"-DCMAKE_OSX_ARCHITECTURES={'arm64' if t.arch == 'arm64' else 'x86_64'}",
                  "-DCMAKE_OSX_DEPLOYMENT_TARGET=" + ("11.0" if t.arch == "arm64" else "10.15")]
@@ -603,6 +621,9 @@ def sdl_libs(t):
             sys.exit(f"{lib} is missing: python -I tools/xbuild.py sdl3 --target {t.name}")
     if t.os == "linux":
         return [lib, "-ldl", "-lm", "-lpthread", "-lrt"]
+    if t.os == "android":
+        # whole archive: SDL's JNI entry points (SDLActivity's native methods) are referenced only from Java
+        return ["-Wl,--whole-archive", lib, "-Wl,--no-whole-archive", "-llog", "-landroid", "-ldl", "-lm"]
     return [lib, "-framework", "Cocoa", "-framework", "IOKit", "-framework", "CoreVideo", "-framework", "Metal",
             "-framework", "QuartzCore", "-framework", "Carbon", "-framework", "ForceFeedback",
             "-framework", "GameController", "-framework", "CoreHaptics", "-framework", "UniformTypeIdentifiers",
@@ -612,7 +633,7 @@ def sdl_libs(t):
 
 def wgpu_dir(t):
     name = {"windows-x86_64": "x86_64", "linux-x86_64": "linux-x86_64", "macos-arm64": "macos-aarch64",
-            "macos-x86_64": "macos-x86_64"}[t.name]
+            "macos-x86_64": "macos-x86_64", "android-arm64": "android-aarch64"}[t.name]
     d = TC / "wgpu" / name
     lib = d / "lib" / ("wgpu_native.lib" if t.os == "windows" else "libwgpu_native.a")
     if not lib.exists():
@@ -630,6 +651,7 @@ def cmd_sdltest(a):
     # the window layer on SDL3 (src/Platform/SDL) with the platform layer it uses; on Windows the Win32 key-state
     # file (PlatInput.cpp) is the game's and stays out: the SDL file implements the same functions
     srcs = [ROOT / "tools" / "sdl_test" / "sdl_test.cpp", ROOT / "src" / "Platform" / "SDL" / "PlatWindow.cpp",
+            ROOT / "src" / "Platform" / "SDL" / "PlatCursor.cpp",
             ROOT / "src" / "Platform" / "Common" / "PlatFont.cpp",
             ROOT / "src" / "Platform" / "Common" / "PlatSim.cpp",   # gPlatSimMode, PlatDebugGetHandler (PlatWindow uses them)
             *[s for s in platform_sources(t)
@@ -755,8 +777,9 @@ def cmd_census(a):
            ROOT / "src" / "ThirdParty" / "lua" / "src",   # (the mods' units: src/Empire Earth/Mods)
            ROOT / "src" / "ThirdParty" / "stb",
            *[ROOT / "src" / d for d in ee.EEX_INCLUDE_DIRS]]
-    if (TC / "wgpu" / ("linux-x86_64" if t.os == "linux" else "macos-aarch64") / "include").exists():
-        inc.append(TC / "wgpu" / ("linux-x86_64" if t.os == "linux" else "macos-aarch64") / "include")
+    wgpu_inc = TC / "wgpu" / {"linux": "linux-x86_64", "android": "x86_64"}.get(t.os, "macos-aarch64") / "include"
+    if wgpu_inc.exists():   # android: the Windows pin's headers (the C API is the same on every target)
+        inc.append(wgpu_inc)
     if (TC / "src" / f"SDL3-{SDL_VERSION}" / "include").exists():   # the window layer (src/Platform/SDL)
         inc.append(TC / "src" / f"SDL3-{SDL_VERSION}" / "include")
     if (TC / "fonts").exists():   # the built-in fonts for compilers without #embed
@@ -1142,10 +1165,14 @@ def cmd_game(a):
     mods = units.TARGET_MODULES["exe"]
     jobs = [j for m in mods for j in units.jobs_for(m)] + units.lib_jobs(mods)
     jobs = [j for j in jobs if "Platform/Win32" not in units.rel_src(j[1]).as_posix()]
+    if t.os == "android":   # (no system pointer: the platform's own cursor calls, src/Platform/Android/PlatAndroid.cpp)
+        jobs = [j for j in jobs if not units.rel_src(j[1]).as_posix().endswith("Platform/SDL/PlatCursor.cpp")]
     have = {pathlib.Path(j[1]).resolve() for j in jobs}
     for s in platform_sources(t):
         if pathlib.Path(s).resolve() not in have:
             jobs.append(("platform", s, ""))
+    if t.os == "android":   # SDL_main entry, data root and the JNI input bridge of the touch-controls overlay
+        jobs.append(("platform", ROOT / "src" / "Platform" / "Android" / "PlatAndroid.cpp", ""))
     # the image libraries' libjpeg is the engine's (as build.py links it); the image units go into an archive
     jobs = [j for j in jobs if not (j[0] == "exeimg" and units.rel_src(j[1]).parts[1] == "libjpeg")]
     inc = [COMPAT, *([ee.AOC_SRC / "include", ee.AOC_MOD_SRC] if ee.GAME == "aoc" else []), ROOT / "include",
@@ -1257,8 +1284,15 @@ def cmd_game(a):
     if t.os == "linux":
         # (-rdynamic: the program's own names are there for a native mod to bind to, as the Windows exe exports them)
         libs += ["-ldl", "-lm", "-lpthread", "-rdynamic"]
+    elif t.os == "android":
+        libs += ["-llog", "-landroid", "-ldl", "-lm"]
     else:
         libs += ["-framework", "Metal", "-framework", "QuartzCore", "-framework", "Foundation"]
+    if t.os == "android":   # a shared library the SDL activity loads (libmain.so), libc++ linked in
+        exe = out / "libmain.so"
+        # (its soname: a native mod's module names it as what it needs, and the loader finds it already loaded; its
+        # names, the C++ library's included, are exported for the module to bind to, as -rdynamic does on Linux)
+        libs = ["-shared", "-Wl,-soname,libmain.so", "-static-libstdc++", "-Wl,-z,max-page-size=16384", *libs]
     run([t.clang(), *t.link_flags(), *san, "-o", exe, f"@{rsp}", *libs])
     print(f"built {exe} ({exe.stat().st_size // 1024} KB) in {time.time() - t0:.0f} s")
     if ee.GAME == "ee":
@@ -1377,7 +1411,7 @@ MACOS_INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 
 # ---- a mod's native module on Linux and macOS: one step for every platform, tools/native_mod.py; what is Linux's
 # and macOS's of it (the compiler's command, the program's names, the link) is PosixModule's here
-NATIVE_SUFFIX = {"macos": ".dylib", "linux": ".so"}   # (include/platform/PlatLibrary.h PLAT_LIBRARY_SUFFIX)
+NATIVE_SUFFIX = {"macos": ".dylib", "linux": ".so", "android": ".so"}   # (include/platform/PlatLibrary.h PLAT_LIBRARY_SUFFIX)
 
 
 def native_exported(t, exe):
@@ -1402,7 +1436,7 @@ def posix_module(t, out, folder, game_inc, opt, state=None):
     import native_mod
     import verify
     folder = pathlib.Path(folder).resolve()
-    exe = out / GAME_NAMES[ee.GAME][0]
+    exe = out / ("libmain.so" if t.os == "android" else GAME_NAMES[ee.GAME][0])
     # the headers as tools/build.py gives them on Windows: the original's staged headers, the mod's folder, a text's
     # own folders, then the game's (there in INCLUDE, searched last): a mod's `#pragma include_alias` of
     # "../include/..." finds its own tree's header before the game's
@@ -1468,11 +1502,18 @@ def posix_module(t, out, folder, game_inc, opt, state=None):
 
         def link(self, work, name, objs):
             lib = work / (name + NATIVE_SUFFIX[t.os])
+            after = []
             if t.os == "macos":
                 link = [t.clang(cxx=True), *t.base_flags(), "-bundle", "-bundle_loader", str(exe), "-o", str(lib)]
+            elif t.os == "android":
+                # linked against the game's libmain.so (it needs it by its soname; the loader binds the module to
+                # the copy already loaded) and the C++ library in it: no C++ library of its own, one for both
+                link = [t.clang(cxx=True), *t.base_flags(), "-shared", "-Wl,-Bsymbolic", "-nostdlib++",
+                        "-Wl,-z,max-page-size=16384", "-o", str(lib)]
+                after = [str(exe)]
             else:
                 link = [t.clang(cxx=True), *t.base_flags(), "-shared", "-fPIC", "-Wl,-Bsymbolic", "-o", str(lib)]
-            ok, log = self.step([*link, *[str(o) for o in objs]])
+            ok, log = self.step([*link, *[str(o) for o in objs], *after])
             (work / "link.log").write_text(log)
             if not ok:
                 sys.exit(f"native module {name}: the link failed ({work / 'link.log'}):\n{log[-3000:]}")

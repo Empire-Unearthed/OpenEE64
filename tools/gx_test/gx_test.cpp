@@ -3,6 +3,7 @@
 //
 //   gx_test.exe [--frames N]      (EE_GX_LOG=1: wgpu's log on stderr)
 #include <windows.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,8 +15,19 @@
 #include "gx/GX.h"
 #include "platform/PlatFont.h"
 #include "platform/PlatWindow.h"
+#include "GXInternal.h"   // GXChooseSwapFormat
 
 static int gFailures;
+
+// GX reports a wgpu error through the engine's error system (lle/LowLevelEngineCore.h), which this test leaves out:
+// the report goes to stdout
+void ESReportMessage(const char* inFormat, ...)
+{
+    va_list theArgs;
+    va_start(theArgs, inFormat);
+    vprintf(inFormat, theArgs);
+    va_end(theArgs);
+}
 
 static void Check(bool inOK, const char* inWhat, unsigned long inGot, unsigned long inWant)
 {
@@ -518,8 +530,36 @@ static void EffectsTest(GXDirectDraw* inDD)
     s.mBack->Release();
 }
 
+// The swap chain's format of those a surface offers: plain, never sRGB while a plain one is there (an sRGB swap chain
+// gamma-encodes the game's colours a second time)
+static void TestSwapFormat()
+{
+    struct Case {
+        const char* mWhat;
+        WGPUTextureFormat mOffered[4];
+        size_t mCount;
+        WGPUTextureFormat mWant;
+    };
+    static const Case kCases[] = {
+        {"swap format: a desktop's list gives BGRA8", {WGPUTextureFormat_BGRA8UnormSrgb, WGPUTextureFormat_BGRA8Unorm,
+          WGPUTextureFormat_RGBA8Unorm}, 3, WGPUTextureFormat_BGRA8Unorm},
+        {"swap format: Android's list (sRGB first, no BGRA8) gives RGBA8", {WGPUTextureFormat_RGBA8UnormSrgb,
+          WGPUTextureFormat_RGBA8Unorm}, 2, WGPUTextureFormat_RGBA8Unorm},
+        {"swap format: another plain format before an sRGB one", {WGPUTextureFormat_BGRA8UnormSrgb,
+          WGPUTextureFormat_RGB10A2Unorm}, 2, WGPUTextureFormat_RGB10A2Unorm},
+        {"swap format: only sRGB offered gives the first", {WGPUTextureFormat_RGBA8UnormSrgb,
+          WGPUTextureFormat_BGRA8UnormSrgb}, 2, WGPUTextureFormat_RGBA8UnormSrgb},
+        {"swap format: none offered gives BGRA8", {}, 0, WGPUTextureFormat_BGRA8Unorm},
+    };
+    for (const Case& c : kCases) {
+        WGPUTextureFormat theGot = GXChooseSwapFormat(c.mOffered, c.mCount);
+        Check(theGot == c.mWant, c.mWhat, (unsigned long)theGot, (unsigned long)c.mWant);
+    }
+}
+
 int main(int argc, char** argv)
 {
+    TestSwapFormat();
     int theFrames = 30;
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--frames") && i + 1 < argc)

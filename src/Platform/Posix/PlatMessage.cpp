@@ -11,7 +11,9 @@
 #include <limits.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stdint.h>
 #include <sys/wait.h>
+#include <unwind.h>
 #if defined(__APPLE__)
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
@@ -294,6 +296,41 @@ extern "C" void PlatMessageSetHandler(PlatMessageHandler inHandler)
     sHandler.store(inHandler);
 }
 
+// The stack is walked with the unwinder every POSIX system has (libgcc_s, libunwind, the NDK's), not backtrace():
+// bionic has that only from API 33. Nothing here allocates: it runs while the game aborts, perhaps inside malloc.
+namespace {
+
+struct StackWalk {
+    void** mFrames;
+    int mCount;
+    int mMax;
+    int mSkip;
+};
+
+_Unwind_Reason_Code StackFrame(struct _Unwind_Context* inContext, void* inWalk)
+{
+    StackWalk* theWalk = static_cast<StackWalk*>(inWalk);
+    uintptr_t theAddress = _Unwind_GetIP(inContext);
+    if (theAddress == 0)
+        return _URC_END_OF_STACK;
+    if (theWalk->mSkip > 0)
+        theWalk->mSkip--;
+    else
+        theWalk->mFrames[theWalk->mCount++] = reinterpret_cast<void*>(theAddress);
+    return theWalk->mCount < theWalk->mMax ? _URC_NO_REASON : _URC_END_OF_STACK;
+}
+
+}   // namespace
+
+extern "C" int PlatStackCapture(void** outFrames, int inMax)
+{
+    if (outFrames == NULL || inMax <= 0)
+        return 0;
+    StackWalk theWalk = {outFrames, 0, inMax, 1};   // (the first frame is PlatStackCapture's own)
+    _Unwind_Backtrace(StackFrame, &theWalk);
+    return theWalk.mCount;
+}
+
 extern "C" void PlatDebugOutput(const char* inText)
 {
     fputs(inText ? inText : "", stderr);
@@ -382,8 +419,13 @@ extern "C" int PlatSystemStartAgain(void)
         theEnvp.push_back(&s[0]);
     theEnvp.push_back(NULL);
     pid_t theChild;
+#ifdef __ANDROID__
+    (void)theChild;   // an app cannot start a second copy of itself
+    return 0;
+#else
     if (posix_spawn(&theChild, theArgv[0], NULL, NULL, theArgv.data(), theEnvp.data()) != 0)
         return 0;
+#endif
     if (!isOpened)
         return 1;
     // (open returns once Launch Services has started the app: its status says whether it did)

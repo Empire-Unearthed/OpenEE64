@@ -22,10 +22,17 @@ static const char kGraphicsSection[] = "Graphics";
 // shadows costs the most of a frame at a Retina display's size (the effects' passes read the multisampled depth and
 // normal), so the game ran at half a 60 Hz display's rate or below; with FXAA every effect holds the full rate. A
 // player who chooses MSAA 4x keeps it
+// DEVIATION (Android): the effects below are off by default. On a Mali-G76 (Redmi Note 8 Pro) turning them on lost
+// the GPU device as a game's first frames were drawn; a player can still turn each on in config.ini
 #ifdef __APPLE__
 static const long kDefaultAntiAliasing = kGEAntiAliasFXAA;
+static const long kDefaultEffect = 1;
+#elif defined(__ANDROID__)
+static const long kDefaultAntiAliasing = 0;
+static const long kDefaultEffect = 0;
 #else
 static const long kDefaultAntiAliasing = kGEAntiAliasMSAA4;
+static const long kDefaultEffect = 1;
 #endif
 static const struct {
     const char* mName;
@@ -33,9 +40,9 @@ static const struct {
     long mDefault;                          // the value when config.ini has none: the effect at its best
 } kSwitches[] = {
     {"Anti Aliasing", kGECapAntiAliasing, kDefaultAntiAliasing},
-    {"Ambient Occlusion", kGECapAmbientOcclusion, 1},
-    {"Pixel Lighting", kGECapPixelLighting, 1},
-    {"Fire Light", kGECapFireLight, 1},
+    {"Ambient Occlusion", kGECapAmbientOcclusion, kDefaultEffect},
+    {"Pixel Lighting", kGECapPixelLighting, kDefaultEffect},
+    {"Fire Light", kGECapFireLight, kDefaultEffect},
     {"Texture Filtering", kGECapTextureFiltering, 1},
 };
 

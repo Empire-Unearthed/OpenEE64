@@ -83,13 +83,16 @@ void PlatWindowGetPictureArea(PlatWindow* inWindow, int32_t* outX, int32_t* outY
 // the display's size in pixels (the game's mode list: the resolutions that fit)
 int PlatWindowGetDisplaySize(PlatWindow* inWindow, int32_t* outWidth, int32_t* outHeight);
 
-// The native handles for a wgpu surface (WGPUSurfaceSourceWindowsHWND / XlibWindow / WaylandSurface / MetalLayer)
+// The native handles for a wgpu surface (WGPUSurfaceSourceWindowsHWND / XlibWindow / WaylandSurface / MetalLayer /
+// AndroidNativeWindow). The first call is on the window's thread (macOS makes its Metal view there); later calls, from
+// any thread, read the handles as they are now: Android gives the window a new one when the app comes back. 0: none now
 typedef enum PlatNativeKind {
     PLAT_NATIVE_NONE = 0,
     PLAT_NATIVE_WIN32 = 1,                  // mDisplay HINSTANCE, mWindow HWND
     PLAT_NATIVE_X11 = 2,                    // mDisplay Display*, mWindow the X11 Window id (an integer)
     PLAT_NATIVE_WAYLAND = 3,                // mDisplay wl_display*, mWindow wl_surface*
-    PLAT_NATIVE_METAL = 4                   // mDisplay NULL, mWindow CAMetalLayer*
+    PLAT_NATIVE_METAL = 4,                  // mDisplay NULL, mWindow CAMetalLayer*
+    PLAT_NATIVE_ANDROID = 5                 // mDisplay NULL, mWindow ANativeWindow*
 } PlatNativeKind;
 typedef struct PlatNativeWindow {
     PlatNativeKind mKind;

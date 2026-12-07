@@ -262,6 +262,242 @@ static void TestThreads()
     PlatEventDestroy(theEvents[2]);
 }
 
+// ---- event waits: who a set wakes, and that no wake is lost (POSIX: each waiting thread sleeps on a condition of
+// its own, registered with the events it waits on)
+
+struct Waiter {
+    PlatEvent* mEvents[2];
+    uint32_t mCount;
+    uint32_t mTimeout;
+    std::atomic<int32_t> mResult;
+    std::atomic<int> mDone;
+};
+
+static uint32_t WaitForEvents(void* inWaiter)
+{
+    Waiter* w = static_cast<Waiter*>(inWaiter);
+    w->mResult = PlatEventWaitAny(w->mEvents, w->mCount, w->mTimeout);
+    w->mDone = 1;
+    return 0;
+}
+
+// the waiters done within inMs (polled), once at least inAtLeast are
+static int CountDone(Waiter* inWaiters, int inCount, int inAtLeast, uint32_t inMs)
+{
+    uint32_t theStart = PlatTimeMilliseconds();
+    for (;;) {
+        int theDone = 0;
+        for (int i = 0; i < inCount; i++)
+            theDone += inWaiters[i].mDone;
+        if (theDone >= inAtLeast || PlatTimeMilliseconds() - theStart >= inMs)
+            return theDone;
+        PlatSleep(2);
+    }
+}
+
+static void StartWaiters(Waiter* inWaiters, PlatThread** outThreads, int inCount)
+{
+    uint32_t theID = 0;
+    for (int i = 0; i < inCount; i++)
+        outThreads[i] = PlatThreadCreate(WaitForEvents, &inWaiters[i], 0, 0, &theID);
+    PlatSleep(100);   // (each is waiting by now)
+}
+
+static void EndWaiters(PlatThread** inThreads, int inCount)
+{
+    for (int i = 0; i < inCount; i++) {
+        uint32_t theCode = 0;
+        WaitExit(inThreads[i], theCode);
+        PlatThreadClose(inThreads[i]);
+    }
+}
+
+struct PingPong {
+    PlatEvent* mPing;
+    PlatEvent* mPong;
+    int mRounds;
+    std::atomic<int> mMissed;
+};
+
+static uint32_t Pong(void* inArgs)
+{
+    PingPong* p = static_cast<PingPong*>(inArgs);
+    for (int i = 0; i < p->mRounds; i++) {
+        if (PlatEventWait(p->mPing, 5000) != 0) {
+            p->mMissed++;
+            break;
+        }
+        PlatEventSet(p->mPong);
+    }
+    return 0;
+}
+
+static void TestEventWaits()
+{
+    Section("event waits");
+    // an automatic-reset event releases one waiter a set: three waiters, three sets
+    PlatEvent* theAuto = PlatEventCreate(0, 0);
+    Waiter theWaiters[3];
+    PlatThread* theThreads[3];
+    for (int i = 0; i < 3; i++) {
+        theWaiters[i].mEvents[0] = theAuto;
+        theWaiters[i].mCount = 1;
+        theWaiters[i].mTimeout = 10000;
+        theWaiters[i].mResult = -2;
+        theWaiters[i].mDone = 0;
+    }
+    StartWaiters(theWaiters, theThreads, 3);
+    CHECK(CountDone(theWaiters, 3, 1, 0) == 0);
+    for (int theSets = 1; theSets <= 3; theSets++) {
+        PlatEventSet(theAuto);
+        CHECK(CountDone(theWaiters, 3, theSets, 5000) == theSets);
+        PlatSleep(50);
+        CHECK(CountDone(theWaiters, 3, 3, 0) == theSets);   // one set, one waiter
+    }
+    EndWaiters(theThreads, 3);
+    for (int i = 0; i < 3; i++)
+        CHECK(theWaiters[i].mResult == 0);
+    CHECK(PlatEventWait(theAuto, 0) == PLAT_WAIT_TIMEOUT);   // each set was taken
+
+    // a manual-reset event releases every waiter, and stays set
+    PlatEvent* theManual = PlatEventCreate(1, 0);
+    for (int i = 0; i < 3; i++) {
+        theWaiters[i].mEvents[0] = theManual;
+        theWaiters[i].mResult = -2;
+        theWaiters[i].mDone = 0;
+    }
+    StartWaiters(theWaiters, theThreads, 3);
+    PlatEventSet(theManual);
+    CHECK(CountDone(theWaiters, 3, 3, 5000) == 3);
+    EndWaiters(theThreads, 3);
+    for (int i = 0; i < 3; i++)
+        CHECK(theWaiters[i].mResult == 0);
+    CHECK(PlatEventWait(theManual, 0) == 0);
+
+    // a waiter on two events is woken by the second, and reads its index; a set of the first alone wakes no other
+    PlatEvent* theFirst = PlatEventCreate(0, 0);
+    PlatEvent* theSecond = PlatEventCreate(0, 0);
+    theWaiters[0].mEvents[0] = theFirst;
+    theWaiters[0].mEvents[1] = theSecond;
+    theWaiters[0].mCount = 2;
+    theWaiters[0].mResult = -2;
+    theWaiters[0].mDone = 0;
+    StartWaiters(theWaiters, theThreads, 1);
+    PlatEventSet(theSecond);
+    CHECK(CountDone(theWaiters, 1, 1, 5000) == 1);
+    EndWaiters(theThreads, 1);
+    CHECK(theWaiters[0].mResult == 1);
+    CHECK(PlatEventWait(theSecond, 0) == PLAT_WAIT_TIMEOUT);   // taken by that wait
+    CHECK(PlatEventWait(theFirst, 0) == PLAT_WAIT_TIMEOUT);
+
+    // the same event listed twice: the wait reads the first place, and leaves nothing of the thread behind. A set after
+    // the thread has ended must not reach the condition it waited on (an AddressSanitizer build would catch it)
+    theWaiters[0].mEvents[0] = theFirst;
+    theWaiters[0].mEvents[1] = theFirst;
+    theWaiters[0].mResult = -2;
+    theWaiters[0].mDone = 0;
+    StartWaiters(theWaiters, theThreads, 1);
+    PlatEventSet(theFirst);
+    CHECK(CountDone(theWaiters, 1, 1, 5000) == 1);
+    EndWaiters(theThreads, 1);
+    CHECK(theWaiters[0].mResult == 0);
+    CHECK(PlatEventSet(theFirst) == 1);
+    CHECK(PlatEventWait(theFirst, 0) == 0);
+
+    // a timed wait that nothing sets ends at its time, and leaves the event for the next wait
+    theWaiters[0].mEvents[0] = theSecond;
+    theWaiters[0].mCount = 1;
+    theWaiters[0].mTimeout = 80;
+    theWaiters[0].mResult = -2;
+    theWaiters[0].mDone = 0;
+    uint32_t theStart = PlatTimeMilliseconds();
+    StartWaiters(theWaiters, theThreads, 1);
+    CHECK(CountDone(theWaiters, 1, 1, 5000) == 1);
+    EndWaiters(theThreads, 1);
+    CHECK(theWaiters[0].mResult == PLAT_WAIT_TIMEOUT);
+    CHECK(PlatTimeMilliseconds() - theStart >= 70);
+    CHECK(PlatEventSet(theSecond) == 1);
+    CHECK(PlatEventWait(theSecond, 0) == 0);
+
+    // two threads hand a turn back and forth: no set is lost between a wait's check and its sleep
+    PingPong thePingPong;
+    thePingPong.mPing = PlatEventCreate(0, 0);
+    thePingPong.mPong = PlatEventCreate(0, 0);
+    thePingPong.mRounds = 20000;
+    thePingPong.mMissed = 0;
+    uint32_t theID = 0;
+    PlatThread* thePong = PlatThreadCreate(Pong, &thePingPong, 0, 0, &theID);
+    int theRounds = 0;
+    for (; theRounds < thePingPong.mRounds; theRounds++) {
+        PlatEventSet(thePingPong.mPing);
+        if (PlatEventWait(thePingPong.mPong, 5000) != 0)
+            break;
+    }
+    CHECK(theRounds == thePingPong.mRounds);
+    CHECK(thePingPong.mMissed == 0);
+    EndWaiters(&thePong, 1);
+    PlatEventDestroy(thePingPong.mPing);
+    PlatEventDestroy(thePingPong.mPong);
+
+    PlatEventDestroy(theAuto);
+    PlatEventDestroy(theManual);
+    PlatEventDestroy(theFirst);
+    PlatEventDestroy(theSecond);
+}
+
+// ---- the call stack (PlatStackCapture): the caller's frame first, PlatStackCapture's own left out
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#define PLAT_TEST_NOINLINE __declspec(noinline)
+#else
+#define PLAT_TEST_NOINLINE __attribute__((noinline))
+#endif
+
+static void* volatile sStackSink;
+
+// -> the address this returns to in its caller; outFrames[0] is the address PlatStackCapture returns to in here, so
+// outFrames[1] must be this one
+static PLAT_TEST_NOINLINE void* CaptureHere(void** outFrames, int inMax, int* outCount)
+{
+    *outCount = PlatStackCapture(outFrames, inMax);
+    sStackSink = outFrames[0];   // (work after the call: no tail call)
+    return __builtin_return_address(0);
+}
+
+static PLAT_TEST_NOINLINE int CaptureDeeper(int inDepth, void** outFrames, int inMax)
+{
+    int theCount = 0;
+    if (inDepth == 0)
+        CaptureHere(outFrames, inMax, &theCount);
+    else
+        theCount = CaptureDeeper(inDepth - 1, outFrames, inMax);
+    sStackSink = outFrames;   // (work after the call: no tail call)
+    return theCount;
+}
+
+static void TestStackCapture()
+{
+    Section("call stack");
+    void* theFrames[62] = {};
+    int theCount = 0;
+    void* theReturn = CaptureHere(theFrames, 62, &theCount);
+    CHECK(theCount >= 3 && theCount <= 62);
+    CHECK(theFrames[0] != NULL);
+    CHECK(theCount >= 2 && theFrames[1] == theReturn);   // the caller's frame, PlatStackCapture's own left out
+    // each level more is one frame more
+    void* theShallow[62] = {};
+    void* theDeep[62] = {};
+    int theShallowCount = CaptureDeeper(2, theShallow, 62);
+    int theDeepCount = CaptureDeeper(5, theDeep, 62);
+    CHECK(theDeepCount == theShallowCount + 3);
+    // a short array holds the innermost frames, and nothing past its end
+    void* theShort[3] = {NULL, NULL, (void*)1};
+    CHECK(PlatStackCapture(theShort, 2) == 2);
+    CHECK(theShort[0] != NULL && theShort[1] != NULL && theShort[2] == (void*)1);
+    CHECK(PlatStackCapture(theShort, 0) == 0);
+    CHECK(PlatStackCapture(NULL, 8) == 0);
+}
+
 // ---- strings
 
 static void TestStrings()
@@ -781,6 +1017,8 @@ int main(int argc, char** argv)
     bool theNetwork = !(argc > 1 && strcmp(argv[1], "--no-network") == 0);
     TestTime();
     TestThreads();
+    TestEventWaits();
+    TestStackCapture();
     TestStrings();
     TestFiles();
     TestConfig(theConfig);

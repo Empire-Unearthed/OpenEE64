@@ -364,7 +364,8 @@ is not listed (it goes back to the original's behaviour).
 - **What we do:** a windowed game stays on screen. A full-screen game is minimised only once the foreground has gone
   to something that is not such an overlay: a watch looks every 200 ms and drops the request when the game is in
   front again. The rest of the original's handling (input suspended, the pointer recentred and its thread stopped) is
-  unchanged. On Linux and macOS the window is not minimised at all.
+  unchanged. On Linux, macOS and Android the window is not minimised at all (`PlatWindowMinimizeInBackground` does
+  nothing there): on Android the controls editor's dialogs take the focus, and minimising would send the player home.
   While the input is suspended the game draws no pointer of its own. The system's pointer shows the game's picture,
   and with the input suspended that was taken as the game's turn to draw its own, at the middle of the window where
   focus loss puts it. The frames and the menus' pointer thread then drew it into the same screen, each saving the
@@ -9769,3 +9770,15 @@ nothing else and are gone.
   without two machines: the transfer over a real network and through a NAT (the package goes to the address the game's
   own datagrams use).
 - **Off switch:** none; a mod without `Sync` has none (its package carries its settings alone).
+
+## Android's defaults: effects off, the isometric zoom
+
+- **Code:** `kSwitches` in `src/Empire Earth/Empire Earth/EEGraphicsEffects.cpp`;
+  the settings' defaults in `src/Empire Earth/Empire Earth/EEPreferences.cpp` (`mShadowQuality`, `mZoomStyle`).
+- **The original's behaviour:** no platform defaults. The effects and the sun shadows are on by default here (the
+  macOS entry above changes the anti-aliasing the same way).
+- **What we do:** on Android the defaults of `[Graphics]` Anti Aliasing, Ambient Occlusion, Pixel Lighting, Fire Light
+  and Shadow Quality are 0, because turning them on lost the GPU device on a Mali-G76 as a game's first frames were
+  drawn. `[Game]` `ZoomStyle` defaults to 2, the isometric zoom, which looks down 35 degrees at every zoom (see "The
+  isometric zoom looks down 35 degrees"). config.ini lists these values, and a player can change each.
+- **Off switch:** the settings themselves.

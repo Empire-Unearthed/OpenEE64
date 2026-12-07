@@ -27,6 +27,9 @@
 #include <objc/message.h>
 #include <objc/runtime.h>
 #endif
+#ifdef __ANDROID__
+#include <android/native_window.h>
+#endif
 #ifdef _WIN32
 #define SDL_MAIN_NOIMPL   // SDL_RegisterApp only: the game keeps its own entry point
 #include <SDL3/SDL_main.h>
@@ -38,10 +41,12 @@
 #include "platform/PlatThread.h"
 #include "platform/PlatTime.h"
 #include "platform/PlatWindow.h"
+#include "PlatSDL.h"
 
 struct PlatWindow {
     SDL_Window* mWindow;
     SDL_MetalView mMetalView;
+    void* mMetalLayer;                      // its CAMetalLayer, taken as the view is made
     int32_t mPictureWidth, mPictureHeight;   // PlatWindowSetPictureSize (0: none set)
 };
 
@@ -607,6 +612,17 @@ static float PixelsPerPoint(SDL_Window* inWindow)
 #endif
 }
 
+// for PlatCursor.cpp (PlatSDL.h)
+float PlatSDLPixelsPerPoint(SDL_Window* inWindow)
+{
+    return PixelsPerPoint(inWindow);
+}
+
+void PlatSDLSetError(const char* inText)
+{
+    sLastError = inText;
+}
+
 // a mouse event's position is in the window system's units
 static float MouseScale(SDL_WindowID inWindow)
 {
@@ -620,6 +636,16 @@ static float MouseScale(SDL_WindowID inWindow)
 
 static void GetClientPixels(SDL_Window* inWindow, int* outWidth, int* outHeight)
 {
+#ifdef __ANDROID__
+    // the native window's own size: a swap chain must match it, and SDL learns of a change only as its events are read
+    ANativeWindow* theNative = static_cast<ANativeWindow*>(
+        SDL_GetPointerProperty(SDL_GetWindowProperties(inWindow), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, NULL));
+    if (theNative != NULL) {
+        *outWidth = ANativeWindow_getWidth(theNative);
+        *outHeight = ANativeWindow_getHeight(theNative);
+        return;
+    }
+#endif
     SDL_GetWindowSizeInPixels(inWindow, outWidth, outHeight);
     *outWidth = ToPixels(inWindow, *outWidth);
     *outHeight = ToPixels(inWindow, *outHeight);
@@ -747,6 +773,7 @@ extern "C" PlatWindow* PlatWindowCreateAt(const char* inTitle, int32_t inX, int3
     PlatWindow* theResult = new PlatWindow;
     theResult->mWindow = theWindow;
     theResult->mMetalView = NULL;
+    theResult->mMetalLayer = NULL;
     theResult->mPictureWidth = theResult->mPictureHeight = 0;
     SDL_SetPointerProperty(SDL_GetWindowProperties(theWindow), kWindowProperty, theResult);
 #ifdef _WIN32
@@ -933,7 +960,7 @@ extern "C" void PlatWindowMinimizeInBackground(PlatWindow* inWindow)
     if (theWindow != NULL && sMinimizePending.exchange(theWindow) == NULL)
         SDL_AddTimer(200, MinimizeWatch, NULL);
 #else
-    (void)inWindow;
+    (void)inWindow;   // Linux, macOS and Android: the window is not minimised
 #endif
 }
 
@@ -1042,10 +1069,15 @@ extern "C" int PlatWindowGetNative(PlatWindow* inWindow, PlatNativeWindow* outNa
     outNative->mDisplay = SDL_GetPointerProperty(theProperties, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER, NULL);
     outNative->mWindow = SDL_GetPointerProperty(theProperties, SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
 #elif defined(__APPLE__)
-    if (!inWindow->mMetalView)
+    if (!inWindow->mMetalView) {   // (made once, on the window's thread: later calls only read what it gave)
         inWindow->mMetalView = SDL_Metal_CreateView(inWindow->mWindow);
+        inWindow->mMetalLayer = inWindow->mMetalView ? SDL_Metal_GetLayer(inWindow->mMetalView) : NULL;
+    }
     outNative->mKind = PLAT_NATIVE_METAL;
-    outNative->mWindow = inWindow->mMetalView ? SDL_Metal_GetLayer(inWindow->mMetalView) : NULL;
+    outNative->mWindow = inWindow->mMetalLayer;
+#elif defined(__ANDROID__)
+    outNative->mKind = PLAT_NATIVE_ANDROID;
+    outNative->mWindow = SDL_GetPointerProperty(theProperties, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, NULL);
 #else
     const char* theDriver = SDL_GetCurrentVideoDriver();
     if (theDriver && strcmp(theDriver, "wayland") == 0) {
@@ -1193,14 +1225,6 @@ extern "C" void PlatMouseWarp(PlatWindow* inWindow, int32_t inX, int32_t inY)
     SDL_WarpMouseInWindow(inWindow->mWindow, static_cast<float>(inX) / theScale, static_cast<float>(inY) / theScale);
 }
 
-extern "C" void PlatCursorShow(int inShow)
-{
-    if (inShow)
-        SDL_ShowCursor();
-    else
-        SDL_HideCursor();
-}
-
 extern "C" void PlatMouseConfine(PlatWindow* inWindow, int inConfine)
 {
     SDL_SetWindowMouseGrab(inWindow->mWindow, inConfine != 0);
@@ -1254,75 +1278,6 @@ extern "C" void PlatWindowWake(void)
     SDL_zero(e);
     e.type = theType;
     SDL_PushEvent(&e);   // thread-safe
-}
-
-extern "C" void PlatCursorSetSystem(PlatSystemCursor inCursor)
-{
-    static const SDL_SystemCursor kCursors[] = {SDL_SYSTEM_CURSOR_DEFAULT,   SDL_SYSTEM_CURSOR_POINTER,
-                                                SDL_SYSTEM_CURSOR_TEXT,      SDL_SYSTEM_CURSOR_EW_RESIZE,
-                                                SDL_SYSTEM_CURSOR_NS_RESIZE, SDL_SYSTEM_CURSOR_MOVE};
-    static SDL_Cursor* sCursors[sizeof(kCursors) / sizeof(kCursors[0])];
-    size_t theIndex = static_cast<size_t>(inCursor);
-    if (theIndex >= sizeof(kCursors) / sizeof(kCursors[0]))
-        theIndex = 0;
-    if (!sCursors[theIndex])
-        sCursors[theIndex] = SDL_CreateSystemCursor(kCursors[theIndex]);
-    if (sCursors[theIndex])
-        SDL_SetCursor(sCursors[theIndex]);
-}
-
-extern "C" void* PlatCursorCreate(const uint32_t* inBGRA, int inWidth, int inHeight, int inHotX, int inHotY)
-{
-    if (!inBGRA || inWidth <= 0 || inHeight <= 0)
-        return NULL;
-    // ARGB8888 is a packed format: each pixel one 0xAARRGGBB value, as the platform interface has them
-    SDL_Surface* theSurface = SDL_CreateSurfaceFrom(inWidth, inHeight, SDL_PIXELFORMAT_ARGB8888,
-                                                    const_cast<uint32_t*>(inBGRA), inWidth * 4);
-    if (!theSurface) {
-        sLastError = SDL_GetError();
-        return NULL;
-    }
-    // The pixels are the size the game's own pointer is drawn at, in the window's pixels. A cursor's surface is its
-    // size at 100% display scale, in the window system's units (SDL_CreateColorCursor): where a unit is more than one
-    // pixel (a Retina display, 2 pixels a point) these pixels would show as many times too large. There the cursor
-    // is made at its size in units, with these pixels as its sharp image (SDL_AddSurfaceAlternateImage). Where a
-    // unit is a pixel (Windows, an ordinary display) the cursor is these pixels as they are
-    SDL_Window* theWindow = SDL_GetMouseFocus();
-    if (!theWindow)
-        theWindow = SDL_GetKeyboardFocus();
-    float theDensity = theWindow ? PixelsPerPoint(theWindow) : 1.0f;
-    if (theDensity > 1.0f) {
-        int thePointWidth = std::max(1, (int)(inWidth / theDensity + 0.5f));
-        int thePointHeight = std::max(1, (int)(inHeight / theDensity + 0.5f));
-        SDL_Surface* thePoints = SDL_CreateSurface(thePointWidth, thePointHeight, SDL_PIXELFORMAT_ARGB8888);
-        if (thePoints && SDL_BlitSurfaceScaled(theSurface, NULL, thePoints, NULL, SDL_SCALEMODE_LINEAR) &&
-            SDL_AddSurfaceAlternateImage(thePoints, theSurface)) {
-            SDL_Cursor* theCursor = SDL_CreateColorCursor(thePoints, (int)(inHotX / theDensity + 0.5f),
-                                                          (int)(inHotY / theDensity + 0.5f));
-            SDL_DestroySurface(thePoints);
-            SDL_DestroySurface(theSurface);
-            if (!theCursor)
-                sLastError = SDL_GetError();
-            return theCursor;
-        }
-        SDL_DestroySurface(thePoints);   // (failed: the cursor as it is, at its size in units)
-    }
-    SDL_Cursor* theCursor = SDL_CreateColorCursor(theSurface, inHotX, inHotY);   // copies the pixels
-    SDL_DestroySurface(theSurface);
-    if (!theCursor)
-        sLastError = SDL_GetError();
-    return theCursor;
-}
-
-extern "C" void PlatCursorSet(void* inCursor)
-{
-    SDL_SetCursor(inCursor ? static_cast<SDL_Cursor*>(inCursor) : SDL_GetDefaultCursor());
-}
-
-extern "C" void PlatCursorDestroy(void* inCursor)
-{
-    if (inCursor)
-        SDL_DestroyCursor(static_cast<SDL_Cursor*>(inCursor));
 }
 
 extern "C" void PlatCursorScaledSize(int inWidth, int inHeight, float inScale, int* outWidth, int* outHeight)
@@ -1385,16 +1340,6 @@ extern "C" void* PlatCursorCreateScaled(const uint32_t* inBGRA, int inWidth, int
     std::vector<uint32_t> thePixels((size_t)theWidth * theHeight);
     PlatCursorScale(inBGRA, inWidth, inHeight, inScale, thePixels.data());
     return PlatCursorCreate(thePixels.data(), theWidth, theHeight, theHotX, theHotY);
-}
-
-extern "C" int PlatCursorIsShown(void)
-{
-    return SDL_CursorVisible() ? 1 : 0;
-}
-
-extern "C" void* PlatCursorGetCurrent(void)
-{
-    return SDL_GetCursor();
 }
 
 extern "C" int PlatOpenURL(const char* inURL)
