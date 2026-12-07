@@ -457,7 +457,8 @@ def native_head(folder, opt, includes, module, src, options):
     folders = [f"/I{folder}", *[f"/I{d}" for d in (*includes, *options["include"])]]
     iflags, inc = verify.include_paths(None)
     if native_mod.is_c_unit(src):
-        return [str(CLANG), "--target=x86_64-pc-windows-msvc", "/nologo", "/c", "/TC", "/GS-", "-MT", "-fwrapv",
+        return [str(CLANG), "--target=x86_64-pc-windows-msvc", "/nologo", "/c", "/TC", "/GS-", "-MT",
+                "/clang:-fno-strict-aliasing", "-fwrapv",
                 "-ferror-limit=0", "-fno-color-diagnostics", *["/clang:" + f for f in clang_build.FLOAT_MODEL],
                 *opt.split(), "-DEE_MOD_NATIVE", *iflags, *folders,
                 *["/clang:" + f for f in options["cflags"]]], inc

@@ -1432,8 +1432,9 @@ def posix_module(t, out, folder, game_inc, opt, state=None):
             if t.os == "linux":
                 model += ["-fPIC"]
             if native_mod.is_c_unit(src):   # standard C with the game's float model and the module's CFlags
-                return [t.clang(cxx=False), *t.base_flags(), "-x", "c", "-std=gnu17", *opt, "-g", "-w", "-fwrapv",
-                        *model, "-DNDEBUG", "-DEE_MOD_NATIVE", *folders, *options["cflags"]]
+                return [t.clang(cxx=False), *t.base_flags(), "-x", "c", "-std=gnu17", *opt, "-g", "-w",
+                        "-fno-strict-aliasing", "-fwrapv", *model, "-DNDEBUG", "-DEE_MOD_NATIVE", *folders,
+                        *options["cflags"]]
             flags = " ".join(f for f in ee.MODULE_FLAGS[view].split() if f != "-DEE_STATIC") + " -DEE_MOD_NATIVE"
             defs = ["-D" + d[2:] for d in verify.unit_flags(src, flags).split() if d.startswith(("-D", "/D"))]
             if t.os == "linux":
