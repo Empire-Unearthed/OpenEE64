@@ -1,7 +1,8 @@
 #!/bin/bash
 # MAIN SESSION ONLY (it starts the game in harness sessions); never given to a helper.
 # The TEST ONLY mod probes of tests/ in ROOT's Empire Earth test build (build/clang-ee-test), one harness session
-# each (the property probe three), then every PASS / FAIL line they wrote.
+# each (the override probe two, the property probe three, the state probe two), then every PASS / FAIL line they
+# wrote.
 #   modprobe.sh ROOT INSTANCE      ROOT: a checkout of OpenEE64 (this one or a worktree); INSTANCE 1..32
 # ROOT's Empire Earth test build must be built (wtgate.sh ROOT build ee): the native modules are linked against its
 # exe.
@@ -11,12 +12,13 @@
 #   build/boot/windowed_f_INSTANCE). exe_boot.stage deletes and remakes the stage at every session and copies into it
 #   every root folder of the data tree EE_HARNESS_OPEN_DATA names except Data (exe_boot.stage_tree), so the probes go
 #   into a data tree of their own, modprobe_tree_INSTANCE here: the main checkout's tree-ee-binary with its Data hard
-#   linked (as build/open_data/tree-ee-binary-mods is made) and a Mods folder holding the three probes.
+#   linked (as build/open_data/tree-ee-binary-mods is made) and a Mods folder holding the five probes.
 # - A mod is switched on by its FOLDER's name in config.ini [Mods] ("<folder> = 1", EEModManager::ApplyLoadOrder), which
 #   the harness writes fresh from --config-pin "[Mods]<folder>=1" (exe_boot.config_text). Each session switches on its
-#   own probe only and pins the other two to 0: the native probe started without EE_TEST_NATIVE_PROBE writes a FAIL and
-#   its EEModMain gives 1 (the mod is then left out with a message box), and one probe per session keeps each line
-#   attributable (the native and the property probe both write "TEST ONLY probe PASS|FAIL").
+#   own probe only (override_over: both override probes) and pins the others to 0: the native probe started without
+#   EE_TEST_NATIVE_PROBE writes a FAIL and its EEModMain gives 1 (the mod is then left out with a message box), and one
+#   probe per session keeps each line attributable (the native, the property and the state probe all write "TEST ONLY
+#   probe PASS|FAIL").
 # - The native modules: tools/build.py --native-mod puts <out>/mods/<folder>/ (mod.ini and <Native>.dll) with
 #   out = build/clang-ee-test; --native-program EE-AOC.exe because the harness stages every test build's program as
 #   EE-AOC.exe (hbuild.TARGET_FILES) and the loader refuses a module stamped for another program name ("Empire
@@ -86,7 +88,6 @@
 HERE="$(cd "$(dirname "$0")" && pwd)"   # tools/harness/gates
 MAIN="$(cygpath -w "${EE_GATES_MAIN:-$(cd "$HERE/../../.." && pwd)}")"   # the checkout whose data trees and toolchain are used
 S="${EE_GATES_OUT:-$(cygpath -u "$MAIN")/build/gates}"; mkdir -p "$S"   # what the gate writes
-R="$(cygpath -u "${EE_GATES_RECORDINGS:?set EE_GATES_RECORDINGS to the recordings folder (saves/, NAME.retail.evidence): README.md}")"
 root=$1; inst=$2
 case "$inst" in ''|*[!0-9]*) echo "usage: modprobe.sh ROOT INSTANCE (1..32)"; exit 2;; esac
 [ "$inst" -ge 1 ] && [ "$inst" -le 32 ] || { echo "usage: modprobe.sh ROOT INSTANCE (1..32)"; exit 2; }
@@ -117,7 +118,7 @@ for probe in native_probe override_probe override_probe_over state_probe; do
   fi
 done
 
-# ---- the data tree of the probe sessions: tree-ee-binary, Data hard linked, plus Mods\ with the three probes
+# ---- the data tree of the probe sessions: tree-ee-binary, Data hard linked, plus Mods\ with the probes
 tree="$S/modprobe_tree_$inst"
 python -I - "$MAIN\\build\\open_data\\tree-ee-binary" "$(cygpath -w "$tree")" <<'EOF' || exit 1
 import os, pathlib, shutil, stat, sys
@@ -149,7 +150,7 @@ for f in (src / "Data").rglob("*"):
 print(f"data tree {dst}: {n} files of {src}")
 EOF
 mkdir -p "$tree/Mods"
-cp -r build/clang-ee-test/mods/native_probe build/clang-ee-test/mods/override_probe   build/clang-ee-test/mods/override_probe_over build/clang-ee-test/mods/state_probe "$tree/Mods/" || exit 1
+cp -r build/clang-ee-test/mods/native_probe build/clang-ee-test/mods/override_probe build/clang-ee-test/mods/override_probe_over build/clang-ee-test/mods/state_probe "$tree/Mods/" || exit 1
 mkdir -p "$tree/Mods/props_probe" && cp tests/props_probe/mod.ini tests/props_probe/main.lua "$tree/Mods/props_probe/" || exit 1
 ls "$tree/Mods"/*
 treew=$(cygpath -w "$tree")
@@ -236,8 +237,8 @@ need native "the handler of tick_end, game_started heard before the first" 1 \
   'native_probe: TEST ONLY probe PASS \(i\) the game called the module.s handler of tick_end, game_started heard before'
 need override "the module's overrides called" 4 'override_probe: TEST ONLY override probe (PASS|FAIL) \(a\) the override of'
 need override "the fixture's four calls, overridden" 4 'TEST ONLY override probe (PASS|FAIL) the .*; overridden\)'
-need override_over "the second probe's overrides called, the first's underneath" 4   'override_probe_over: TEST ONLY override probe (PASS|FAIL) \(b\) the override laid over'
-need override_over "the first probe's overrides called from the second's" 4   'override_probe: TEST ONLY override probe (PASS|FAIL) \(a\) the override of'
+need override_over "the second probe's overrides called, the first's underneath" 4 'override_probe_over: TEST ONLY override probe (PASS|FAIL) \(b\) the override laid over'
+need override_over "the first probe's overrides called from the second's" 4 'override_probe: TEST ONLY override probe (PASS|FAIL) \(a\) the override of'
 need override_over "the fixture's four calls, overridden twice" 4 'TEST ONLY override probe (PASS|FAIL) the .*; overridden twice\)'
 need override_over "the log naming what each override was laid over" 4 'override_probe_over: its native module overrides .*, over the override of'
 need props_save "the handler's last line (EE_TEST_MOD_EVENT, game start)" 2 'props_probe: TEST ONLY probe (PASS|FAIL) [0-9]+ of the probes failed'

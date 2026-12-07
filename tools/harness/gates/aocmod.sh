@@ -45,7 +45,6 @@
 HERE="$(cd "$(dirname "$0")" && pwd)"   # tools/harness/gates
 MAIN="$(cygpath -w "${EE_GATES_MAIN:-$(cd "$HERE/../../.." && pwd)}")"   # the checkout whose data trees and toolchain are used
 S="${EE_GATES_OUT:-$(cygpath -u "$MAIN")/build/gates}"; mkdir -p "$S"   # what the gate writes
-R="$(cygpath -u "${EE_GATES_RECORDINGS:?set EE_GATES_RECORDINGS to the recordings folder (saves/, NAME.retail.evidence): README.md}")"
 root=$1; inst=$2; last=${3:-Space Age}
 case "$inst" in ''|*[!0-9]*) echo "usage: aocmod.sh ROOT INSTANCE (1..32) [LAST_EPOCH]"; exit 2;; esac
 [ "$inst" -ge 1 ] && [ "$inst" -le 32 ] || { echo "usage: aocmod.sh ROOT INSTANCE (1..32) [LAST_EPOCH]"; exit 2; }
