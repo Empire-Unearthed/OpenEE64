@@ -289,7 +289,8 @@ def compile_units(plat, work, name, sources, jobs, scan=True, includes=None, vie
     virtual tables a text of the tree takes from the program (override_texts.import_tables, carried: the functions
     the module carries)."""
     # a unit's object in `work` by its file's name; units of one name in different folders of the mod (api/unit.cpp,
-    # api/gen/unit.cpp) by their path from the folder above them all, so that neither overwrites the other
+    # api/gen/unit.cpp) or with different suffixes (api/x.c, api/x.cpp) by their path from the folder above them all,
+    # its suffix kept (api__unit_cpp, x_c), so that neither overwrites the other
     own = [pathlib.Path(s) for s in sources if not (includes and pathlib.Path(s) in includes)]
     stems = collections.Counter(s.stem.lower() for s in own)
     top = pathlib.Path(os.path.commonpath([str(s.parent) for s in own])) if own else None
@@ -297,7 +298,7 @@ def compile_units(plat, work, name, sources, jobs, scan=True, includes=None, vie
     def object_name(src):
         if stems[src.stem.lower()] < 2:
             return src.stem
-        return "__".join(src.relative_to(top).with_suffix("").parts).replace(" ", "_")
+        return "__".join(src.relative_to(top).parts).replace(".", "_")
 
     def one(src):
         src = pathlib.Path(src)
