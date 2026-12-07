@@ -172,6 +172,19 @@ end), "look_of: a unit drawn as itself is refused")
 say(refused(function()
     ee.trait("Probe Look Field", { look_of = { "b  House", "x House - Asian", until_age = ee.epochs.nano } })
 end), "look_of: a field it has not is refused")
+say(not refused(function()
+    ee.trait("Probe Graphic Look", { tags = { "probe_no_civilization" }, look_of = {
+        { "b  Barracks", graphic "Barracks - 04", from = ee.epochs.bronze, to = ee.epochs.dark } } })
+    ee.civilization_tag("probe_no_civilization"):look_of("b  House", graphic "Barracks - 04", { ages = { ee.epochs.nano } })
+end), "look_of: a graphic as the look is declared, in a trait and a tag's own")
+do
+    local g = graphic "Probe Graphic Elsewhere" { based_on = "Barracks - 04" }   -- media_index 36, not its place
+    say(refused(function()
+        ee.trait("Probe Graphic Look Misplaced", { tags = { "probe_no_civilization" },
+            look_of = { "b  Barracks", g, from = ee.epochs.bronze } })
+    end), "look_of: a graphic whose media_index is not its place is refused")
+    g:remove()
+end
 
 -- ---- the kept values
 

@@ -2930,6 +2930,7 @@ NOT_MODELED = {
     'EEModScriptLookAges': 'a data file declares no civilization tag or trait',
     'EEModScript_CivilizationTagLookOf': 'a data file declares no civilization tag or trait',
     'EEModScriptLook': 'a data file declares no civilization tag or trait',
+    'EEModScriptLookModel': 'a data file declares no civilization tag or trait',
     'EEModScript_CivBuilderCategory': 'a data file declares no civilization category',
     'EEModScript_CivBuilderPower': 'a data file declares no civilization category',
     'EEModScriptUnitRow': 'a data file makes no upgrade line and copies no stats (its rows are written out)',

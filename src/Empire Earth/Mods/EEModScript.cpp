@@ -164,6 +164,14 @@
 //                                                button and portrait (the button's place and hot key its own): the
 //                                                unit keeps its name, stats and footprint; an armed building's shots
 //                                                leave from the model's points.
+//     ee.trait("Egyptian Barracks", { look_of = { "b  Barracks", graphic "Egyptian Barracks", from = ee.epochs.bronze,
+//         to = ee.epochs.dark }, tags = { "ancient_egypt" } })   a look may be a graphic in place of a unit: just a
+//                                                model (and its textures) for the unit in those ages, drawn at the
+//                                                unit's own size, its button and portrait its own. The graphic is a
+//                                                row of the graphics table, a mod's new one (graphic "Name" { based_on
+//                                                = ..., file_name = ..., media_index = graphic:count() }: its
+//                                                media_index is the place it takes, as the game finds a graphic by its
+//                                                place) or the game's
 //                                                An age reached sets its looks, also where its own event does not
 //                                                re-skin the unit; a look that ends in such an age stays until an age
 //                                                re-skins it. A trait given after its age came sets the look at once;
@@ -2719,15 +2727,44 @@ static void EEModScriptLookAges(lua_State* inState, int inIndex, const char* inW
         luaL_error(inState, "%s: a look has ages, or from and to, not both", inWhat);
 }
 
+// The argument inArgument, a look's model: a unit (EEModScriptUnitClass), whose model it is, or a graphic, graphic
+// "Name" (a row of the graphics table), which is the model -> into ioLook; a Lua error naming inWhat when it is
+// neither, or a graphic whose media_index is not its place in its table (the game finds a graphic by its place)
+static void EEModScriptLookModel(lua_State* inState, int inArgument, const char* inWhat, EEModLook& ioLook)
+{
+    ioLook.mLook = -1;
+    ioLook.mGraphic = -1;
+    if (lua_type(inState, inArgument) == LUA_TUSERDATA) {
+        EEModScriptRow* theRow = (EEModScriptRow*)luaL_checkudata(inState, inArgument, kRowType);
+        EEModTable* theGraphics = EEModKindTable(inState, EEModKindOfTable("dbgraphics"));
+        if (theRow->mTable == theGraphics) {
+            const long theIndex = EEModCheckRow(inState, theGraphics, theRow->mSerial);
+            EEModValue theMedia;
+            std::string theError;
+            if (!theGraphics->Get(theIndex, "mMediaIndex", 0, theMedia, theError))
+                luaL_error(inState, "%s: %s", inWhat, theError.c_str());
+            if ((long)theMedia.mNumber != theIndex)
+                luaL_error(inState, "%s: %s has media_index %ld at the place %ld: the game finds a graphic by "
+                           "its place, so give it media_index = %ld", inWhat,
+                           EEModThingTitle(theGraphics, theIndex).c_str(), (long)theMedia.mNumber, theIndex,
+                           theIndex);
+            ioLook.mGraphic = theIndex;
+            return;
+        }
+    }
+    ioLook.mLook = EEModScriptUnitClass(inState, inArgument, inWhat);
+}
+
 // t:look_of("b  House", "x House - Asian", { from = ee.epochs.middle }): a look the tag's trait gives, the unit drawn
 // as the other in the ages named (from, to, or ages = { ... }; none: every age) -> the tag
 static int EEModScript_CivilizationTagLookOf(lua_State* inState)
 {
-    static const char kWhat[] = "civilization_tag:look_of(unit, look, { from = ..., to = ... } or { ages = { ... } })";
+    static const char kWhat[] = "civilization_tag:look_of(unit, look (a unit or a graphic), { from = ..., to = ... } "
+                                "or { ages = { ... } })";
     luaL_checkudata(inState, 1, kCivilizationTagType);
     EEModLook theLook;
     theLook.mUnit = EEModScriptUnitClass(inState, 2, kWhat);
-    theLook.mLook = EEModScriptUnitClass(inState, 3, kWhat);
+    EEModScriptLookModel(inState, 3, kWhat, theLook);
     theLook.mFrom = -1;
     theLook.mTo = -1;
     if (!lua_isnoneornil(inState, 4)) {
@@ -2750,14 +2787,14 @@ static int EEModScript_CivilizationTagLookOf(lua_State* inState)
 static EEModLook EEModScriptLook(lua_State* inState, const char* inWhat, const char* inName)
 {
     if (lua_type(inState, -1) != LUA_TTABLE || lua_rawlen(inState, -1) != 2)
-        luaL_error(inState, "%s(\"%s\"): look_of is a unit and its look, { \"b  House\", \"x House - Asian\", from = "
-                   "ee.epochs.middle }, or a list of such", inWhat, inName);
+        luaL_error(inState, "%s(\"%s\"): look_of is a unit and its look (a unit, or a graphic: graphic \"Name\"), "
+                   "{ \"b  House\", \"x House - Asian\", from = ee.epochs.middle }, or a list of such", inWhat, inName);
     std::string theWhat = std::string(inWhat) + "(): look_of";
     EEModLook theLook;
     lua_rawgeti(inState, -1, 1);
     lua_rawgeti(inState, -2, 2);
     theLook.mUnit = EEModScriptUnitClass(inState, lua_gettop(inState) - 1, theWhat.c_str());
-    theLook.mLook = EEModScriptUnitClass(inState, lua_gettop(inState), theWhat.c_str());
+    EEModScriptLookModel(inState, lua_gettop(inState), theWhat.c_str(), theLook);
     lua_pop(inState, 2);
     EEModScriptLookAges(inState, lua_gettop(inState), theWhat.c_str(), theLook);
     return theLook;

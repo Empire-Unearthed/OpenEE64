@@ -23,6 +23,8 @@
 #include "ee/EEUnit.h"
 #include "ee/EEEvent.h"
 #include "ee/EEButtonObject.h"
+#include "ee/EEMedia.h"
+#include "ee/EEGraphicObject.h"
 #include "ee/EEUnitSetManager.h"
 #include "ee/EEUnitUtilities.h"
 #include "ee/RTSWorld.h"
@@ -180,7 +182,7 @@ static std::string EEModWhyNoReplacement(const std::vector<std::pair<long, long>
 // Why the trait cannot give that look -> empty when it can
 static std::string EEModWhyNoLook(const EEModLook& inLook)
 {
-    if (inLook.mUnit == inLook.mLook)
+    if (inLook.mGraphic < 0 && inLook.mUnit == inLook.mLook)
         return "a unit drawn as itself";
     if (inLook.mFrom >= 0 && inLook.mTo >= 0 && EEEpochFrom(inLook.mTo) < EEEpochFrom(inLook.mFrom))
         return "a look's to is an age before its from";
@@ -540,6 +542,14 @@ static void EEModWantedReplacements(long inPlayer, const EEModPlayerCivilization
         outWanted.insert(outWanted.end(), theTraits[i]->mReplacements.begin(), theTraits[i]->mReplacements.end());
 }
 
+// The look's model: its class's (a look of a unit), else its graphic (a look of a graphic) -> NULL when it has none
+static EEGraphicObject* EEModLookGraphic(const EEModLook& inLook)
+{
+    if (inLook.mGraphic < 0)
+        return EEModIsUnitClass(inLook.mLook) ? gUnitClassTable[inLook.mLook]->mModel : NULL;
+    return static_cast<EEGraphicObject*>(EEMedia::Get((unsigned long)inLook.mGraphic));
+}
+
 // Whether the look is the class's at the epoch inEpoch (a stable id): one of its ages, else between its bounds in the
 // chain of ages
 static bool EEModLookAt(const EEModLook& inLook, long inEpoch)
@@ -568,8 +578,7 @@ static const EEModLook* EEModFindPlayerLook(long inPlayer, long inUnitClass, lon
     for (size_t i = 0; i < theTraits.size(); i++) {
         for (size_t k = 0; k < theTraits[i]->mLooks.size(); k++) {
             const EEModLook& theLook = theTraits[i]->mLooks[k];
-            if (theLook.mUnit == inUnitClass && EEModIsUnitClass(theLook.mLook) &&
-                gUnitClassTable[theLook.mLook]->mModel != NULL && EEModLookAt(theLook, inEpoch))
+            if (theLook.mUnit == inUnitClass && EEModLookGraphic(theLook) != NULL && EEModLookAt(theLook, inEpoch))
                 return &theLook;
         }
     }
@@ -579,9 +588,14 @@ static const EEModLook* EEModFindPlayerLook(long inPlayer, long inUnitClass, lon
 // The look's model, logged as the player's
 static EEGraphicObject* EEModLookModel(EEPlayer* inPlayer, const EEModLook& inLook, long inEpoch)
 {
-    gModManager.Log("player %ld (%s) draws unit %ld as unit %ld in age %ld", inPlayer->mPlayerID,
-                    (const char*)UString(inPlayer->mCivilization.GetName()), inLook.mUnit, inLook.mLook, inEpoch);
-    return gUnitClassTable[inLook.mLook]->mModel;
+    if (inLook.mGraphic < 0)
+        gModManager.Log("player %ld (%s) draws unit %ld as unit %ld in age %ld", inPlayer->mPlayerID,
+                        (const char*)UString(inPlayer->mCivilization.GetName()), inLook.mUnit, inLook.mLook, inEpoch);
+    else
+        gModManager.Log("player %ld (%s) draws unit %ld with graphic %ld in age %ld", inPlayer->mPlayerID,
+                        (const char*)UString(inPlayer->mCivilization.GetName()), inLook.mUnit, inLook.mGraphic,
+                        inEpoch);
+    return EEModLookGraphic(inLook);
 }
 
 EEGraphicObject* EEModGetPlayerLook(EEPlayer* inPlayer, long inUnitClass, long inEpoch)
@@ -600,7 +614,7 @@ static long EEModLookClassOf(long inPlayer, long inUnitClass, EEGraphicObject* i
     for (size_t i = 0; i < theTraits.size(); i++) {
         for (size_t k = 0; k < theTraits[i]->mLooks.size(); k++) {
             const EEModLook& theLook = theTraits[i]->mLooks[k];
-            if (theLook.mUnit == inUnitClass && EEModIsUnitClass(theLook.mLook) &&
+            if (theLook.mUnit == inUnitClass && theLook.mGraphic < 0 && EEModIsUnitClass(theLook.mLook) &&
                 gUnitClassTable[theLook.mLook]->mModel == inModel)
                 return theLook.mLook;
         }
@@ -671,7 +685,7 @@ void EEModApplyLookButton(EEEventEffect* inEffect, long inPlayerIndex, long inID
     const long theClass = theNode->mData->mUnitClass;
     const EEModLook* theLook = EEModFindPlayerLook(inPlayer->mPlayerID, theClass,
                                                    inPlayer->GetTechTree()->GetEpochOf(inID));
-    if (theLook != NULL)
+    if (theLook != NULL && theLook->mGraphic < 0)
         EEModSetLookButton(inPlayer, theClass, theLook->mLook);
 }
 
@@ -691,8 +705,9 @@ static void EEModApplyLooks(EEPlayer* inPlayer, const EEModPlayerCivilization& i
             const EEModLook* theLook = EEModFindPlayerLook(inPlayer->mPlayerID, theClass, theEpoch);
             if (theUpgrade == NULL || theLook == NULL)
                 continue;
-            EEModSetLookButton(inPlayer, theClass, theLook->mLook);
-            if (theUpgrade->mModel == gUnitClassTable[theLook->mLook]->mModel)
+            if (theLook->mGraphic < 0)
+                EEModSetLookButton(inPlayer, theClass, theLook->mLook);
+            if (theUpgrade->mModel == EEModLookGraphic(*theLook))
                 continue;
             EEGraphicObject* theOldModel = theUpgrade->mModel;
             EEGraphicObject* theModel = EEModLookModel(inPlayer, *theLook, theEpoch);

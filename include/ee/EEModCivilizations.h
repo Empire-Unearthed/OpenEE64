@@ -64,11 +64,13 @@ struct EEEventEffect;
 std::string EEModTagKey(const std::string& inTag);
 // A tag the premade civilization of that file (dbpremadecivs: "Great Britain") has, given by the mod inModID
 void EEModAddPremadeTag(const std::string& inModID, const std::string& inPremade, const std::string& inTag);
-// A look a trait gives: the unit class mUnit drawn with the model of the class mLook in the ages mAges names, else
-// from mFrom to mTo (the epochs' stable ids, each -1 for no bound), by the chain of ages
+// A look a trait gives: the unit class mUnit drawn with the model of the class mLook, or with the graphic mGraphic
+// (its place in the graphics table, which is its media index) when mLook is -1, in the ages mAges names, else from
+// mFrom to mTo (the epochs' stable ids, each -1 for no bound), by the chain of ages
 struct EEModLook {
     long mUnit;
     long mLook;
+    long mGraphic;
     long mFrom;
     long mTo;
     std::vector<long> mAges;

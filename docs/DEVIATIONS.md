@@ -9661,7 +9661,9 @@ nothing else and are gone.
 - **What we do:** before the model is set, the mods are asked for the look the player's traits give that class in
   the epoch the effect belongs to (`look_of`); when there is one, its class's model is set in the effect's place,
   and the player's scale of the class is the look class's (the size the model was made for; the units it has are
-  resized, the ones made later take it). An effect that sets the button of the technology that makes the class (an
+  resized, the ones made later take it). A look may also be a graphic of its own (a row of the graphics table, a
+  mod's new model of the building): that graphic is set in the effect's place, at the class's own scale, and the
+  button stays the class's (2026-12-07). An effect that sets the button of the technology that makes the class (an
   age's own picture for it) has the look class's picture set in its place, at the button's place and under its hot
   key (the build button and the portrait, one object). An effect that replaces a look's model with one of no look
   gives the class
