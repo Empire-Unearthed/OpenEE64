@@ -94,6 +94,9 @@ public:
     bool GetLeftMouseButtonDown() const;
     GERasterizer* GetRasterizer() const;
     const GERectangle& GetRectangle() const { return this->mRectangle; }
+    // DEVIATION: not in the original. What the form draws again where the control was (hidden, moved): its rectangle
+    // and a margin of kLeftBehindMargin pixels (UIControl.cpp)
+    GERectangle GetLeftBehindRectangle() const;
     bool GetRightMouseButtonDown() const;
     unsigned long GetScreenIndex() const;
     SESoundManager* GetSoundManager() const;

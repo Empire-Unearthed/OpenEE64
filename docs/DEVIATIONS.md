@@ -9457,6 +9457,21 @@ nothing else and are gone.
 - **Consequences:** none in play: the borders of the interface's controls.
 - **Off switch:** none.
 
+## A control that goes leaves a margin around it drawn again
+
+- **Code:** `UIControl::GetLeftBehindRectangle` and its callers `UIControl::SetDisplayMode`, `SetLocation`,
+  `SetRectangle` (`src/Low-Level Engine/User Interface/UIControl.cpp`) and `UIEntityGroup::Disable`
+  (`UIEntityGroup.cpp`).
+- **The original's behaviour:** a control hidden, moved or resized, or a group of them disabled (a tab changed), has
+  the form draw again its rectangle where it was, and nothing around it.
+- **What we do:** its rectangle and 3 pixels around it. A control's drawing can reach a little past its rectangle
+  (at the window's size a pixel of the design is more than one of the window's); what lay there stayed on the screen.
+  The strips of the entry above did not end it: after changing tabs, the Game Settings screen still showed a short
+  line or two where the Video page's resolution list's right edge had been, wherever no control of the new page drew
+  over it.
+- **Consequences:** none in play: the form draws its background again over a slightly larger area as controls go.
+- **Off switch:** none.
+
 ## The settings name the graphics adapters and the renderer, and choose the adapter
 
 - **Code:** `DX7Rasterizer::ActivateRasterizer`

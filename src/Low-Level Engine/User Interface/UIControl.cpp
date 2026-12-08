@@ -440,6 +440,19 @@ void UIControl::SetBgRectangle(const GERectangle& inRectangle)
                                         GE2DPoint(inRectangle.GetRight() + 0.5f, inRectangle.GetBottom() + 0.5f)));
 }
 
+// DEVIATION: not in the original, which draws again only the control's rectangle where it was. A control's drawing can
+// reach a little past its rectangle (a line's pixels are the graphics API's to say, and at the window's size a pixel
+// of the design is more than one); what lay outside stayed on the screen when the control went (the thin lines left
+// on the Game Settings screen after changing tabs: the Video page's list's right edge). The margin takes it too
+static const float kLeftBehindMargin = 3.0f;
+
+GERectangle UIControl::GetLeftBehindRectangle() const
+{
+    return GERectangle(this->mRectangle.GetLeft() - kLeftBehindMargin, this->mRectangle.GetTop() - kLeftBehindMargin,
+                       this->mRectangle.GetRight() + kLeftBehindMargin,
+                       this->mRectangle.GetBottom() + kLeftBehindMargin);
+}
+
 // FUNCTION: LLE 0x10065ab9
 // Marks the control dirty (forwarding to the control owning its form slot) or clean
 void UIControl::SetDirty(bool inDirty)
@@ -463,7 +476,8 @@ void UIControl::SetDisplayMode(unsigned long inMode)
         if (inMode == kDisplayModeHidden && this->mForm->GetEntityGroupById(this->mId)->GetIsEnabled() &&
             this->mForm == this->mForm->GetManager()->GetCurrentForm()) {
             this->HideControl();
-            this->mForm->GetManager()->AddDirtyRectangle(this->mRectangle, this->mForm);
+            // DEVIATION: its rectangle and a margin (GetLeftBehindRectangle)
+            this->mForm->GetManager()->AddDirtyRectangle(this->GetLeftBehindRectangle(), this->mForm);
             if (this->mForm->GetTabbingOn() && this->mForm->GetTabStop() == this->mIndex)
                 this->mForm->Tab();
         } else if (this->mForm->GetEntityGroupById(this->mId)->GetIsEnabled())
@@ -480,8 +494,9 @@ void UIControl::SetLocation(const GE2DPoint& inLocation)
     float theDeltaX = inLocation.GetX() - this->mRectangle.GetLeft();
     float theDeltaY = inLocation.GetY() - this->mRectangle.GetTop();
     UIEntityGroup* theGroup = this->mForm->GetEntityGroupById(this->mId);
+    // DEVIATION: the old rectangle and a margin (GetLeftBehindRectangle)
     if (theControl && theControl == this && theControl->mDisplayMode == kDisplayModeShown && theGroup->GetIsEnabled())
-        this->mForm->GetManager()->AddDirtyRectangle(this->mRectangle, this->mForm);
+        this->mForm->GetManager()->AddDirtyRectangle(this->GetLeftBehindRectangle(), this->mForm);
     this->mRectangle = GERectangle(this->mRectangle.GetLeft() + theDeltaX, this->mRectangle.GetTop() + theDeltaY,
                              this->mRectangle.GetRight() + theDeltaX, this->mRectangle.GetBottom() + theDeltaY);
     this->mBgRhombus.SetRectangle(GERectangle(GE2DPoint(this->mRectangle.GetLeft() - 0.5f, this->mRectangle.GetTop() - 0.5f),
@@ -495,8 +510,9 @@ void UIControl::SetRectangle(const GERectangle& inRectangle)
 {
     UIControl* theControl = this->mForm->GetControl(this->mIndex);
     UIEntityGroup* theGroup = this->mForm->GetEntityGroupById(this->mId);
+    // DEVIATION: the old rectangle and a margin (GetLeftBehindRectangle)
     if (theControl && theControl == this && theControl->mDisplayMode == kDisplayModeShown && theGroup->GetIsEnabled())
-        this->mForm->GetManager()->AddDirtyRectangle(theControl->mRectangle, this->mForm);
+        this->mForm->GetManager()->AddDirtyRectangle(theControl->GetLeftBehindRectangle(), this->mForm);
     this->mRectangle = inRectangle;
     this->SetLocation(inRectangle.GetTopLeft());
     this->mBgRhombus.SetRectangle(GERectangle(GE2DPoint(this->mRectangle.GetLeft() - 0.5f, this->mRectangle.GetTop() - 0.5f),

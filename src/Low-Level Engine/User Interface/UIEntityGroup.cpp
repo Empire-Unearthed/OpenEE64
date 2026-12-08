@@ -40,7 +40,8 @@ void UIEntityGroup::Disable()
             UIControl* theControl = static_cast<UIControl*>(theEntity);
             if (theControl->GetDisplayMode() == kDisplayModeShown
                 && theControl->GetForm() == theControl->GetForm()->GetManager()->GetCurrentForm()) {
-                theControl->GetForm()->GetManager()->AddDirtyRectangle(theControl->GetRectangle(),
+                // DEVIATION: its rectangle and a margin (UIControl::GetLeftBehindRectangle)
+                theControl->GetForm()->GetManager()->AddDirtyRectangle(theControl->GetLeftBehindRectangle(),
                                                                       theControl->GetForm());
                 theControl->HideControl();
                 theControl->SetDirty(true);
