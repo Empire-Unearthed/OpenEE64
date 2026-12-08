@@ -10,8 +10,8 @@
 //     heading. More settings than the page has rows are reached with the scroll bar at their right. A setting's
 //     Help is its tool tip, shown where the screen shows every tool tip; a setting without one has none.
 //   - A heading holds the rows after it up to the next heading of its depth or less (its Level): a click on it folds
-//     them shut or open, its arrow (the scroll bars' own, at their size) pointing right when shut and down when open,
-//     further right the deeper the heading. The rows that are left close up and the scroll bar follows them; the
+//     them shut or open, its arrow (the scroll bars' own, at the row's height) pointing right when shut and down when
+//     open, further right the deeper the heading. The rows that are left close up and the scroll bar follows them; the
 //     heading stays where it was clicked. A group starts as its config.ini says (Open), and the page remembers the
 //     player's folds of each mod until the game ends.
 // OK writes the list (config.ini's [Mods]) and the settings (Mods\<folder>.ini). Mods apply when the game starts, so while the page

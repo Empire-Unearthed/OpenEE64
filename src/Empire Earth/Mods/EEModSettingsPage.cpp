@@ -373,8 +373,9 @@ bool EEModSettingsAddControls(EEModDatabase& inDatabase)
         sprintf(theLabel, "GS Mod Setting %ld Heading", i + 1);
         theOK = theOK && EEModAddPageControl(theControls, kHeadingModel, theLabel, theFirst + kModPagePartHeading, kPaneLeft,
                                              kOptionRight, theRowTop + 0.003f, kTextHeight, theAdded, theError);
-        // a heading's fold arrows, an arrow's width further right a depth: buttons without text or art of their own,
-        // given the scroll bars' arrows when the screen opens (EEModSetFoldArt), which draw at their own size
+        // a heading's fold arrows, an arrow's width further right a depth: buttons without text, background or art of
+        // their own, given the scroll bars' arrows when the screen opens (EEModSetFoldArt), drawn at the row's height
+        // as a scroll bar draws them at its width (EEModScaleFoldArt)
         for (long theDepth = 0; theDepth < kModPageDeepest && theOK; theDepth++) {
             sprintf(theLabel, "GS Mod Setting %ld Fold %ld", i + 1, theDepth + 1);
             float theLeft = kPaneLeft + kArrowWidth * theDepth;
@@ -383,7 +384,8 @@ bool EEModSettingsAddControls(EEModDatabase& inDatabase)
                                         theLeft, theLeft + kArrowWidth, theRowTop, kArrowHeight, theAdded, theError) &&
                     (theRow = theControls->FindRow(theLabel)) >= 0 &&
                     EEModSetNumber(theControls, theRow, "mStringTableBegin", 0, theError) &&
-                    EEModSetNumber(theControls, theRow, "mBorderThickness", 0, theError);
+                    EEModSetNumber(theControls, theRow, "mBorderThickness", 0, theError) &&
+                    EEModSetNumber(theControls, theRow, "mBackgroundOpacity", 0, theError);
         }
     }
     float theBelow = kOptionTop + kOptionStep * kModPageOptions;
@@ -436,6 +438,10 @@ static std::vector<unsigned long> sShown;
 // The player's folds: for each mod (its folder), the keys of the headings he folded the other way than their
 // config.ini starts them (Open). Kept while the game runs: across mods chosen and the screen opened again
 static std::map<std::string, std::set<std::string> > sFolded;
+// The fold arrows' art: the scroll bars' arrows (right shut, down open; normal, pressed) as pictures of the page's own,
+// drawn at a row's height, evenly, as a scroll bar draws its arrows at its width (EEModScaleFoldArt)
+enum { kFoldRightNormal, kFoldRightPressed, kFoldDownNormal, kFoldDownPressed, kFoldArts };
+static GEBitmap* sFoldArt[kFoldArts];
 // (The tool tips of the settings shown are strings of the page's own, one for each row, given the Help of the setting
 // the row shows: a control's tool tip is a string's id, UIControl::GetHelpString; EEModSetInterfaceText)
 
@@ -555,15 +561,48 @@ static const EEModOption* EEModRowOption(long inRow)
 
 // A heading's fold arrow: the scroll bars' arrow to the right when its rows are shut, down when they are open. The
 // game's own bitmaps, drawn at their own size where the button's corner is (UIButton::DrawPolygons)
+// The fold arrows' art at the fold buttons' height, the same scale across and down (the scroll bars' arrows are 20
+// pixels square: UIScrollButton::DrawPolygons scales them so to its button). Again as the window changes size
+static void EEModScaleFoldArt()
+{
+    UIControl* theFold = EEModPageControl(kModPageFirstOption + kModPagePartFold);
+    UIManager* theManager = sForm != NULL ? sForm->GetManager() : NULL;
+    if (theFold == NULL || theManager == NULL)
+        return;
+    const float theScale = (theFold->GetRectangle().GetHeight() + 1.0f) * 0.05f;
+    GEBitmap* const theSources[kFoldArts] = {theManager->GetSBBitmapRightNormal(), theManager->GetSBBitmapRightPressed(),
+                                             theManager->GetSBBitmapDownNormal(), theManager->GetSBBitmapDownPressed()};
+    for (int i = 0; i < kFoldArts; i++)
+        if (sFoldArt[i] != NULL && theSources[i] != NULL)
+            sFoldArt[i]->SetXYScale(theSources[i]->GetXScale() * theScale, theSources[i]->GetYScale() * theScale);
+}
+
+// The fold arrows' art made again for the screen's opening: copies of the scroll bars' arrows (the game's own, which
+// its scroll bars scale as they draw them), the old ones let go (the buttons that showed them are the screen's last)
+static void EEModMakeFoldArt()
+{
+    UIManager* theManager = sForm->GetManager();
+    GEBitmap* const theSources[kFoldArts] = {theManager->GetSBBitmapRightNormal(), theManager->GetSBBitmapRightPressed(),
+                                             theManager->GetSBBitmapDownNormal(), theManager->GetSBBitmapDownPressed()};
+    for (int i = 0; i < kFoldArts; i++) {
+        if (sFoldArt[i] != NULL)
+            sFoldArt[i]->Dereference();
+        // (a 20 by 20 rectangle: the copy at the source's own scale, scaled by EEModScaleFoldArt)
+        sFoldArt[i] = theSources[i] != NULL
+                          ? theManager->CreateBitmapForScaledControl(theSources[i], GERectangle(0.0f, 0.0f, 20.0f, 20.0f))
+                          : NULL;
+    }
+    EEModScaleFoldArt();
+}
+
 static void EEModSetFoldArt(UIButton* inFold, bool inIsOpen)
 {
-    UIManager* theManager = sForm != NULL ? sForm->GetManager() : NULL;
-    if (inFold == NULL || theManager == NULL)
+    if (inFold == NULL)
         return;
-    GEBitmap* theNormal = inIsOpen ? theManager->GetSBBitmapDownNormal() : theManager->GetSBBitmapRightNormal();
+    GEBitmap* theNormal = sFoldArt[inIsOpen ? kFoldDownNormal : kFoldRightNormal];
     inFold->SetNormalBitmap(theNormal);
     inFold->SetFocusedBitmap(theNormal);
-    inFold->SetPressedBitmap(inIsOpen ? theManager->GetSBBitmapDownPressed() : theManager->GetSBBitmapRightPressed());
+    inFold->SetPressedBitmap(sFoldArt[inIsOpen ? kFoldDownPressed : kFoldRightPressed]);
 }
 
 // A slider's positions: the setting's steps (at most 1000)
@@ -1028,6 +1067,34 @@ static void EEModChainFold(UIForm* inForm, bool inIsPress)
     theFold->Dereference();
 }
 
+// The form laid out again for the window's new size: what the form did before, then the fold arrows' art at the rows'
+// new height
+class EEModRelayoutEvent : public UIEvent {
+public:
+    EEModRelayoutEvent(UIEvent* inBefore) : mBefore(inBefore)
+    {
+        if (this->mBefore != NULL)
+            this->mBefore->Reference();
+    }
+    virtual ~EEModRelayoutEvent()
+    {
+        if (this->mBefore != NULL)
+            this->mBefore->Dereference();
+    }
+    // (the form initializes the event it holds: the one before is held through this one)
+    virtual long InitializeEvent() { return this->mBefore != NULL ? this->mBefore->Initialize() : kErrorOK; }
+    virtual long UninitializeEvent() { return this->mBefore != NULL ? this->mBefore->Uninitialize() : kErrorOK; }
+    virtual long ProcessEvent(UIForm* inForm, UIEntity* inEntity)
+    {
+        long theResult = this->mBefore != NULL ? this->mBefore->ProcessEvent(inForm, inEntity) : kErrorOK;
+        if (sForm == inForm)
+            EEModScaleFoldArt();
+        return theResult;
+    }
+
+    UIEvent* mBefore;
+};
+
 static void EEModSetEvent(long inIndex, unsigned long inTrigger, UIEvent* inEvent)
 {
     UIControl* theControl = EEModPageControl(inIndex);
@@ -1072,6 +1139,13 @@ void EEModSettingsOpen(UIForm* inForm)
     sPressedOn = -1;
     EEModChainFold(inForm, true);
     EEModChainFold(inForm, false);
+    // (the screen's last opening's event is not taken in twice)
+    UIEvent* theOldRelayout = inForm->GetFormRelayoutEvent();
+    EEModRelayoutEvent* theOurs = dynamic_cast<EEModRelayoutEvent*>(theOldRelayout);
+    UIEvent* theRelayout = new EEModRelayoutEvent(theOurs != NULL ? theOurs->mBefore : theOldRelayout);
+    inForm->SetFormRelayoutEvent(theRelayout);
+    theRelayout->Dereference();
+    EEModMakeFoldArt();
     // (a scroll bar's changes are its slider's to announce)
     UISlider* theScroll = EEModScrollSlider();
     if (theScroll != NULL) {

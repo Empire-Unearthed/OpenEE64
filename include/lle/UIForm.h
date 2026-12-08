@@ -217,6 +217,7 @@ public:
     // DEVIATION: not in the original (live window resize). An event for the end of RelayoutForm: a form that places
     // controls by code, by where its tables' controls lie, has them placed again there
     void SetFormRelayoutEvent(UIEvent* inEvent);
+    UIEvent* GetFormRelayoutEvent() const { return this->mFormRelayoutEvent; }   // DEVIATION: ours, with the setter
     void SetFormUpdateEvent(UIEvent* inEvent);
     void SetHelpTextLabel(UITextLabel* inLabel) { this->mHelpTextLabel = inLabel; }
     // inline (exported 0x1005970f expands TMPoll::SetTimeDelay). Inferred: defined only where lle/TMPoll.h was
