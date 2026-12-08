@@ -9,6 +9,11 @@
 //     config.ini, ee/EEModManager.h), a row each: a slider with its number, a check box, a list to choose from, or a
 //     heading. More settings than the page has rows are reached with the scroll bar at their right. A setting's
 //     Help is its tool tip, shown where the screen shows every tool tip; a setting without one has none.
+//   - A heading holds the rows after it up to the next heading of its depth or less (its Level): a click on it folds
+//     them shut or open, its arrow (the scroll bars' own, at their size) pointing right when shut and down when open,
+//     further right the deeper the heading. The rows that are left close up and the scroll bar follows them; the
+//     heading stays where it was clicked. A group starts as its config.ini says (Open), and the page remembers the
+//     player's folds of each mod until the game ends.
 // OK writes the list (config.ini's [Mods]) and the settings (Mods\<folder>.ini). Mods apply when the game starts, so while the page
 // would run other mods than this start runs, or the same in another order or with other settings, OK reads Restart,
 // and pressing it closes the game and starts it again; put back as it was, it reads OK again. Cancel forgets the
@@ -46,12 +51,16 @@ enum {
     kModPageScroll,             // the chosen mod's settings: the scroll bar
     // a setting's row: its parts, of which the row shows the ones its kind needs
     kModPageFirstOption = 150,
+    kModPageDeepest = 3,        // the deepest a heading may be (Level)
     kModPagePartLabel = 0,
     kModPagePartSlider,
     kModPagePartNumber,
     kModPagePartCheck,
     kModPagePartCombo,
     kModPagePartHeading,
+    // a heading's fold arrows, one for each depth (Level 1..3), each further right: the row shows its heading's one
+    kModPagePartFold,
+    kModPagePartFoldLast = kModPagePartFold + kModPageDeepest - 1,
     kModPageParts,
     kModPageControlCount = kModPageFirstOption + kModPageOptions * kModPageParts,
     kModPageGroup = 4,          // the page's entity group (Video 1, Audio 2, Interface 3; the form's group count where

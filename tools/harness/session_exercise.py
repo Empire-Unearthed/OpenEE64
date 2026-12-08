@@ -164,6 +164,14 @@ def click_lobby(hwnd,x,y,width=1024,height=768):
     user.PostMessageW(hwnd,0x202,0,lp)          # WM_LBUTTONUP
 
 
+def left_button(hwnd,message):
+    """A left button message posted at one fixed point of the window (the client area's corner): the game takes the
+    mouse's motion, not its place, so the bridge's "mouse" puts the pointer and the button goes down and up where it is.
+    message: 0x200 WM_MOUSEMOVE (once first: the point the others keep, so they make no motion), 0x201 down, 0x202 up"""
+    import ctypes
+    ctypes.windll.user32.PostMessageW(hwnd,message,1 if message==0x201 else 0,(8<<16)|8)
+
+
 def input_check(pid,addresses,dismiss=None):
     """F3 (the main game form's pause hot key) twice: paused, then running again -> evidence dict; raises on failure.
     The game must be running first (a civilization form the timer opened is cancelled by dismiss)."""
@@ -382,6 +390,32 @@ def exercise(stage,evidence,mode,addresses=None,play_seconds=0,options=None):
         page=lambda place:place+shift
         trigger(3,5,'settings-video')
         step('click 5 4','mods-tab')
+        # EE_MODS_STEPS: commands of the bridge of one's own instead of the walk below, "<command>=<label>" separated
+        # by ';', a place written {N} moved as the page's ("click 5 {156}=fold-row-1"); a capture after each. A command
+        # "@x:y" is a real click there and "@x:y>x:y" a drag, x and y fractions of the window (the mouse's own path)
+        if os.environ.get('EE_MODS_STEPS'):
+            pid=int(re.search(r'^pid (\d+)',state()[2],re.M).group(1))
+            for item in (s for s in os.environ['EE_MODS_STEPS'].split(';') if s.strip()):
+                command,label=item.rsplit('=',1)
+                if command.strip().startswith('@'):
+                    points=[tuple(float(v) for v in p.split(':')) for p in command.strip()[1:].split('>')]
+                    hwnd=game_window(pid)
+                    def place(x,y):
+                        nonlocal seq
+                        seq+=1;(stage/'test.command').write_text(f'{seq} mouse 5 {int(x*10000)} {int(y*10000)}\n',
+                                                                 encoding='ascii')
+                        wait(None,seq);time.sleep(.3)
+                    left_button(hwnd,0x200);time.sleep(.5)
+                    place(*points[0]);left_button(hwnd,0x201);time.sleep(.5)
+                    for a,b in zip(points,points[1:]):          # (in steps, as a hand drags)
+                        for n in range(1,5):place(a[0]+(b[0]-a[0])*n/4,a[1]+(b[1]-a[1])*n/4)
+                    left_button(hwnd,0x202);time.sleep(2)
+                    print(f'UI STEP {label.strip()}: the mouse {command.strip()}',flush=True)
+                    capture(label.strip(),5)
+                    continue
+                step(re.sub(r'\{(\d+)\}',lambda m:str(page(int(m.group(1)))),command.strip()),label.strip())
+            (stage/'stop.request').write_text('exercise complete\n',encoding='ascii')
+            return results
         step(f'check 5 {page(118)} 0','mods-first-off')
         step(f'check 5 {page(119)} 1','mods-second-on')
         step(f'click 5 {page(111)}','mods-second-chosen')
@@ -390,9 +424,9 @@ def exercise(stage,evidence,mode,addresses=None,play_seconds=0,options=None):
         step(f'click 5 {page(110)}','mods-first-chosen')
         step(f'check 5 {page(118)} 1','mods-as-started-a')
         step(f'check 5 {page(119)} 0','mods-as-started-b')
-        step(f'check 5 {page(165)} 1','mods-startup-on')     # a setting read while the data loads: OK reads Restart
+        step(f'check 5 {page(171)} 1','mods-startup-on')     # a setting read while the data loads: OK reads Restart
         step('click 5 60','mods-reset-defaults')    # ... and back to its default: OK again
-        step(f'check 5 {page(177)} 1','mods-live-on')        # a setting that applies at once: OK stays OK
+        step(f'check 5 {page(189)} 1','mods-live-on')        # a setting that applies at once: OK stays OK
         step('click 5 2','mods-audio-tab')
         step('click 5 4','mods-tab-again')
         trigger(18,12,'settings-ok')                # OK: the live setting reaches the running mod, no restart

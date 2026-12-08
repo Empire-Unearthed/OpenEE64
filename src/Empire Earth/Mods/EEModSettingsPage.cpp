@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <algorithm>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -371,6 +372,18 @@ bool EEModSettingsAddControls(EEModDatabase& inDatabase)
         sprintf(theLabel, "GS Mod Setting %ld Heading", i + 1);
         theOK = theOK && EEModAddPageControl(theControls, kHeadingModel, theLabel, theFirst + kModPagePartHeading, kPaneLeft,
                                              kOptionRight, theRowTop + 0.003f, kTextHeight, theAdded, theError);
+        // a heading's fold arrows, an arrow's width further right a depth: buttons without text or art of their own,
+        // given the scroll bars' arrows when the screen opens (EEModSetFoldArt), which draw at their own size
+        for (long theDepth = 0; theDepth < kModPageDeepest && theOK; theDepth++) {
+            sprintf(theLabel, "GS Mod Setting %ld Fold %ld", i + 1, theDepth + 1);
+            float theLeft = kPaneLeft + kArrowWidth * theDepth;
+            long theRow = -1;
+            theOK = EEModAddPageControl(theControls, kButtonModel, theLabel, theFirst + kModPagePartFold + theDepth,
+                                        theLeft, theLeft + kArrowWidth, theRowTop, kArrowHeight, theAdded, theError) &&
+                    (theRow = theControls->FindRow(theLabel)) >= 0 &&
+                    EEModSetNumber(theControls, theRow, "mStringTableBegin", 0, theError) &&
+                    EEModSetNumber(theControls, theRow, "mBorderThickness", 0, theError);
+        }
     }
     float theBelow = kOptionTop + kOptionStep * kModPageOptions;
     // the settings' scroll bar: a row of the slider's made a vertical scroll bar, as long as the rows are high
@@ -416,6 +429,12 @@ static bool sIsShown;           // the Mods tab is the one shown
 static unsigned long sMod;      // the chosen mod (its place in the list)
 static unsigned long sFirst;    // the first of its settings shown
 static std::string sHelp;       // the note under the settings
+// The chosen mod's settings the rows show, in order: every one no shut heading holds (EEModFindShown). A row's
+// setting is sShown[sFirst + the row]
+static std::vector<unsigned long> sShown;
+// The player's folds: for each mod (its folder), the keys of the headings he folded the other way than their
+// config.ini starts them (Open). Kept while the game runs: across mods chosen and the screen opened again
+static std::map<std::string, std::set<std::string> > sFolded;
 // (The tool tips of the settings shown are strings of the page's own, one for each row, given the Help of the setting
 // the row shows: a control's tool tip is a string's id, UIControl::GetHelpString; EEModSetInterfaceText)
 
@@ -480,14 +499,70 @@ static void EEModSetRowTip(long inRow, const EEModOption* inOption)
     }
 }
 
+// Whether a heading of the chosen mod is open: as its config.ini starts it, unless the player folded it the other way
+static bool EEModHeadingIsOpen(const EEMod& inMod, const EEModOption& inHeading)
+{
+    std::map<std::string, std::set<std::string> >::const_iterator theFolded = sFolded.find(inMod.mFolder);
+    bool theTurned = theFolded != sFolded.end() && theFolded->second.count(inHeading.mKey) != 0;
+    return inHeading.mIsOpen != theTurned;
+}
+
+// Finds the chosen mod's settings the rows show (sShown): a shut heading's rows are left out, up to the next heading
+// of its depth or less
+static void EEModFindShown()
+{
+    sShown.clear();
+    if (sMod >= gModManager.GetModCount())
+        return;
+    const EEMod& theMod = gModManager.GetMod(sMod);
+    long theShut = 0;   // the depth of the shut heading the settings are in (0: none)
+    for (size_t i = 0; i < theMod.mOptions.size(); i++) {
+        const EEModOption& theOption = theMod.mOptions[i];
+        const bool theIsHeading = theOption.mType == EEModOption::kHeader;
+        if (theIsHeading && theShut > 0 && theOption.mLevel <= theShut)
+            theShut = 0;
+        if (theShut > 0)
+            continue;
+        sShown.push_back((unsigned long)i);
+        if (theIsHeading && !EEModHeadingIsOpen(theMod, theOption))
+            theShut = theOption.mLevel;
+    }
+}
+
+// The furthest the rows scroll: the last row shows the last setting shown
+static unsigned long EEModLastFirst()
+{
+    return sShown.size() > kModPageOptions ? (unsigned long)sShown.size() - kModPageOptions : 0;
+}
+
+// The chosen mod's setting a row shows (its place among the mod's settings) -> -1 for an empty row
+static long EEModRowIndex(long inRow)
+{
+    unsigned long theShown = sFirst + inRow;
+    return sMod < gModManager.GetModCount() && theShown < sShown.size() &&
+                   sShown[theShown] < gModManager.GetMod(sMod).mOptions.size()
+               ? (long)sShown[theShown]
+               : -1;
+}
+
 // The chosen mod's setting a row shows -> NULL for an empty row
 static const EEModOption* EEModRowOption(long inRow)
 {
-    if (sMod >= gModManager.GetModCount())
-        return NULL;
-    const EEMod& theMod = gModManager.GetMod(sMod);
-    unsigned long theOption = sFirst + inRow;
-    return theOption < theMod.mOptions.size() ? &theMod.mOptions[theOption] : NULL;
+    long theIndex = EEModRowIndex(inRow);
+    return theIndex >= 0 ? &gModManager.GetMod(sMod).mOptions[theIndex] : NULL;
+}
+
+// A heading's fold arrow: the scroll bars' arrow to the right when its rows are shut, down when they are open. The
+// game's own bitmaps, drawn at their own size where the button's corner is (UIButton::DrawPolygons)
+static void EEModSetFoldArt(UIButton* inFold, bool inIsOpen)
+{
+    UIManager* theManager = sForm != NULL ? sForm->GetManager() : NULL;
+    if (inFold == NULL || theManager == NULL)
+        return;
+    GEBitmap* theNormal = inIsOpen ? theManager->GetSBBitmapDownNormal() : theManager->GetSBBitmapRightNormal();
+    inFold->SetNormalBitmap(theNormal);
+    inFold->SetFocusedBitmap(theNormal);
+    inFold->SetPressedBitmap(inIsOpen ? theManager->GetSBBitmapDownPressed() : theManager->GetSBBitmapRightPressed());
 }
 
 // A slider's positions: the setting's steps (at most 1000)
@@ -552,10 +627,15 @@ static void EEModFillOption(long inRow)
         return;
     }
     switch (theOption->mType) {
-    case EEModOption::kHeader:
+    case EEModOption::kHeader: {
+        long theFold = theFirst + kModPagePartFold + (theOption->mLevel - 1);
+        EEModSetFoldArt(static_cast<UIButton*>(EEModPageControl(theFold)),
+                        EEModHeadingIsOpen(gModManager.GetMod(sMod), *theOption));
         EEModSetLabel(theFirst + kModPagePartHeading, theOption->mLabel);
         EEModShow(theFirst + kModPagePartHeading, true);
+        EEModShow(theFold, true);
         break;
+    }
     case EEModOption::kSlider: {
         UISlider* theSlider = static_cast<UISlider*>(EEModPageControl(theFirst + kModPagePartSlider));
         long theSteps = EEModSliderSteps(*theOption);
@@ -640,21 +720,21 @@ static void EEModFillMod()
     EEModShow(kModPageUp, sMod > 0 && sMod < theCount);
     EEModShow(kModPageDown, sMod + 1 < theCount);
     EEModShow(kModPageEnabled, sMod < theCount);
-    unsigned long theOptions = 0;
+    EEModFindShown();
     if (sMod < theCount) {
         const EEMod& theMod = gModManager.GetMod(sMod);
         static_cast<UICheckBox*>(EEModPageControl(kModPageEnabled))->SetChecked(theMod.mIsEnabled);
         EEModSetLabel(kModPageModName, theMod.mName + (theMod.mVersion.empty() ? "" : " " + theMod.mVersion) +
                                            (theMod.mIsSimulation ? "  (simulation)" : "  (cosmetic)"));
         EEModSetLabel(kModPageModInfo, theMod.mDescription);
-        theOptions = (unsigned long)theMod.mOptions.size();
         if (sHelp.empty() && theMod.mOptions.empty())
             sHelp = "This mod has no settings.";
         else if (sHelp.empty() && EEModAnyOptionLocked())
             sHelp = "Settings that change the game cannot be changed while one is in play.";
     }
-    // the scroll bar: there when the mod has more settings than the page has rows, a step a row
-    unsigned long theLast = theOptions > kModPageOptions ? theOptions - kModPageOptions : 0;
+    // the scroll bar: there when more settings are shown (no shut heading holds them) than the page has rows, a step
+    // a row
+    unsigned long theLast = EEModLastFirst();
     if (sFirst > theLast)
         sFirst = theLast;
     UIScrollBar* theBar = static_cast<UIScrollBar*>(EEModPageControl(kModPageScroll));
@@ -779,7 +859,7 @@ public:
         default:
             break;
         }
-        gModManager.SetOption(sMod, sFirst + this->mRow, theValue);
+        gModManager.SetOption(sMod, (unsigned long)EEModRowIndex(this->mRow), theValue);
         theOption = EEModRowOption(this->mRow);
         if (theOption->mType == EEModOption::kSlider)
             EEModSetLabel(theFirst + kModPagePartNumber, theOption->mValue);
@@ -828,8 +908,7 @@ public:
                             theBar->GetRectangle().GetRight(), theBar->GetRectangle().GetBottom());
         if (!thePane.Contains(inForm->GetMouseLocation()))
             return kErrorOK;
-        unsigned long theOptions = (unsigned long)gModManager.GetMod(sMod).mOptions.size();
-        long theLast = theOptions > kModPageOptions ? (long)(theOptions - kModPageOptions) : 0;
+        long theLast = (long)EEModLastFirst();
         long thePlace = (long)sFirst + theAmount;
         thePlace = thePlace < 0 ? 0 : thePlace > theLast ? theLast : thePlace;
         if ((unsigned long)thePlace != sFirst)
@@ -837,6 +916,116 @@ public:
         return kErrorOK;
     }
 };
+
+// Folds a heading's rows shut or open: the heading stays on the row it was clicked on where the rows can still scroll
+// that far, the rows after it close up or open out, and the scroll bar follows (EEModFillMod)
+static void EEModFoldRow(long inRow)
+{
+    const EEModOption* theOption = EEModRowOption(inRow);
+    if (theOption == NULL || theOption->mType != EEModOption::kHeader)
+        return;
+    const long theIndex = EEModRowIndex(inRow);
+    std::set<std::string>& theFolded = sFolded[gModManager.GetMod(sMod).mFolder];
+    if (theFolded.erase(theOption->mKey) == 0)
+        theFolded.insert(theOption->mKey);
+    EEModFindShown();
+    size_t thePlace = std::find(sShown.begin(), sShown.end(), (unsigned long)theIndex) - sShown.begin();
+    sFirst = thePlace >= (size_t)inRow ? (unsigned long)(thePlace - inRow) : 0;
+    EEModFillMod();
+}
+
+// A heading's fold arrow was pressed
+class EEModFoldButtonEvent : public UIEvent {
+public:
+    EEModFoldButtonEvent(long inRow) : mRow(inRow) {}
+    virtual long ProcessEvent(UIForm* inForm, UIEntity* inEntity)
+    {
+        if (!sIsFilling && sForm != NULL)
+            EEModFoldRow(this->mRow);
+        return kErrorOK;
+    }
+
+    long mRow;
+};
+
+// The heading the left button went down on (its mod and its setting's index; -1: none). The form tells of a press only
+// when no control holds the mouse, so a press on the scroll bar, a slider or an open list leaves none
+static unsigned long sPressedMod;
+static long sPressedOn = -1;
+
+// The row of the heading at the point, its text (or its arrow where the text, not the arrow, took the mouse) -> -1:
+// none. Not the arrow's own click, which its event folds, nor one on a control over the row (a combo box's list)
+static long EEModHeadingAt(UIForm* inForm, const GE2DPoint& inPoint)
+{
+    if (sMod >= gModManager.GetModCount())
+        return -1;
+    UIControl* theOver = inForm->GetMouseOverControl();
+    for (long theRow = 0; theRow < kModPageOptions; theRow++) {
+        const EEModOption* theOption = EEModRowOption(theRow);
+        if (theOption == NULL || theOption->mType != EEModOption::kHeader)
+            continue;
+        long theFirst = kModPageFirstOption + kModPageParts * theRow;
+        UIControl* theHeading = EEModPageControl(theFirst + kModPagePartHeading);
+        UIControl* theFold = EEModPageControl(theFirst + kModPagePartFold + (theOption->mLevel - 1));
+        bool theIn = (theHeading != NULL && theHeading->GetRectangle().Contains(inPoint)) ||
+                     (theFold != NULL && theFold->GetRectangle().Contains(inPoint));
+        if (theIn && theOver != theFold && (theOver == NULL || theOver == theHeading))
+            return theRow;
+    }
+    return -1;
+}
+
+// The screen's left button pressed or let go while it has a Mods page: what the form did before (a mod's script may
+// have given it an event), then the heading pressed noted, or folded when the button is let go on the heading it went
+// down on (a drag let go over a heading, or the click that shuts a list over it, folds nothing)
+class EEModFoldEvent : public UIEvent {
+public:
+    EEModFoldEvent(UIEvent* inBefore, bool inIsPress) : mBefore(inBefore), mIsPress(inIsPress)
+    {
+        if (this->mBefore != NULL)
+            this->mBefore->Reference();
+    }
+    virtual ~EEModFoldEvent()
+    {
+        if (this->mBefore != NULL)
+            this->mBefore->Dereference();
+    }
+    virtual long ProcessEvent(UIForm* inForm, UIEntity* inEntity)
+    {
+        long theResult = this->mBefore != NULL ? this->mBefore->ProcessEvent(inForm, inEntity) : kErrorOK;
+        long thePressed = sPressedOn;
+        sPressedOn = -1;
+        if (sForm != inForm || !sIsShown || sIsFilling)
+            return theResult;
+        long theRow = EEModHeadingAt(inForm, inForm->GetMouseLocation());
+        if (theRow < 0)
+            return theResult;
+        if (this->mIsPress) {
+            sPressedMod = sMod;
+            sPressedOn = EEModRowIndex(theRow);
+        } else if (thePressed >= 0 && sPressedMod == sMod && EEModRowIndex(theRow) == thePressed)
+            EEModFoldRow(theRow);
+        return theResult;
+    }
+
+    UIEvent* mBefore;
+    bool mIsPress;
+};
+
+// Puts the page's own event on one of the form's left button events, after what the form had (the event of the screen's
+// last opening is not taken in twice)
+static void EEModChainFold(UIForm* inForm, bool inIsPress)
+{
+    UIEvent* theBefore =
+        inIsPress ? inForm->GetMouseLeftButtonPressedEvent() : inForm->GetMouseLeftButtonUnpressedEvent();
+    EEModFoldEvent* theOld = dynamic_cast<EEModFoldEvent*>(theBefore);
+    UIEvent* theFold = new EEModFoldEvent(theOld != NULL ? theOld->mBefore : theBefore, inIsPress);
+    if (inIsPress)
+        inForm->SetMouseLeftButtonPressedEvent(theFold);
+    else
+        inForm->SetMouseLeftButtonUnpressedEvent(theFold);
+    theFold->Dereference();
+}
 
 static void EEModSetEvent(long inIndex, unsigned long inTrigger, UIEvent* inEvent)
 {
@@ -879,6 +1068,9 @@ void EEModSettingsOpen(UIForm* inForm)
     UIEvent* theWheel = new EEModWheelEvent;
     inForm->SetMouseWheelMoveEvent(theWheel);
     theWheel->Dereference();
+    sPressedOn = -1;
+    EEModChainFold(inForm, true);
+    EEModChainFold(inForm, false);
     // (a scroll bar's changes are its slider's to announce)
     UISlider* theScroll = EEModScrollSlider();
     if (theScroll != NULL) {
@@ -892,6 +1084,8 @@ void EEModSettingsOpen(UIForm* inForm)
         EEModSetEvent(theFirst + kModPagePartCheck, kControlTriggerChecked, new EEModOptionEvent(i));
         EEModSetEvent(theFirst + kModPagePartCheck, kControlTriggerUnchecked, new EEModOptionEvent(i));
         EEModSetEvent(theFirst + kModPagePartCombo, kControlTriggerSelectionChanged, new EEModOptionEvent(i));
+        for (long theDepth = 0; theDepth < kModPageDeepest; theDepth++)
+            EEModSetEvent(theFirst + kModPagePartFold + theDepth, kControlTriggerButtonUp, new EEModFoldButtonEvent(i));
     }
     EEModFillPage();
     inForm->GetEntityGroup(sPageGroup)->Disable();

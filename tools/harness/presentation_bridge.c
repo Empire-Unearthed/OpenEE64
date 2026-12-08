@@ -219,6 +219,19 @@ static void ui_test(void) {
                     } else if(!strcmp(op,"lselect") && fields>=5 && control && flists && (*(void**)control==flist_vtbl || (lbs_vtbl && *(void**)control==lbs_vtbl))) {
                         /* UIListBox::ChangeSelectionIndex(k, fire event, no scroll), as the game's own load screen */
                         if(c<list_count(control)){list_change(control,c,1,0);verdict="list-selected";}
+                    } else if(!strcmp(op,"mouse") && fields>=5 && a==form_id) {
+                        /* "<seq> mouse <form> <x> <y>": the game's pointer (gMouse's mPosition) put at x, y in
+                           ten-thousandths of its bounds, the screen. The game moves it by the mouse's motion, not to
+                           where a window message says, so a test's real clicks are placed here and pressed in place */
+                        BYTE** mouse_var=(BYTE**)ee_sym("?gMouse@@3PEAVEEMouse@@EA");
+                        BYTE* mouse=mouse_var?*mouse_var:NULL;
+                        if(mouse) {
+                            float* bounds=(float*)(mouse+EE_OFF_MOUSE_BOUNDS);   /* bottom, left, right, top */
+                            float* at=(float*)(mouse+EE_OFF_MOUSE_POS);
+                            at[0]=bounds[1]+(bounds[2]-bounds[1])*(float)b/10000.0f;
+                            at[1]=bounds[3]+(bounds[0]-bounds[3])*(float)c/10000.0f;
+                            verdict="placed";
+                        }
                     }
                     snprintf(message,sizeof message,"TEST UI %s %s control %lu value %lu on form %lu (seq %lu, top form %lu)\n",
                              verdict,op,b,c,a,seq,form_id);

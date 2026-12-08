@@ -56,6 +56,12 @@
 //                                   value takes effect when the game starts again
 //     Cosmetic = 1                  the setting changes only how the game looks, never what happens in it: each
 //                                   player keeps their own value in a game with others (see below)
+//     Level = 2                     a header's depth, 1 to 3 (1 when missing): it holds the rows after it up to the
+//                                   next header of its own depth or less, and the page folds them shut and open. At
+//                                   most one deeper than the header before it (the first: 1); a deeper one is taken
+//                                   as the deepest it may be, and Mods\mods.log says so
+//     Open = 0                      a header's group starts shut (1, open, when missing); the page remembers the
+//                                   player's folds while the game runs
 //
 // The player's values are kept beside the mod's folder, in Mods\<the folder's name>.ini (Mods\NeoEE.ini for
 // Mods\NeoEE), so a new version of a mod keeps them and they are no part of the mod's files. A setting takes effect at once, as soon as the Mods page's OK is pressed: whoever asks for it from then on
@@ -86,7 +92,11 @@ class EEModOption {
 public:
     enum Type { kSlider, kToggle, kChoice, kHeader };
 
-    EEModOption() : mType(kSlider), mMin(0.0), mMax(100.0), mStep(1.0), mIsStartup(false), mIsCosmetic(false) {}
+    EEModOption()
+        : mType(kSlider), mMin(0.0), mMax(100.0), mStep(1.0), mIsStartup(false), mIsCosmetic(false), mLevel(1),
+          mIsOpen(true)
+    {
+    }
 
     std::string mKey;
     std::string mLabel;
@@ -101,7 +111,10 @@ public:
     bool mIsStartup;                        // read while the data loads: a change waits for the next start
     bool mIsCosmetic;                       // changes only how the game looks: always the player's own value
                                             // (never the host's, never in the mods' checksum, never locked)
-    std::string mOwnValue;                  // a running mod's, while the game plays the host's value: the player's own
+    long mLevel;                            // a header's depth, 1..3: its group is the rows up to the next header of
+                                            // its depth or less
+    bool mIsOpen;                           // a header's group starts open on the Mods page
+    std::string mOwnValue;                 // a running mod's, while the game plays the host's value: the player's own
 };
 
 class EEMod {
@@ -265,7 +278,7 @@ public:
 
 private:
     void FindMods();
-    void ReadOptions(EEMod& ioMod) const;
+    void ReadOptions(EEMod& ioMod);
     void ApplyLoadOrder();
     std::vector<EEMod> ResolveActive() const;
 

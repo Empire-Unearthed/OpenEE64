@@ -81,7 +81,7 @@ const EEModOption* EEMod::FindOption(const std::string& inKey) const
 }
 
 // Reads a mod's config.ini (no file: no settings) and the player's values of its settings
-void EEModManager::ReadOptions(EEMod& ioMod) const
+void EEModManager::ReadOptions(EEMod& ioMod)
 {
     ioMod.mOptions.clear();
     EEModIniFile theConfig;
@@ -89,6 +89,8 @@ void EEModManager::ReadOptions(EEMod& ioMod) const
         return;
     EEModIniFile theValues;
     theValues.Read(this->mModsDirectory + ioMod.mFolder + ".ini");
+    static const long kDeepestHeader = 3;
+    long theHeaderLevel = 0;   // the last header's depth (none yet: the first may be the top's only)
     for (size_t i = 0; i < theConfig.mSections.size(); i++) {
         const char* theKey = theConfig.mSections[i].mName.c_str();
         if (theConfig.mSections[i].mName.size() > kLongestName) {
@@ -116,6 +118,18 @@ void EEModManager::ReadOptions(EEMod& ioMod) const
             theOption.mMax = theOption.mMin;
         theOption.mIsStartup = theConfig.Get(theKey, "Startup", "0") == "1";
         theOption.mIsCosmetic = theConfig.Get(theKey, "Cosmetic", "0") == "1";
+        if (theOption.mType == EEModOption::kHeader) {
+            // a header's depth: 1..3, and at most one below the header before it (the first is the top's); a depth
+            // out of that is taken as the nearest one it may have, and the log says so (the mod runs on)
+            long theLevel = atol(theConfig.Get(theKey, "Level", "1").c_str());
+            long theDeepest = theHeaderLevel + 1 > kDeepestHeader ? kDeepestHeader : theHeaderLevel + 1;
+            theOption.mLevel = theLevel < 1 ? 1 : theLevel > theDeepest ? theDeepest : theLevel;
+            if (theOption.mLevel != theLevel)
+                this->Log("%s: its setting %s has Level = %s, taken as %ld", ioMod.mFolder.c_str(), theKey,
+                          theConfig.Get(theKey, "Level", "1").c_str(), theOption.mLevel);
+            theHeaderLevel = theOption.mLevel;
+            theOption.mIsOpen = theConfig.Get(theKey, "Open", "1") != "0";
+        }
         std::string theChoices = theConfig.Get(theKey, "Choices", "");
         size_t theStart = 0;
         while (theStart <= theChoices.size()) {
