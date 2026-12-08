@@ -901,7 +901,7 @@ is not listed (it goes back to the original's behaviour).
   - `EEUIManager::CreateUserDefinedControl` (`User Interface Thread/EEUIManager.cpp`): a row of the control type
     0x7e01 (`kModUIArtControl`, which no row of the game's has) is a mod's art control (`ee.ui.control`'s art,
     `EEModUICreateArtControl` in `Mods/EEModUI.cpp`): it draws a list of rectangles of textures, each where the mod's
-    define puts it.
+    define puts it. Art of Conquest's text of the function (its module's override) makes it at the same place.
   - `GEBitmap` (`include/lle/GEBitmap.h`, `GEBitmap.cpp`): two members after the original's, a saturation (1) and a
     round flag (off), set by the art control alone; `DX7Rasterizer::Draw(GEBitmap*)` and the 2D batch (`DX7Rasterizer
     Draw2D.cpp`) give them to the device as stage states of ours (`GXTSS_SATURATION` .. `GXTSS_ROUNDMAXV`): the

@@ -194,6 +194,7 @@ extern FSPath* gDataPath;                   // 0x531908
 #include "ee/EEUIPGSLineGraph.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EEModData.h"   // DEVIATION (AoC as a mod): EE_DATA, for the variables a native mod reads
+#include "ee/EEModUI.h"   // DEVIATION (mods): the mods' art control (ee.ui)
 
 // FUNCTION: EXE 0x673836
 // Creates the play campaign form's event for a control id; NULL for other ids
@@ -318,6 +319,9 @@ UIControl* EEUIManager::CreateUserDefinedControl(UIControlsTable& inTable)
         break;
     case kDbControlPing:
         theControl = new EEUICPing(inTable.GetID(), theRectangle.GetTopLeft(), theForm, inTable.GetFormIndex());
+        break;
+    case kModUIArtControl:   // DEVIATION (mods): made where Empire Earth's text of this function makes it
+        theControl = EEModUICreateArtControl(inTable, theRectangle, theForm);
         break;
     default:
         theControl = NULL;
