@@ -53,10 +53,10 @@ class ReadBuffer;
 class WriteBuffer;
 }
 
-// The mod layer's message (EERegisterMessageClasses registers it with the game's message kinds, ee/EEMessage.h): of
-// the game's range 0x41..0xfd, a kind neither original game sends or knows: a player's made civilization's tags
-// (ee/EEModCivilizations.h)
-enum { kMessageCivilizationTags = 0xfc };
+// The mod layer's messages (EERegisterMessageClasses registers them with the game's message kinds, ee/EEMessage.h): of
+// the game's range 0x41..0xfd, kinds neither original game sends or knows: a player's made civilization's tags
+// (ee/EEModCivilizations.h); a mod's command (ee/EEModCommands.h)
+enum { kMessageCivilizationTags = 0xfc, kMessageModCommand = 0xfb };
 
 // Whether a simulation mod runs this start
 bool EEModRunsSimulation();

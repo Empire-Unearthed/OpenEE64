@@ -36,6 +36,8 @@ struct FF {
     fog: vec4f,      // start, end, enabled, specular power
     pixel: vec4f,    // 1 / viewport width, 1 / viewport height, alpha reference (0..255), mip bias
     uvLimit: vec4f,  // the lowest u and v and the highest u and v a sample may be taken at
+    tone: vec4f,     // the texture's saturation (1 as it is), 1 for a round picture
+    roundUV: vec4f,  // a round picture's ellipse: the lowest u and v and the highest u and v it lies in
     mode: vec4u,     // lighting, diffuse from vertex, ambient from vertex, specular
     stage: vec4u,    // colour op, colour arg 1, colour arg 2, alpha op
     stage2: vec4u,   // alpha arg 1, alpha arg 2, alpha function (0 = no test), colour key
@@ -226,7 +228,17 @@ fn passes(f: u32, a: f32, r: f32) -> bool {
 
 // the pixel's colour: the stage's texture and the diffuse colour, the specular added, the fog, the alpha test
 fn shade(i: VOut) -> vec4f {
-    let t = textureSampleBias(tex, smp, clamp(i.uv, u.uvLimit.xy, u.uvLimit.zw), u.pixel.w);
+    var t = textureSampleBias(tex, smp, clamp(i.uv, u.uvLimit.xy, u.uvLimit.zw), u.pixel.w);
+    // a round picture: its ellipse kept, its edge smoothed over a pixel
+    let ellipse = length((i.uv - (u.roundUV.xy + u.roundUV.zw) * 0.5) / max((u.roundUV.zw - u.roundUV.xy) * 0.5,
+                                                                         vec2f(1e-6)));
+    let edge = max(fwidth(ellipse), 1e-6);
+    if (u.tone.x != 1.0) {
+        t = vec4f(mix(vec3f(dot(t.rgb, vec3f(0.3, 0.59, 0.11))), t.rgb, u.tone.x), t.a);
+    }
+    if (u.tone.y != 0.0) {
+        t.a = t.a * clamp((1.0 - ellipse) / edge + 0.5, 0.0, 1.0);
+    }
     var diffuse = i.diffuse;
     var specular = i.specular.rgb;   // (black unless the specular state is on)
     if (u.fx.x != 0u && u.mode.x != 0u && dot(i.vnrm, i.vnrm) > 1e-12) {
@@ -288,7 +300,7 @@ struct GXLightUniform {
 struct GXFixedFunctionUniform {
     float mWVP[16], mWV[16];
     float mMaterialDiffuse[4], mMaterialAmbient[4], mMaterialSpecular[4], mMaterialEmissive[4];
-    float mAmbient[4], mFogColor[4], mFog[4], mPixel[4], mSample[4];
+    float mAmbient[4], mFogColor[4], mFog[4], mPixel[4], mSample[4], mTone[4], mRound[4];
     uint32_t mMode[4], mStage[4], mStage2[4], mEffects[4];
     GXLightUniform mLights[8];
     float mGround[4], mGroundAmbient[4], mGroundDirection[8][4], mGroundColor[8][4];   // GXGROUNDSTATE
@@ -399,6 +411,10 @@ GXDevice::GXDevice() : mData(new GXDeviceData)
         d->mStageState[s][GXTSS_MIPFILTER] = GXTFP_NONE;
         d->mStageState[s][GXTSS_SAMPLEMINU] = d->mStageState[s][GXTSS_SAMPLEMINV] = AsBits(-1e30f);   // no limit
         d->mStageState[s][GXTSS_SAMPLEMAXU] = d->mStageState[s][GXTSS_SAMPLEMAXV] = AsBits(1e30f);
+        d->mStageState[s][GXTSS_SATURATION] = AsBits(1.0f);
+        d->mStageState[s][GXTSS_ROUND] = AsBits(0.0f);
+        d->mStageState[s][GXTSS_ROUNDMINU] = d->mStageState[s][GXTSS_ROUNDMINV] = AsBits(0.0f);
+        d->mStageState[s][GXTSS_ROUNDMAXU] = d->mStageState[s][GXTSS_ROUNDMAXV] = AsBits(1.0f);
     }
 }
 
@@ -990,6 +1006,10 @@ static void BuildUniform(GXDeviceData* d, GXSurfaceData* inTexture, GXFixedFunct
     u.mSample[1] = AsFloat(d->mStageState[0][GXTSS_SAMPLEMINV]);
     u.mSample[2] = AsFloat(d->mStageState[0][GXTSS_SAMPLEMAXU]);
     u.mSample[3] = AsFloat(d->mStageState[0][GXTSS_SAMPLEMAXV]);
+    u.mTone[0] = AsFloat(d->mStageState[0][GXTSS_SATURATION]);
+    u.mTone[1] = AsFloat(d->mStageState[0][GXTSS_ROUND]);
+    for (int i = 0; i < 4; i++)
+        u.mRound[i] = AsFloat(d->mStageState[0][GXTSS_ROUNDMINU + i]);
     bool theColorVertex = rs[GXRS_COLORVERTEX] != 0;
     u.mMode[0] = rs[GXRS_LIGHTING] ? 1 : 0;
     u.mMode[1] = theColorVertex && rs[GXRS_DIFFUSEMATERIALSOURCE] == GXMCS_COLOR1;

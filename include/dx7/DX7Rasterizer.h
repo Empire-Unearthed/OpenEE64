@@ -220,7 +220,7 @@ protected:
     long UnlockVB(unsigned long inScreen);
     // DEVIATION: not in the original (Begin2DBatch; DX7Rasterizer Draw2D.cpp)
     bool Add2DBatch(unsigned long inScreen, GETexture* inTexture, const float* inLimits,
-                    const GXVERTEX_STD_COLOR* inVertices);
+                    const GXVERTEX_STD_COLOR* inVertices, const float* inTone = NULL);
     long Flush2DBatch();
 
     std::vector<DX7RScreenState*> mDX7ScreenStates;     // +0x68

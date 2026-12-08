@@ -53,8 +53,10 @@
 #include "ee/EmpireEarth.h"
 #include "ee/EEUIManager.h"
 #include "ee/EEModCivilizations.h"
+#include "ee/EEModCommands.h"
 #include "ee/EEModEvents.h"
 #include "ee/EEModManager.h"
+#include "ee/EEModUI.h"
 
 #include "EEModDatabase.h"
 
@@ -133,6 +135,11 @@ const EEModEvent kModEvents[kModEventCount] = {
     {"command_buttons", "unit",
      "Presentation: the command and research buttons of the player's selected unit were laid out; a native "
      "module may show its own on the group (EEUIFMGMainGroup). Nothing of the game's may change here."},
+    {"can_gather", "player, target, resource, gatherable -> gatherable",
+     "Presentation, a question: whether the player's selected citizens may gather the target under the pointer "
+     "(resource: 2 food, 3 wood, 4 stone, 5 gold, 6 iron) -> false shows the red X and a right-click there only "
+     "moves them to it. The player's command alone: units already gathering, and the computer players, are not "
+     "asked. Nothing of the game's may change here."},
     {"can_afford", "player, technology, unit_class, scale, count, one_resource, affordable -> affordable",
      "A question: whether a player has the resources for a technology or a unit (count of it, its costs at the "
      "scale) -> true or false. Asked twice for most purchases: for one resource alone paying it (one_resource "
@@ -183,15 +190,19 @@ EEModHandler* gModHandlers[kModEventCount];
 // while the physics thread runs the simulation's
 static thread_local unsigned long tOutsideSimulation;
 
-// Counts a handler that is not the simulation's while it is in scope (left the same way when a handler throws)
-struct EEModOutsideSimulation {
-    EEModOutsideSimulation() { tOutsideSimulation++; }
-    ~EEModOutsideSimulation() { tOutsideSimulation--; }
-};
-
 bool EEModIsOutsideSimulation()
 {
     return tOutsideSimulation != 0;
+}
+
+EEModOutsideSimulation::EEModOutsideSimulation()
+{
+    tOutsideSimulation++;
+}
+
+EEModOutsideSimulation::~EEModOutsideSimulation()
+{
+    tOutsideSimulation--;
 }
 
 bool EEModIsInScenarioEditor()
@@ -741,6 +752,28 @@ void EEModAnnounceCommandButtons(EEUIFMGMainGroup* inGroup, const EEUnit* inUnit
     }
 }
 
+bool EEModAskCanGather(const EEPlayer* inPlayer, const EEUnit* inTarget, bool inCanGather)
+{
+    EEModScriptCall theCall;
+    EEModGivePlayer(theCall, inPlayer);
+    EEModGiveUnit(theCall, inTarget);
+    EEModGive(theCall, (long)inTarget->GetResourceType());
+    theCall.mAnswerKind = EEModScriptCall::kYesNo;
+    bool theCanGather = inCanGather;
+    EEModOutsideSimulation theOutside;
+    for (EEModHandler* theHandler = gModHandlers[kModEventCanGather]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL) {
+            theCanGather = ((EEModCanGatherFunction)theHandler->mFunction)(inPlayer, inTarget, theCanGather);
+        } else {
+            theCall.mAnswer = theCanGather ? 1.0 : 0.0;
+            EEModCallScript(*theHandler, "can_gather", theCall);
+            theCanGather = theCall.mAnswer != 0.0;
+        }
+    }
+    return theCanGather;
+}
+
 bool EEModAskCanAfford(EEPlayer* inPlayer, EETechTreeNode* inTechnology, long inUnitClass, float inScale, long inCount,
                        bool inOneResource, bool inCanAfford)
 {
@@ -825,6 +858,8 @@ static void EEModAnnounceGameBegins(const char* inName, bool inLocked)
 {
     if (EEModIsEditingScenario())
         return;
+    EEModUIGameBegins();
+    EEModCommandsGameBegins();
     if (!inLocked)
         gWorld.mLock->WriteLock();
     EEModFireEvent(inName);
@@ -855,6 +890,7 @@ void EEModAnnounceTickEnd()
     if (gLoadingSavedGame)
         return;
     EEModFireEvent("tick_end");
+    EEModUITickEnded();
 }
 
 // ---- the lobby's key

@@ -15,6 +15,10 @@ public:
                                UIForm* inForm, unsigned long inDrawPriority, bool inVisible);
     virtual ~UIStretchedTiledBackground();
     virtual long DrawBackground(const GERectangle& inRectangle);
+    // DEVIATION (mods): not in the original. How many tiles span the strip's width, read and set (a strip a mod
+    // shortens keeps its tiles' width: ee/EEModUI.h)
+    float GetHorizontalCount() const { return this->mHorizontalCount; }
+    void SetHorizontalCount(float inCount) { this->mHorizontalCount = inCount; }
 protected:
     float mHorizontalCount;                 // +0x7c (provisional names)
     float mVerticalCount;                   // +0x80

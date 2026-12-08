@@ -218,6 +218,7 @@ UIEvent* EECreateWonNetServerSelectEvent(UIForm* inForm, unsigned long inID);
 #include "ee/EEUIPGSLineGraph.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEModUI.h"   // DEVIATION (mods): the mods' interface events (ee.ui)
 // DEVIATION: not in the original, whose main menu has its title painted into the menu's picture, which is stretched
 // to the window. The title as an element of its own over that picture: the game's own file
 // textures\mainmenu_logo.png (src/Empire Earth/Data), drawn where the picture's title lies and at its height, centred
@@ -352,6 +353,9 @@ EEUIManager::EEUIManager(GERasterizer* inRasterizer, unsigned long inNumberOfSur
     this->RegisterControlEventCallback(EECreateWonNetServerSelectEvent);
     this->RegisterControlEventCallback(EECreateDebugSoundEvent);
     this->RegisterFormEventCallback(EECreateFormEvent);
+    // DEVIATION (mods): the mods' interface events (ee.ui.on), after the game's: they answer only the ids the game's
+    // tables do not use (ee/EEModUI.h)
+    EEModUIRegisterFactories(this);
     // DEVIATION: the widescreen layout's rules for the HUD (EEUIAnchorRules.cpp), needed as the database loads
     UIAnchor::SetRules(kFormMainGame, kMainGameDesignedHeight, kMainGamePixelHeight, kMainGameControlAnchors,
                        kMainGameControlAnchorCount, kMainGameBackgroundAnchors, kMainGameBackgroundAnchorCount);
@@ -1574,6 +1578,9 @@ UIControl* EEUIManager::CreateUserDefinedControl(UIControlsTable& inTable)
         break;
     case kDbControlPing:
         theControl = new EEUICPing(inTable.GetID(), theRectangle.GetTopLeft(), theForm, inTable.GetFormIndex());
+        break;
+    case kModUIArtControl:   // DEVIATION: not in the original: a mod's art control (ee/EEModUI.h)
+        theControl = EEModUICreateArtControl(inTable, theRectangle, theForm);
         break;
     default:
         theControl = NULL;

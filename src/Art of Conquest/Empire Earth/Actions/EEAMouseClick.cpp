@@ -82,6 +82,7 @@
 #include "ee/EEMedia.h"
 #include "ee/EEGraphicEffect.h"
 #include "ee/EEAMouseClick.h"
+#include "ee/EEModEvents.h"     // DEVIATION (mods): the mods' events
 
 // FUNCTION: EXE 0x403350
 // Builds the order for a right click at a world point for the selected group (move, attack, gather, load, repair ...)
@@ -222,7 +223,10 @@ void EEAMouseClick::Execute(float inX, float inY, bool inMove, unsigned long inM
                         EEComplexUnit* theOtherWorker = theGroup->FindUnitWithFlags(kUnitKindNavalCitizen);
                         if ((theWorker != NULL && theWorker->CanGather(theTarget, theTarget->GetTileX(), theTarget->GetTileY(), false, false)) ||
                             (theOtherWorker != NULL && theOtherWorker->CanGather(theTarget, theTarget->GetTileX(), theTarget->GetTileY(), false, false))) {
-                            if (theOwner != thePlayer)
+                            // DEVIATION (mods): asked where Empire Earth's text of this function asks it (ee/EEModEvents.h)
+                            if (gModHandlers[kModEventCanGather] != NULL && !EEModAskCanGather(thePlayer, theTarget, true))
+                                theMessage = new EEMPathTo(inX, inY, inFacing, !theControl, inIsRotating, theShift, false);
+                            else if (theOwner != thePlayer)
                                 theMessage = new EEMGatherResource(theTarget->GetUnitID(), theShift);
                             else if (theFlag && theClass->IsLandBuilding() && theTarget->GetHitPoints() < theTarget->GetStats()->GetMaxHitPoints())
                                 theMessage = new EEMRepairUnit(theTarget->GetUnitID(), theShift);

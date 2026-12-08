@@ -71,6 +71,19 @@ static void SetSampleLimits(GXDevice* inDevice, float inMinU, float inMinV, floa
     }
 }
 
+// DEVIATION: not in the original. How a bitmap's texture is drawn beyond its colour (GEBitmap::SetSaturation,
+// SetIsRound): its saturation, 1 for a round picture, and the round picture's ellipse in texture coordinates
+// (GXTSS_SATURATION .. GXTSS_ROUNDMAXV take floats). kPlainTone: as the original draws every bitmap
+static const float kPlainTone[6] = {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f};
+static void SetTone(GXDevice* inDevice, const float* inTone)
+{
+    for (unsigned long i = 0; i < 6; i++) {
+        unsigned long theBits = 0;
+        memcpy(&theBits, &inTone[i], sizeof(float));
+        inDevice->SetTextureStageState(0, (GXTEXTURESTAGESTATETYPE)(GXTSS_SATURATION + i), theBits);
+    }
+}
+
 // DEVIATION: not in the original. The mapping of a mapped form's control (lle/UIAnchor.h: BeginMapping), applied to the
 // vertices of what is drawn in 2D as they are copied to the vertex buffer: a scale of the design's pixels and where
 // the design's corner lies. The original's 2D coordinates have a pixel's centre at a whole number, and a quad over
@@ -111,6 +124,8 @@ static struct {
     GETexture* mTexture;
     bool mIsLimited;
     float mLimits[4];
+    bool mIsToned;          // its quads' tone is not kPlainTone
+    float mTone[6];
     std::vector<GXVERTEX_STD_COLOR> mVertices;
 } sBatch;
 
@@ -135,13 +150,15 @@ void DX7Rasterizer::End2DBatch(unsigned long inScreen)
 // continue it. inLimits: the sample limits it is drawn with, NULL for none. False when no batch is open for the
 // screen: the caller draws the quad itself
 bool DX7Rasterizer::Add2DBatch(unsigned long inScreen, GETexture* inTexture, const float* inLimits,
-                               const GXVERTEX_STD_COLOR* inVertices)
+                               const GXVERTEX_STD_COLOR* inVertices, const float* inTone)
 {
     if (!sBatch.mIsOpen || sBatch.mScreen != inScreen)
         return false;
     if (!sBatch.mVertices.empty() &&
         (sBatch.mTexture != inTexture || sBatch.mIsLimited != (inLimits != NULL) ||
          (inLimits != NULL && memcmp(sBatch.mLimits, inLimits, sizeof(sBatch.mLimits)) != 0) ||
+         sBatch.mIsToned != (inTone != NULL) ||
+         (inTone != NULL && memcmp(sBatch.mTone, inTone, sizeof(sBatch.mTone)) != 0) ||
          sBatch.mVertices.size() >= kBatchQuads * 4))
         this->Flush2DBatch();
     if (sBatch.mVertices.empty()) {
@@ -149,6 +166,9 @@ bool DX7Rasterizer::Add2DBatch(unsigned long inScreen, GETexture* inTexture, con
         sBatch.mIsLimited = inLimits != NULL;
         if (inLimits != NULL)
             memcpy(sBatch.mLimits, inLimits, sizeof(sBatch.mLimits));
+        sBatch.mIsToned = inTone != NULL;
+        if (inTone != NULL)
+            memcpy(sBatch.mTone, inTone, sizeof(sBatch.mTone));
     }
     size_t theFirst = sBatch.mVertices.size();
     sBatch.mVertices.insert(sBatch.mVertices.end(), inVertices, inVertices + 4);
@@ -176,6 +196,8 @@ long DX7Rasterizer::Flush2DBatch()
     if (sBatch.mIsLimited)
         SetSampleLimits(this->mDX7ScreenStates[theScreen]->GetDevice(), sBatch.mLimits[0], sBatch.mLimits[1],
                         sBatch.mLimits[2], sBatch.mLimits[3]);
+    if (sBatch.mIsToned)
+        SetTone(this->mDX7ScreenStates[theScreen]->GetDevice(), sBatch.mTone);
     GXVERTEX_STD_COLOR* theBuffer;
     this->LockVB(theCount, theScreen, theBuffer);
     memcpy(theBuffer + this->mDX7ScreenStates[theScreen]->mVertexBufferPosition, &sBatch.mVertices[0],
@@ -191,6 +213,8 @@ long DX7Rasterizer::Flush2DBatch()
     this->mDX7ScreenStates[theScreen]->mVertexBufferPosition += theCount;
     if (sBatch.mIsLimited)
         SetSampleLimits(this->mDX7ScreenStates[theScreen]->GetDevice(), -1e30f, -1e30f, 1e30f, 1e30f);   // no limit
+    if (sBatch.mIsToned)
+        SetTone(this->mDX7ScreenStates[theScreen]->GetDevice(), kPlainTone);
     sBatch.mVertices.clear();
     return theResult;
 }
@@ -248,6 +272,8 @@ long DX7Rasterizer::Draw(GEBitmap* inBitmap, unsigned long inScreen)
         theLimits[2] = (std::max)((std::max)(theTopLeft.GetU(), theTopRight.GetU()), (std::max)(theBottomRight.GetU(), theBottomLeft.GetU()));
         theLimits[3] = (std::max)((std::max)(theTopLeft.GetV(), theTopRight.GetV()), (std::max)(theBottomRight.GetV(), theBottomLeft.GetV()));
         bool theLimited = theLimits[0] >= 0.0f && theLimits[1] >= 0.0f && theLimits[2] <= 1.0f && theLimits[3] <= 1.0f;
+        float theBounds[4];   // DEVIATION: (the tone's below)
+        memcpy(theBounds, theLimits, sizeof(theBounds));
         if (theLimited) {
             float theHalfU = 0.5f / theTexture->GetWidth();
             float theHalfV = 0.5f / theTexture->GetHeight();
@@ -259,12 +285,25 @@ long DX7Rasterizer::Draw(GEBitmap* inBitmap, unsigned long inScreen)
                 SetSampleLimits(this->mDX7ScreenStates[inScreen]->GetDevice(), theLimits[0], theLimits[1], theLimits[2],
                                 theLimits[3]);
         }
+        // DEVIATION: the bitmap's tone (GEBitmap::SetSaturation, SetIsRound), its ellipse the whole of its coordinates
+        // or the bounds it was given (in the texture's frame as its coordinates are)
+        if (const float* theRound = inBitmap->GetRoundBounds()) {
+            GETextureCoordinate theCorner = theUVSize != 1.0f ? theTexture->GetFrameTopLeftCorner() : GETextureCoordinate();
+            float theShift[2] = {theUVSize != 1.0f ? theCorner.GetU() : 0.0f, theUVSize != 1.0f ? theCorner.GetV() : 0.0f};
+            for (int i = 0; i < 4; i++)
+                theBounds[i] = theRound[i] * theUVSize + theShift[i & 1];
+        }
+        float theTone[6] = {inBitmap->GetSaturation(), inBitmap->GetIsRound() ? 1.0f : 0.0f, theBounds[0], theBounds[1],
+                            theBounds[2], theBounds[3]};
+        bool theToned = theTone[0] != 1.0f || theTone[1] != 0.0f;
         if (theIsBatched) {
             this->Add2DBatch(inScreen, theTexture, theLimited ? theLimits : NULL,
-                             static_cast<DX7StdColorVertexArray*>(theVertices)->mVertices);
+                             static_cast<DX7StdColorVertexArray*>(theVertices)->mVertices, theToned ? theTone : NULL);
             this->mDrawingAccess->Leave();
             return kErrorOK;
         }
+        if (theToned)
+            SetTone(this->mDX7ScreenStates[inScreen]->GetDevice(), theTone);
         GXVERTEX_STD_COLOR* theBuffer;
         this->LockVB(4, inScreen, theBuffer);
         memcpy(theBuffer + this->mDX7ScreenStates[inScreen]->mVertexBufferPosition,
@@ -281,6 +320,8 @@ long DX7Rasterizer::Draw(GEBitmap* inBitmap, unsigned long inScreen)
         this->mDX7ScreenStates[inScreen]->mVertexBufferPosition += 4;
         if (theLimited)
             SetSampleLimits(this->mDX7ScreenStates[inScreen]->GetDevice(), -1e30f, -1e30f, 1e30f, 1e30f);   // no limit
+        if (theToned)
+            SetTone(this->mDX7ScreenStates[inScreen]->GetDevice(), kPlainTone);
     } else
         theResult = 9;
     this->mDrawingAccess->Leave();
@@ -549,15 +590,18 @@ static std::string DX7TextKey(GEText* inText, const RECT* inClip, const RECT& in
 }
 
 // Draws a text on the target: onto the GPU copy of a GPU-resident target (no read-back), else onto its CPU copy (a
-// text-locked surface: the glyph atlases)
+// text-locked surface: the glyph atlases). On the GPU copy the text is drawn whole and kept by a key with no clip, and
+// only what of it is inside the clip is put on the target: a text a clip cuts at a new place each frame (a list or a
+// tree scrolled) is drawn once, not once for each place
 static long DX7DrawText(GEText* inText, const RECT* inClip, GESurface* inTarget)
 {
-    DX7TextJob theJob = {inText, inClip, kErrorOK};
     GXSurface* theSurface = *static_cast<DX7Surface*>(inTarget);
-    RECT theBounds = DX7TextBounds(inText, inClip);
-    std::string theKey = theSurface->IsGPUResident() ? DX7TextKey(inText, inClip, theBounds) : std::string();
+    const bool theIsGPU = theSurface->IsGPUResident();
+    DX7TextJob theJob = {inText, theIsGPU ? NULL : inClip, kErrorOK};
+    RECT theBounds = DX7TextBounds(inText, theIsGPU ? NULL : inClip);
+    std::string theKey = theIsGPU ? DX7TextKey(inText, NULL, theBounds) : std::string();
     if (theSurface->DrawText(theBounds, DX7DrawTextPlat, &theJob, theKey.empty() ? NULL : theKey.c_str(),
-                             theKey.size()) != GX_OK && theJob.mResult == kErrorOK)
+                             theKey.size(), theIsGPU ? inClip : NULL) != GX_OK && theJob.mResult == kErrorOK)
         theJob.mResult = kErrorNativeError;
     return theJob.mResult;
 }

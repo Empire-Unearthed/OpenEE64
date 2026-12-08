@@ -117,6 +117,7 @@ enum EEModEventID {
     kModEventPayment,
     kModEventUnitOpacity,
     kModEventCommandButtons,
+    kModEventCanGather,
     kModEventCanAfford,
     kModEventCanConvert,
     kModEventUnitActionChanging,
@@ -159,11 +160,17 @@ void EEModDropHandlers(const std::string& inModID);
 // Every script's handler dropped (the script states are about to close: Mods/EEModScript.cpp)
 void EEModDropScriptHandlers();
 
-// Whether a handler that is not the simulation's runs on this thread: one of unit_opacity, command_buttons, tech_cost,
+// Whether a handler that is not the simulation's runs on this thread: one of unit_opacity, command_buttons, can_gather, tech_cost,
 // can_afford, can_convert or lobby_key_needed (what it writes of the saved property store is refused:
 // ee/EEModProperties.h; a script's handler may use ee.store, ee.machine and ee.net only then, never tech_cost's,
 // can_afford's or can_convert's: Mods/EEModScript.cpp)
 bool EEModIsOutsideSimulation();
+// A handler that is not the simulation's counted on this thread while one of these is in scope (left the same way when
+// a handler throws): the events above, and ee.ui's (ee/EEModUI.h)
+struct EEModOutsideSimulation {
+    EEModOutsideSimulation();
+    ~EEModOutsideSimulation();
+};
 // Whether the scenario editor is open: no game runs, and its players and their technologies are the scenario's
 bool EEModIsInScenarioEditor();
 // Whether the event inName's handlers run outside the simulation while the simulation takes their answers too: the
@@ -204,6 +211,7 @@ typedef bool (*EEModPaymentFunction)(EEPlayer* inPlayer, EETechTreeNode* inTechn
                                      float inFraction, bool inIsPaid);
 typedef float (*EEModUnitOpacityFunction)(const EEUnit* inUnit, float inOpacity);
 typedef void (*EEModCommandButtonsFunction)(EEUIFMGMainGroup* inGroup, const EEUnit* inUnit);
+typedef bool (*EEModCanGatherFunction)(const EEPlayer* inPlayer, const EEUnit* inTarget, bool inCanGather);
 // (inOneResource: the test of one resource alone, CanAffordSingleResource, whose scale is 1; else of every resource
 // at the scale, CanAffordScaled)
 typedef bool (*EEModCanAffordFunction)(EEPlayer* inPlayer, EETechTreeNode* inTechnology, long inUnitClass, float inScale,
@@ -256,6 +264,7 @@ long EEModAskTechCost(EETechTreeNode* inTechnology, long inResource, long inUnit
 bool EEModAskPayment(EEPlayer* inPlayer, EETechTreeNode* inTechnology, long inUnitType, float inFraction);
 float EEModAskUnitOpacity(const EEUnit* inUnit, float inOpacity);
 void EEModAnnounceCommandButtons(EEUIFMGMainGroup* inGroup, const EEUnit* inUnit);
+bool EEModAskCanGather(const EEPlayer* inPlayer, const EEUnit* inTarget, bool inCanGather);
 bool EEModAskCanAfford(EEPlayer* inPlayer, EETechTreeNode* inTechnology, long inUnitClass, float inScale, long inCount,
                        bool inOneResource, bool inCanAfford);
 bool EEModAskCanConvert(EEComplexUnit* inPriest, EEComplexUnit* inTarget, bool& outShielded, bool inCanConvert);

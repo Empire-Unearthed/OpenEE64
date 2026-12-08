@@ -251,6 +251,8 @@ public:
     void UnlockDrawBackground() { this->mDrawBackgroundLock->Leave(); }
     void UpdateHelpString();
     void UpdateMouseLocation(const GE2DPoint& inLocation);
+    // DEVIATION: ours, the control under the pointer set again: its help string asked anew, its tip restarted
+    void RefreshMouseOverControl() { this->SetMouseOverControl(this->mMouseOverControl); }
 protected:
     UIControl* GetKeyboardCaptured() const { return this->mKeyboardCaptured; }  // ICF-folded (0x100660be)
     UIControl* GetMouseCaptured() const { return this->mMouseCaptured; }   // ICF-folded (0x100633db)

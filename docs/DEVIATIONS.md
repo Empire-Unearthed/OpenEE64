@@ -888,6 +888,32 @@ is not listed (it goes back to the original's behaviour).
     players: the host's settings, a refusal that names the mods, the registry of message kinds", under "## Art of
     Conquest as a mod"). Retail players are matched by the retail identity alone ("The join check of a retail
     install").
+  - `EEUIManager::EEUIManager` (`User Interface Thread/EEUIManager.cpp`): the mods' interface events (`ee.ui.on`)
+    are one more control event factory and one more form event factory, after the game's; they answer only event ids
+    from 0x10000000 (`Mods/EEModUI.cpp`).
+  - `EEUIFMainGame::ShowAllBackgrounds` (`User Interface Thread/EEUIFMainGame.cpp`): after it shows every piece of
+    the HUD again (a cinematic ends), the resource bar's items a mod hid (`ee.ui.show_item`) are hidden again and the
+    others closed up (`EEModUIApplyHUDLists`, `Mods/EEModUI.cpp`). With no item hidden it changes nothing.
+  - `EEUserInterface::RunPass` (`User Interface Thread/EEUserInterface.cpp`): after `UpdateInterface`, the open
+    forms' "command" handlers run (`EEModUIRunCommandHandlers`, `Mods/EEModUI.cpp`), on the interface's thread as the
+    mods' other screen handlers, and their "tick" handlers once after each pass in which the game ran a tick. With no
+    mod's "command" or "tick" handler it does nothing.
+  - `EEUIManager::CreateUserDefinedControl` (`User Interface Thread/EEUIManager.cpp`): a row of the control type
+    0x7e01 (`kModUIArtControl`, which no row of the game's has) is a mod's art control (`ee.ui.control`'s art,
+    `EEModUICreateArtControl` in `Mods/EEModUI.cpp`): it draws a list of rectangles of textures, each where the mod's
+    define puts it.
+  - `GEBitmap` (`include/lle/GEBitmap.h`, `GEBitmap.cpp`): two members after the original's, a saturation (1) and a
+    round flag (off), set by the art control alone; `DX7Rasterizer::Draw(GEBitmap*)` and the 2D batch (`DX7Rasterizer
+    Draw2D.cpp`) give them to the device as stage states of ours (`GXTSS_SATURATION` .. `GXTSS_ROUNDMAXV`): the
+    texture's colour mixed toward its grey, and only the ellipse inside the bitmap's texture coordinates drawn, or
+    inside the bounds the art control gives (a picture cut at the control's edge keeps its whole ellipse). A bitmap of
+    the original's keeps all of them at their start and is drawn as before.
+  - `UIForm::RefreshMouseOverControl` (`include/lle/UIForm.h`): public, the control under the pointer set again
+    (`SetMouseOverControl`, private), so the art control, whose areas each have their own tip, restarts the tip as
+    the pointer moves from one area to another. Nothing of the original calls it.
+  - `UIStretchedTiledBackground` (`include/lle/UIStretchedTiledBackground.h`): its count of tiles across is read and
+    set (`GetHorizontalCount`, `SetHorizontalCount`), so the resource bar's strip a mod shortens (`ee.ui.show_item`)
+    keeps its tiles' width. Nothing of the original calls them.
   - the Game Settings screen (`UI Events/EEUIEGameSettingsEvents.cpp`): its open, its three tab events, OK (in and
     out of a game), Cancel and Reset Defaults each call the Mods page (`Mods/EEModSettingsPage.h`).
   - `WinMain` and the POSIX `main` (`Empire Earth.cpp`): `EEModWaitForRestart` first. A copy of the game the Mods
@@ -1517,6 +1543,20 @@ it (`EEModDropRegistrations`), and so do the running mods that require it.
 - **Consequences:** none without a handler (one test; the buttons are the original's). With one, only what the
   local player sees changes, with the same known gap as `unit_opacity` for a script's handler (a Lua global it
   writes can reach the mod's simulation handlers) until section 34, item 4 of the design is built.
+- **Off switch:** no running mod with a handler of the event.
+
+### `can_gather`
+
+- **Where:** `EEUIFMainGame::GetCommandOnUnit` (`src/Empire Earth/User Interface Thread/EEUIFMainGame.cpp`), where
+  the gather pointer is chosen, and `EEAMouseClick::Execute` (`src/Empire Earth/Actions/EEAMouseClick.cpp`), where a
+  right-click becomes a gather: one marked line in each. Art of Conquest's texts of the two ask it at the same place.
+- **The original's behaviour:** a citizen selection over a target it can gather shows the gather pointer, and a
+  right-click there sends the gather command.
+- **What we do:** presentation, a question: the running mods' handlers are given the local player, the target, its
+  resource and yes; with a no the pointer is the red X (`Invalid Calamity Pointer`, 0xe) and the right-click sends
+  the move to the point the original sends for open ground. Only the command the player gives changes, and it goes
+  to every machine as any command does.
+- **Consequences:** none without a handler (one test at each place).
 - **Off switch:** no running mod with a handler of the event.
 
 ### `can_afford`

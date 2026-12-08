@@ -17,6 +17,7 @@
 #include "ee/EEModSync.h"
 #include "ee/EEModJoinWire.h"
 #include "ee/EEModJoinTransfer.h"
+#include "ee/EEModCommands.h"
 #include "ee/EEJoinIdentity.h"
 #include "ee/wonapi/WONBuffer.h"
 
@@ -33,6 +34,14 @@ bool EEModRunsSimulation()
             return true;
     }
     return false;
+}
+
+static NEMessage* EEModBuildModCommandMessage(unsigned char* inMemory)
+{
+    // (as the tags message: the original's kind again once every simulation mod is left out)
+    if (!EEModRunsSimulation())
+        return EEMessage::BuildEEMessage(inMemory);
+    return EEModBuildCommandMessage(inMemory);
 }
 
 static NEMessage* EEModBuildTagsMessage(unsigned char* inMemory)
@@ -53,6 +62,7 @@ void EERegisterMessageClasses()
     if (EEModRunsSimulation()) {
         gMessageClasses.RegisterOwn(kMessageCivilizationTags, EEModBuildTagsMessage);
         EEModInstallJoinTransfer();   // (the join package's datagrams, ee/EEModJoinTransfer.h)
+        gMessageClasses.RegisterOwn(kMessageModCommand, EEModBuildModCommandMessage);
     }
 }
 

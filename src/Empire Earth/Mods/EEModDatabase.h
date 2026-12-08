@@ -124,6 +124,8 @@ void EEModClearStrings();
 std::string EEModGameString(const char* inKey);
 // A text of the game's (its code page) as a script is given it: UTF-8
 std::string EEModScriptText(const char* inText);
+// A script's text (UTF-8) as the game is given it: its code page (a character the page lacks becomes '?')
+std::string EEModGameText(const std::string& inText);
 // A text a running mod gave the string inID, else the install's language's (UResourceFile::sStringOverride) -> false
 // when neither did
 bool EEModGetText(long inID, UWideString& outString);

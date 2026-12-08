@@ -113,6 +113,7 @@
 #include "ee/EEUISCIFormManager.h"
 #include "ee/EEUIFMGMainGroup.h"
 #include "ee/EEStringIDs.h"
+#include "ee/EEModEvents.h"     // DEVIATION (mods): the mods' events
 extern RTSRenderObject* gU56534C;           // 0x56534c (the render object pushed when the form closes)
 extern float& gMasterVolume;                 // 0x530830 (the master volume Open restores)
 
@@ -329,6 +330,9 @@ long EEUIFMainGame::GetCommandOnUnit(EEUnit* inUnit, unsigned long inCommand, un
         EEComplexUnit* theRepairer = theGroup->FindUnitWithFlags(kUnitKindCitizen);
         if (theRepairer->CanGather(inUnit, inUnit->GetTileX(), inUnit->GetTileY(), false, false)) {
             theResult = 4;
+            // DEVIATION (mods): asked where Empire Earth's text of this function asks it (ee/EEModEvents.h)
+            if (gModHandlers[kModEventCanGather] != NULL && !EEModAskCanGather(thePlayer, inUnit, true))
+                theResult = 0xe;
         } else if (theOwner == thePlayer) {
             // DEVIATION: the repair cursor for a land building, as the click repairs one (EEAMouseClick::Execute): the
             // original asked the selection's kind flags, which an armed building (a pillbox) and a fortress do not
