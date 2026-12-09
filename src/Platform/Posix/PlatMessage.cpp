@@ -13,8 +13,8 @@
 #include <spawn.h>
 #include <stdint.h>
 #include <sys/wait.h>
-#include <unwind.h>
 #if defined(__APPLE__)
+#include <execinfo.h>
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
 #include <uuid/uuid.h>
@@ -22,6 +22,7 @@
 #include <IOKit/IOKitLib.h>
 #else
 #include <dirent.h>
+#include <unwind.h>
 #endif
 
 #include <algorithm>
@@ -297,7 +298,26 @@ extern "C" void PlatMessageSetHandler(PlatMessageHandler inHandler)
 }
 
 // The stack is walked with the unwinder every POSIX system has (libgcc_s, libunwind, the NDK's), not backtrace():
-// bionic has that only from API 33. Nothing here allocates: it runs while the game aborts, perhaps inside malloc.
+// bionic has that only from API 33. macOS's unwinder stops short of main in some frames, so macOS walks the frame
+// pointers its ABI always keeps, with backtrace(). Nothing here allocates: it runs while the game aborts, perhaps
+// inside malloc.
+#if defined(__APPLE__)
+
+extern "C" int PlatStackCapture(void** outFrames, int inMax)
+{
+    if (outFrames == NULL || inMax <= 0)
+        return 0;
+    void* theAll[129];
+    int theWanted = std::min(inMax, 128) + 1;   // (the first frame is PlatStackCapture's own)
+    int theCount = backtrace(theAll, theWanted);
+    int theKept = 0;
+    for (int i = 1; i < theCount; i++)
+        outFrames[theKept++] = theAll[i];
+    return theKept;
+}
+
+#else
+
 namespace {
 
 struct StackWalk {
@@ -330,6 +350,8 @@ extern "C" int PlatStackCapture(void** outFrames, int inMax)
     _Unwind_Backtrace(StackFrame, &theWalk);
     return theWalk.mCount;
 }
+
+#endif
 
 extern "C" void PlatDebugOutput(const char* inText)
 {

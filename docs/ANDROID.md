@@ -31,8 +31,9 @@ Changes every platform gets:
   the surface is made again when they change or it is lost (any other failed frame configures it again): Android gives the
   window new handles when the app comes back from the background.
 * **The mixer** (`Mixer.cpp`). `ma_device_stop` before `ma_device_uninit`, so the callback has finished first.
-* **The call stack** (`PlatStackCapture`). POSIX systems walk it with the unwinder (`_Unwind_Backtrace`), which
-  bionic has on every API level and which allocates nothing while the game aborts.
+* **The call stack** (`PlatStackCapture`). Linux and Android walk it with the unwinder (`_Unwind_Backtrace`), which
+  bionic has on every API level and which allocates nothing while the game aborts; macOS keeps `backtrace()`, as
+  its unwinder stops short of `main` in some frames.
 
 What else is outside Android-only files:
 
