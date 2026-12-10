@@ -110,6 +110,8 @@
 //     ee.game.kind                               the kind of the game being played: "random_map", "scenario" or
 //                                                "campaign" (a saved game the kind it was saved as), the same on
 //                                                every machine of the game; from a handler only
+//     ee.editor_actions.paint_terrain            the number editor_action gives for that action of the scenario
+//                                                editor (ee/EEModEvents.h, kModEditorActionNames)
 //     ee.mod.use("AoC")                          a folder of the mod with content of its own (Data, Config) is used on
 //                                                top of the mod's: what the mod has for another mod, or without it;
 //                                                its Strings file is read then (its next lines name its new strings)
@@ -1943,6 +1945,25 @@ static int EEModScript_GameWritten(lua_State* inState)
     return luaL_error(inState, "ee.game is the game's to say: nothing is written into it");
 }
 
+// ee.editor_actions.paint_terrain: the number editor_action gives a handler for the scenario editor's action of that
+// name (kModEditorActionNames, ee/EEModEvents.h); nothing is written into it
+static int EEModScript_EditorActionsIndex(lua_State* inState)
+{
+    const char* theName = luaL_checkstring(inState, 2);
+    for (long i = 0; i < kModEditorActionCount; i++) {
+        if (strcmp(theName, kModEditorActionNames[i]) == 0) {
+            lua_pushinteger(inState, i);
+            return 1;
+        }
+    }
+    return luaL_error(inState, "ee.editor_actions has no action %s", theName);
+}
+
+static int EEModScript_EditorActionsWritten(lua_State* inState)
+{
+    return luaL_error(inState, "ee.editor_actions are the game's: nothing is written into them");
+}
+
 // ee.mod.use("AoC"): a folder of the mod that holds content of its own (Data, Config) is used on top of the mod's
 static int EEModScript_ModUse(lua_State* inState)
 {
@@ -3075,6 +3096,119 @@ static int EEModScript_UICreateMap(lua_State* inState)
     return EEModUIAnswer(inState, EEModUICreateMap(theError), theError, "ee.ui.create_map", "");
 }
 
+// ee.ui.editor_selection(): the ids of the scenario editor's selected units, in its order; nil when the editor does
+// not edit its world
+static int EEModScript_UIEditorSelection(lua_State* inState)
+{
+    EEModCheckUIHandler(inState, "ee.ui.editor_selection");
+    std::vector<unsigned long> theUnits;
+    if (!EEModUIEditorSelection(theUnits)) {
+        lua_pushnil(inState);
+        return 1;
+    }
+    lua_createtable(inState, (int)theUnits.size(), 0);
+    for (size_t i = 0; i < theUnits.size(); i++) {
+        lua_pushinteger(inState, (lua_Integer)theUnits[i]);
+        lua_rawseti(inState, -2, (lua_Integer)i + 1);
+    }
+    return 1;
+}
+
+// ee.ui.editor_unit(id): { x =, y =, facing =, unit_class =, player =, size = } of a unit of the editor's world (size:
+// its class's inner collision sphere, what the game's formations space units by); nil when there is none or the
+// editor does not edit its world
+static int EEModScript_UIEditorUnit(lua_State* inState)
+{
+    const lua_Integer theID = luaL_checkinteger(inState, 1);
+    EEModCheckUIHandler(inState, "ee.ui.editor_unit");
+    EEModUIEditorUnit theUnit;
+    if (theID < 0 || theID > UINT32_MAX || !EEModUIReadEditorUnit((unsigned long)theID, theUnit)) {
+        lua_pushnil(inState);
+        return 1;
+    }
+    lua_createtable(inState, 0, 6);
+    lua_pushnumber(inState, theUnit.mX);
+    lua_setfield(inState, -2, "x");
+    lua_pushnumber(inState, theUnit.mY);
+    lua_setfield(inState, -2, "y");
+    lua_pushnumber(inState, theUnit.mFacing);
+    lua_setfield(inState, -2, "facing");
+    lua_pushinteger(inState, theUnit.mUnitClass);
+    lua_setfield(inState, -2, "unit_class");
+    lua_pushinteger(inState, theUnit.mPlayer);
+    lua_setfield(inState, -2, "player");
+    lua_pushnumber(inState, theUnit.mSize);
+    lua_setfield(inState, -2, "size");
+    return 1;
+}
+
+// ee.ui.editor_place{ { id = 12, x = 40.5, y = 31, facing = 1.57 }, ... }: the units that can turn put at their places
+// on the ground, each facing its yaw, by one action of the editor (editor_action's place_units_at; a unit that cannot
+// turn, such as a building, stays where it is) -> true; false when the editor does not edit its world. An id that is
+// no unit's or a place off the map is an error (nothing is placed)
+static int EEModScript_UIEditorPlace(lua_State* inState)
+{
+    static const char* const kFields[4] = {"id", "x", "y", "facing"};
+    luaL_checktype(inState, 1, LUA_TTABLE);
+    EEModCheckUIHandler(inState, "ee.ui.editor_place");
+    std::vector<EEModUIUnitPlace> thePlaces;
+    for (lua_Integer i = 1; lua_rawgeti(inState, 1, i) != LUA_TNIL; i++) {
+        if (!lua_istable(inState, -1))
+            return luaL_error(inState, "ee.ui.editor_place: place %d is { id =, x =, y =, facing = }", (int)i);
+        lua_Number theValues[4];
+        for (int k = 0; k < 4; k++) {
+            if (lua_getfield(inState, -1, kFields[k]) != LUA_TNUMBER)
+                return luaL_error(inState, "ee.ui.editor_place: place %d has no number %s", (int)i, kFields[k]);
+            theValues[k] = lua_tonumber(inState, -1);
+            lua_pop(inState, 1);
+            if (!(theValues[k] >= -FLT_MAX && theValues[k] <= FLT_MAX))
+                return luaL_error(inState, "ee.ui.editor_place: place %d: %s is a finite number", (int)i, kFields[k]);
+        }
+        if (!(theValues[0] >= 0 && theValues[0] <= UINT32_MAX && theValues[0] == (lua_Number)(lua_Integer)theValues[0]))
+            return luaL_error(inState, "ee.ui.editor_place: place %d: id is a unit's id", (int)i);
+        EEModUIUnitPlace thePlace;
+        thePlace.mUnit = (unsigned long)theValues[0];
+        thePlace.mX = (float)theValues[1];
+        thePlace.mY = (float)theValues[2];
+        thePlace.mFacing = (float)theValues[3];
+        thePlaces.push_back(thePlace);
+        lua_pop(inState, 1);
+    }
+    lua_pop(inState, 1);
+    std::string theError;
+    const bool thePlaced = EEModUIPlaceEditorUnits(thePlaces, theError);
+    if (!theError.empty())
+        return luaL_error(inState, "ee.ui.editor_place: %s", theError.c_str());
+    lua_pushboolean(inState, thePlaced);
+    return 1;
+}
+
+// ee.ui.string(id): the string of that number in the player's language (a unit class's name_id), "" for none
+static int EEModScript_UIString(lua_State* inState)
+{
+    const lua_Integer theID = luaL_checkinteger(inState, 1);
+    EEModCheckUIHandler(inState, "ee.ui.string");
+    std::string theText;
+    if (theID < INT32_MIN || theID > INT32_MAX || !EEModUIString((long)theID, theText))
+        theText.clear();
+    lua_pushlstring(inState, theText.data(), theText.size());
+    return 1;
+}
+
+// ee.ui.scroll_camera(dx, dy): the camera scrolled as the arrow keys scroll it, each -1, 0 or 1 (dx 1 right, dy 1
+// up): the directions given count as their keys held, for as long as they are asked again in time (a key bound
+// ee.ui.editor_key(..., "held", ...))
+static int EEModScript_UIScrollCamera(lua_State* inState)
+{
+    const lua_Integer theX = luaL_checkinteger(inState, 1);
+    const lua_Integer theY = luaL_checkinteger(inState, 2);
+    EEModCheckUIHandler(inState, "ee.ui.scroll_camera");
+    if (theX < -1 || theX > 1 || theY < -1 || theY > 1)
+        return luaL_error(inState, "ee.ui.scroll_camera(%d, %d): dx and dy are each -1, 0 or 1", (int)theX, (int)theY);
+    EEModScrollCamera((long)theX, (long)theY);
+    return 0;
+}
+
 static const luaL_Reg kUIFunctions[] = {
     {"form", EEModScript_UIForm},
     {"control", EEModScript_UIControl},
@@ -3106,6 +3240,11 @@ static const luaL_Reg kUIFunctions[] = {
     {"editor_key", EEModScript_UIEditorKey},
     {"refill", EEModScript_UIRefill},
     {"create_map", EEModScript_UICreateMap},
+    {"editor_selection", EEModScript_UIEditorSelection},
+    {"editor_unit", EEModScript_UIEditorUnit},
+    {"editor_place", EEModScript_UIEditorPlace},
+    {"string", EEModScript_UIString},
+    {"scroll_camera", EEModScript_UIScrollCamera},
     {NULL, NULL}};
 
 // ---- the saved property store: ee.properties (ee/EEModProperties.h)
@@ -5090,6 +5229,14 @@ static lua_State* EEModNewState(const EEMod& inMod)
     lua_setfield(theState, -2, "__newindex");
     lua_setmetatable(theState, -2);
     lua_setfield(theState, -2, "game");
+    lua_newtable(theState);
+    lua_newtable(theState);
+    lua_pushcfunction(theState, EEModScript_EditorActionsIndex);
+    lua_setfield(theState, -2, "__index");
+    lua_pushcfunction(theState, EEModScript_EditorActionsWritten);
+    lua_setfield(theState, -2, "__newindex");
+    lua_setmetatable(theState, -2);
+    lua_setfield(theState, -2, "editor_actions");
     lua_pushcfunction(theState, EEModScript_On);
     lua_setfield(theState, -2, "on");
     lua_pushcfunction(theState, EEModScript_Command);

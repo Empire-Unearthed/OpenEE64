@@ -3,8 +3,11 @@
 #include <windows.h>
 #include <string.h>
 
+#include <deque>
 #include <set>
 #include <string>
+#include <typeinfo>
+#include <vector>
 
 #include "lle/LowLevelEngine.h"
 #include "lle/GE2DPoint.h"
@@ -62,6 +65,36 @@
 #include "ee/EEUIFSEMainGroup.h"
 #include "ee/EEUIFScenarioEditor.h"
 #include "ee/EESEUnit.h"
+#include "ee/EEMap.h"
+// the scenario editor's actions, which editor_action tells apart (kModEditorActionNames)
+#include "ee/EEAction.h"
+#include "ee/EETileCoordinate.h"
+#include "lle/GETransformation.h"
+#include "lle/GERectangle.h"
+#include "lle/UString.h"
+#include "lle/FSMemoryFile.h"
+#include "lle/UIButton.h"
+#include "ee/EESEAPlaceUnit.h"
+#include "ee/EESEADeleteUnit.h"
+#include "ee/EESEAMoveUnit.h"
+#include "ee/EESEARotateUnits.h"
+#include "ee/EESEAPlaceUnitsAt.h"
+#include "ee/EESEAPaintArea.h"
+#include "ee/EESEAPaint.h"
+#include "ee/EEUIFSEPaint.h"
+#include "ee/EEUIFSEPaintElevation.h"
+#include "ee/EESEAPaintMoutains.h"
+#include "ee/EESEAPaintTerrain.h"
+#include "ee/EESEACreateBlankMap.h"
+#include "ee/EESEACreateRandomMap.h"
+#include "ee/EEUIFSEUndo.h"
+#include "ee/EEUIFSERedo.h"
+#include "ee/EEAQuickSaveLoad.h"
+#include "ee/EESEAQuickSaveLoad.h"
+#include "ee/EESEAQuickSaveScenario.h"
+#include "ee/EESEASaveScenario.h"
+#include "ee/EESEATestScenario.h"
+#include "ee/EESEAExitScenario.h"
 
 #include "EEModDatabase.h"
 
@@ -296,6 +329,28 @@ const EEModEvent kModEvents[kModEventCount] = {
      "it was acquired, and it picks a refused power again at the next town (the first the other player has): "
      "refuse by category. A saved game applies again only what was bought; the scenario editor is not asked. "
      "ee.game.kind tells a random map from a scenario or a campaign."},
+    {"editor_can_place", "unit_class, player, x, y, can_place -> can_place",
+     "A question, each time the scenario editor moves its placing ghosts under the pointer: whether a ghost of the "
+     "unit class may be placed for the player on the tile x, y it would stand on (can_place: the answer so far, the "
+     "game's) -> true or false; a click places only where the answer is true. An airport's runways follow the "
+     "answer for the airport, and a runway refused refuses the airport. A tile off the map is refused after the "
+     "handlers. Not asked in a game, nor in the editor's test of its scenario."},
+    {"editor_paint_tile", "x, y, height, slope, cliff, paint -> paint",
+     "A question, for each tile the scenario editor's terrain brush paints, and again for each object of the "
+     "terrain the brush plants on a tile (a forest's trees): whether it paints the tile, or plants there (height: the "
+     "ground's at the tile's middle; slope: its highest corner less its lowest; cliff: whether its terrain type is a "
+     "cliff's; paint: the answer so far, true) -> false leaves the tile as it is. The brush's terrain is the terrain "
+     "tab's selection (ee.ui.value(\"terrain.type_list\"))."},
+    {"editor_right_drag", "x, y, facing",
+     "The scenario editor's right drag turned the selected units to a facing: x, y the press point on the map, "
+     "facing the yaw they were turned to. A mod lays them out in its own way here (ee.ui.editor_selection, "
+     "ee.ui.editor_unit, ee.ui.editor_place). Each move of the pointer past the drag's threshold announces it."},
+    {"editor_action", "kind, done",
+     "Each action the scenario editor runs (a unit placed, moved, turned or deleted, a stroke of a paint tool, a map "
+     "made, undo and redo, the saves, the test and the exit), before it runs (done false: the mods in load order) "
+     "and after (done true: in reverse load order). kind: its number, its name by ee.editor_actions "
+     "(ee.editor_actions.paint_terrain; other for an action none of them names). A mod keeps what an undo of its "
+     "own needs here; an action a handler posts (ee.ui.editor_place) runs after this one."},
 };
 
 EEModHandler* gModHandlers[kModEventCount];
@@ -336,6 +391,9 @@ bool EEModIsAskedBySimulationToo(const char* inName)
 bool EEModIsEditorEvent(const char* inName)
 {
     for (unsigned long i = kModEventEditorMapMade; i <= kModEventEditorCreateMap; i++)
+        if (strcmp(inName, kModEvents[i].mName) == 0)
+            return true;
+    for (unsigned long i = kModEventEditorCanPlace; i <= kModEventEditorAction; i++)
         if (strcmp(inName, kModEvents[i].mName) == 0)
             return true;
     return false;
@@ -1535,6 +1593,141 @@ bool EEModResumeEditorCreateMap(const EEMod& inMod)
     theEditor->CreateMapAgain();
     sCreateMapResumeAfter.clear();
     return true;
+}
+
+bool EEModAskEditorCanPlace(long inUnitClass, long inPlayer, long inX, long inY, bool inCanPlace)
+{
+    EEModScriptCall theCall;
+    EEModGive(theCall, inUnitClass);
+    EEModGive(theCall, inPlayer);
+    EEModGive(theCall, inX);
+    EEModGive(theCall, inY);
+    theCall.mAnswerKind = EEModScriptCall::kYesNo;
+    bool theCanPlace = inCanPlace;
+    EEModOutsideSimulation theOutside;
+    for (EEModHandler* theHandler = gModHandlers[kModEventEditorCanPlace]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL) {
+            theCanPlace = ((EEModEditorCanPlaceFunction)theHandler->mFunction)(inUnitClass, inPlayer, inX, inY,
+                                                                               theCanPlace);
+        } else {
+            theCall.mAnswer = theCanPlace ? 1.0 : 0.0;
+            EEModCallScript(*theHandler, "editor_can_place", theCall);
+            theCanPlace = theCall.mAnswer != 0.0;
+        }
+    }
+    return theCanPlace;
+}
+
+bool EEModAskEditorPaintTile(long inX, long inY, bool inPaint)
+{
+    // (the tile's corners are the mesh's points x, y to x + 1, y + 1)
+    const GETerrainMesh& theMesh = gWorld.mMap->mTerrainMesh;
+    const float theCorners[4] = {theMesh.GetZ(inX, inY), theMesh.GetZ(inX + 1, inY), theMesh.GetZ(inX, inY + 1),
+                                 theMesh.GetZ(inX + 1, inY + 1)};
+    float theLowest = theCorners[0];
+    float theHighest = theCorners[0];
+    for (long i = 1; i < 4; i++) {
+        if (theCorners[i] < theLowest)
+            theLowest = theCorners[i];
+        if (theCorners[i] > theHighest)
+            theHighest = theCorners[i];
+    }
+    const float theHeight = (float)theMesh.GetMeshZ((float)inX + 0.5f, (float)inY + 0.5f);
+    const float theSlope = theHighest - theLowest;
+    const bool theCliff = gWorld.mMap->GetTile(inX, inY)->GetTerrainType() == kTerrainCliff;
+    EEModScriptCall theCall;
+    EEModGive(theCall, inX);
+    EEModGive(theCall, inY);
+    EEModGiveNumber(theCall, theHeight);
+    EEModGiveNumber(theCall, theSlope);
+    EEModGiveYesNo(theCall, theCliff);
+    theCall.mAnswerKind = EEModScriptCall::kYesNo;
+    bool thePaint = inPaint;
+    EEModOutsideSimulation theOutside;
+    for (EEModHandler* theHandler = gModHandlers[kModEventEditorPaintTile]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL) {
+            thePaint = ((EEModEditorPaintTileFunction)theHandler->mFunction)(inX, inY, theHeight, theSlope, theCliff,
+                                                                             thePaint);
+        } else {
+            theCall.mAnswer = thePaint ? 1.0 : 0.0;
+            EEModCallScript(*theHandler, "editor_paint_tile", theCall);
+            thePaint = theCall.mAnswer != 0.0;
+        }
+    }
+    return thePaint;
+}
+
+void EEModAnnounceEditorRightDrag(float inX, float inY, float inFacing)
+{
+    EEModScriptCall theCall;
+    EEModGiveNumber(theCall, inX);
+    EEModGiveNumber(theCall, inY);
+    EEModGiveNumber(theCall, inFacing);
+    EEModOutsideSimulation theOutside;
+    for (EEModHandler* theHandler = gModHandlers[kModEventEditorRightDrag]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL)
+            ((EEModEditorRightDragFunction)theHandler->mFunction)(inX, inY, inFacing);
+        else
+            EEModCallScript(*theHandler, "editor_right_drag", theCall);
+    }
+}
+
+const char* const kModEditorActionNames[kModEditorActionCount] = {
+    "other", "place_unit", "place_wall", "place_gate", "delete_units", "move_units", "rotate_units", "paint_area",
+    "paint_elevation", "paint_mountains", "paint_terrain", "create_blank_map", "create_random_map", "undo", "redo",
+    "quick_save_load", "quick_save", "save", "test", "exit", "place_units_at"};
+
+// Each kind's class (kModEditorActionOther has none): an action is of the kind its class is exactly
+static const std::type_info* const kEditorActionTypes[kModEditorActionCount] = {
+    NULL, &typeid(EESEAPlaceUnit), &typeid(EESEAPlaceWall), &typeid(EESEAPlaceGate), &typeid(EESEADeleteUnit),
+    &typeid(EESEAMoveUnit), &typeid(EESEARotateUnits), &typeid(EESEAPaintArea), &typeid(EESEAPaintElevation),
+    &typeid(EESEAPaintMoutains), &typeid(EESEAPaintTerrain), &typeid(EESEACreateBlankMap),
+    &typeid(EESEACreateRandomMap), &typeid(EEAUndo), &typeid(EEARedo), &typeid(EESEAQuickSaveLoad),
+    &typeid(EESEAQuickSaveScenario), &typeid(EESEASaveScenario), &typeid(EESEATestScenario),
+    &typeid(EESEAExitScenario), &typeid(EESEAPlaceUnitsAt)};
+
+// One handler of editor_action told of the action inAction of the kind inKind (EEModAnnounceEditorAction)
+static void EEModCallEditorAction(const EEModHandler& inHandler, EEAction* inAction, long inKind, bool inDone,
+                                  EEModScriptCall& ioCall)
+{
+    if (inHandler.mFunction != NULL)
+        ((EEModEditorActionFunction)inHandler.mFunction)(inAction, inKind, inDone);
+    else
+        EEModCallScript(inHandler, "editor_action", ioCall);
+}
+
+void EEModAnnounceEditorAction(EEAction* inAction, bool inDone)
+{
+    long theKind = kModEditorActionOther;
+    for (long i = kModEditorActionOther + 1; i < kModEditorActionCount; i++) {
+        if (typeid(*inAction) == *kEditorActionTypes[i]) {
+            theKind = i;
+            break;
+        }
+    }
+    EEModScriptCall theCall;
+    EEModGive(theCall, theKind);
+    EEModGiveYesNo(theCall, inDone);
+    EEModOutsideSimulation theOutside;
+    if (!inDone) {
+        // (before: the handlers in load order)
+        for (EEModHandler* theHandler = gModHandlers[kModEventEditorAction]; theHandler != NULL;
+             theHandler = theHandler->mNext)
+            EEModCallEditorAction(*theHandler, inAction, theKind, inDone, theCall);
+        return;
+    }
+    // (done: the mods in reverse, as the editor's closed moments, so that stacked mods nest)
+    for (unsigned long i = gModManager.GetActiveCount(); i-- > 0;) {
+        const EEMod& theMod = gModManager.GetActive(i);
+        for (EEModHandler* theHandler = gModHandlers[kModEventEditorAction]; theHandler != NULL;
+             theHandler = theHandler->mNext) {
+            if (PlatStrICmp(theHandler->mModID.c_str(), theMod.mID.c_str()) == 0)
+                EEModCallEditorAction(*theHandler, inAction, theKind, inDone, theCall);
+        }
+    }
 }
 
 bool EEModWantLobbyKey(std::string& outBytes)

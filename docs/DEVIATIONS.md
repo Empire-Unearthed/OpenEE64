@@ -257,7 +257,7 @@ is not listed (it goes back to the original's behaviour).
 
 - **Code:** `EEGraphics::FrameStarting` (`src/Empire Earth/Graphics Thread/EEGraphics.cpp`), `EEPhysics::Tick`
   (`src/Empire Earth/Physics Thread/EEPhysics.cpp`, and Art of Conquest's version in its mod);
-  `EEUIEKeyboardScroll::ProcessEvent` and `EEScrollHeldKeys`
+  `EEUIEKeyboardScroll::ProcessEvent`, `EEScrollHeldKeys` and `EEHoldScrollDirection`
   (`src/Empire Earth/UI Events/EEUIEScrollZoomEvents.cpp`), `UIHotKey::GetKey` (`include/lle/UIHotKey.h`);
   `EEAScroll::Update` and `EEScrollEdges` (`src/Empire Earth/Actions/EEAScroll.cpp`, and Art of Conquest's texts of
   both in its mod, `src/Art of Conquest/Empire Earth/Actions/EEAScroll.cpp`).
@@ -277,7 +277,9 @@ is not listed (it goes back to the original's behaviour).
   about one shown frame in six off by over a quarter of its step on a 180 Hz display. The tick no longer moves it (the
   camera feeds no simulation: only the sound's Doppler pitch reads it). The arrow keys' hotkey event marks its direction
   held (the hotkey fires it each pass while its key is down and the form takes keys); the scroll goes on while the key
-  is down and the event came within a tenth of a second. Its speed is the original's step for each 1/470 s. The edge
+  is down and the event came within a tenth of a second. A direction a mod holds (`EEHoldScrollDirection`, through
+  `ee.ui.scroll_camera` and `EEModScrollCamera`, `include/ee/EEModUI.h`) counts as its key held, for a tenth of a second
+  from its last ask; without a mod none is. Its speed is the original's step for each 1/470 s. The edge
   scroll's `Update` finds the edges the pointer is on and no longer posts the action; the renderer scrolls by them while
   the interface keeps updating them, at the original's step for each 25 ms. Both scroll as fast as before, scaled by the
   zoom and the settings as before, and every frame's step is its time's: the speed is the same at every frame. The
@@ -1979,6 +1981,76 @@ do the running mods that require it.
   copy of the game options, set by `EEWorld::StartGame` before the players' civilizations are made, the same on every
   machine and saved with the game).
 - **Consequences:** none without a handler.
+- **Off switch:** no running mod with a handler of the event.
+
+### `editor_can_place`
+
+- **Where:** `EEPreviewPlacement` (`src/Empire Earth/Units/EEGhostUnit.cpp`, one text of both games), for each ghost
+  on the map, after `LocationToTile` gives it the tile it is placed on and before the tile off the map is refused.
+- **The original's behaviour:** each placing ghost under the pointer is marked placeable by its footprint
+  (`FillSquare`; an airport's runways follow the ghosts before them) and refused off the map; the scenario editor's
+  unit tab places (`EESEAPlaceUnit`) only where the first ghost is marked.
+- **What we do:** while the scenario editor edits its world (`EEModIsEditingScenario`, now in `ee/EEModEvents.h`), the
+  handlers are asked in load order, given the ghost's unit class, the owner it is placed for (`EEGhostUnit::mPlayer`),
+  the tile and the answer so far (the game's mark); the last answer is the ghost's mark. An airport's answer reaches its
+  runways as the game's does (they are asked after it and follow it), and a runway's refusal refuses the airport and the
+  runways before it, as its footprint's does, so that the editor places all or none. The tile off the map is refused
+  after the handlers, as before. The game's building and calamity ghosts in a game, and the editor's test, are not
+  asked; gates and walls keep their own preview.
+- **Consequences:** none without a handler. Not the simulation's.
+- **Off switch:** no running mod with a handler of the event.
+
+### `editor_paint_tile`
+
+- **Where:** `EEMap::PaintTerrainRect` (`src/Empire Earth/Map/EEMap.cpp`, called only by the terrain brush,
+  `EESEAPaintTerrain::Virtual4`), for each tile of the box on the map; and
+  `EESEAPaintTerrain::PlantTerrainUnits` (`src/Empire Earth/Scenario Editor Actions/EESEAPaintTerrain.cpp`), for each
+  tile that drew an object of the terrain, after its two random draws.
+- **The original's behaviour:** the brush paints every tile of its box on the map with its terrain, then colours the
+  box's cliffs (`SetCliffColorSets`); a terrain with objects (a forest's trees) plants one on a tile by its chance
+  where it fits (`EECanPlaceOnTile`).
+- **What we do:** the handlers are asked for each such tile, in load order, given the tile, its ground's height at
+  its middle, its slope (its highest corner less its lowest, `GETerrainMesh::GetZ` of the four), whether its terrain
+  type is a cliff's (`kTerrainCliff`) and the answer so far (true); a last answer of false leaves the tile unpainted,
+  or plants nothing there. The plant's question comes after the tile's two draws, so the brush's draws keep their
+  order. The cliff colours over the box are laid as before.
+- **Consequences:** none without a handler. Not the simulation's.
+- **Off switch:** no running mod with a handler of the event.
+
+### `editor_right_drag`
+
+- **Where:** `EESEUICCommandUnits::MouseMove` (`src/Empire Earth/Scenario Editor/EESEUICCommandUnits.cpp`), after the
+  rotate action is posted.
+- **The original's behaviour:** past the drag's threshold, the scenario editor's right drag posts its rotate action
+  (`EESEARotateUnits`) with the facing: every selected unit that can turn is turned to it.
+- **What we do:** the handlers are then told the press point on the map (`EEUICCommandUnits::mPosition`) and the
+  facing, in load order. A mod lays the selected units out its own way (a formation): ours for it, from a handler of
+  ee.ui (`include/ee/EEModUI.h`), `ee.ui.editor_selection` (the selected units' ids), `ee.ui.editor_unit` (a unit's
+  point, facing, class, owner and its class's inner collision sphere), and `ee.ui.editor_place`, which posts one
+  action of ours, `EESEAPlaceUnitsAt` (`include/ee/EESEAPlaceUnitsAt.h`, its functions in `EESEARotateUnits.cpp`):
+  each unit that can turn set at its point on the ground (the water's surface at 0) facing its yaw, as the rotate
+  action sets one, so that `editor_action` sees the layout as one change. The three answer nothing, and the action is
+  refused, unless the editor edits its world.
+- **Consequences:** none without a handler. Not the simulation's.
+- **Off switch:** no running mod with a handler of the event.
+
+### `editor_action`
+
+- **Where:** `EEUserInterface::ProcessActions` (`src/Empire Earth/User Interface Thread/EEUserInterface.cpp`), around
+  each action's `Virtual4`.
+- **The original's behaviour:** the interface thread runs each posted action under the world's write lock and the
+  interface's copy lock, and lists the undoable ones for Undo and Redo; no action of the scenario editor is undoable
+  (each passes false), so its Undo and Redo find nothing.
+- **What we do:** while the scenario editor edits its world, the handlers are told of each action before it runs (the
+  mods in load order) and after (in reverse, so that stacked mods nest), given its kind: a number the game works out
+  from its class exactly (`typeid`; a script reads the names as `ee.editor_actions`: place_unit, place_wall,
+  place_gate, delete_units, move_units, rotate_units, paint_area, paint_elevation, paint_mountains, paint_terrain,
+  create_blank_map, create_random_map, undo, redo, quick_save_load, quick_save, save, test, exit, place_units_at,
+  and other for any other class), and a native handler the action itself. A module does not tell the action by its
+  own `dynamic_cast`: type information compared across the exe and a module depends on each target's linker. An
+  action a handler posts runs after this one in the same loop. The editor's test of its scenario (a game) is not
+  announced; the action that starts the test is, before and after.
+- **Consequences:** none without a handler (one test for each action). Not the simulation's.
 - **Off switch:** no running mod with a handler of the event.
 
 ## Art of Conquest as a mod

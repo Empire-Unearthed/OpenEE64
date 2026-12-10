@@ -1086,7 +1086,14 @@ void EEUserInterface::ProcessActions()
         theLast = this->PeekBack(this->mUndoQueue, this->mUndoLock);
     while (this->GetQueueSize(this->mActionQueue, this->GetActionLock()) > 0) {
         EEAction* theAction = this->PopFront(this->mActionQueue, this->mActionLock);
+        // DEVIATION: the hook editor_action (ee/EEModEvents.h): the mods hear each action the scenario editor runs,
+        // before and after it
+        bool theAnnounced = gModHandlers[kModEventEditorAction] != NULL && EEModIsEditingScenario();
+        if (theAnnounced)
+            EEModAnnounceEditorAction(theAction, false);
         theAction->Virtual4();
+        if (theAnnounced)
+            EEModAnnounceEditorAction(theAction, true);
         if (!theAction->mIsUndoable)
             theAction->Dereference();
         else {

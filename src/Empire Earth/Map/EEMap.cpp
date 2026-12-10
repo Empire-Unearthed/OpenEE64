@@ -41,6 +41,7 @@
 #include "ee/EETerrainColorTable.h"
 #include "ee/EEPersistentTag.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEModEvents.h"   // DEVIATION (mods): the mods' events
 
 extern long gDefaultTerrain;                // 0x4e86d0 (EETerrainTable.cpp)
 extern long gFirstCliffTerrain;             // 0x4e86e8 (EETerrainTable.cpp)
@@ -618,7 +619,8 @@ void EEMap::PaintTerrainRect(long inLeft, long inRight, long inTop, long inBotto
     for (long y = inTop; y >= inBottom; y--) {
         for (long x = inLeft; x <= inRight; x++) {
             EEMapTile* theTile = this->GetTile(x, y);
-            if (theTile) {
+            // DEVIATION: the hook editor_paint_tile (ee/EEModEvents.h)
+            if (theTile && (gModHandlers[kModEventEditorPaintTile] == NULL || EEModAskEditorPaintTile(x, y, true))) {
                 this->SetTileTerrain(x, y, theTerrain->mTextureSetID, true);
                 EETileLocation theLocation(x, y);
                 theTile->SetTerrainType(theTerrain->mTerrainType, theLocation, this);

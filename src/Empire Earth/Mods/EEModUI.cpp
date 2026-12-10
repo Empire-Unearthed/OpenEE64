@@ -83,6 +83,12 @@
 #include "ee/EEUIFSEMainGroup.h"
 #include "ee/EESEUnit.h"
 #include "ee/EEUIFScenarioEditor.h"
+#include "lle/GETerrainMesh.h"
+#include "ee/EEMap.h"
+#include "ee/EEUnit.h"
+#include "ee/EEAction.h"
+#include "ee/EESEAPlaceUnitsAt.h"
+#include "ee/EEUIEKeyboardScroll.h"
 
 #include "EEModDatabase.h"
 #include "EEModTable.h"
@@ -2268,4 +2274,80 @@ void EEModUIReadEditorControl(const std::string& inControl, EEModUIEditorRead& o
         outRead.mKind = EEModUIEditorRead::kWhole;
         outRead.mWhole = (long)theLine;
     }
+}
+
+bool EEModUIEditorSelection(std::vector<unsigned long>& outUnits)
+{
+    outUnits.clear();
+    EEUIFScenarioEditor* theEditor = EEModUIEditor();
+    if (theEditor == NULL || !EEModIsEditingScenario())
+        return false;
+    for (unsigned long i = 0; i < theEditor->GetSelectedUnitCount(); i++)
+        outUnits.push_back(theEditor->GetSelectedUnit(i)->mUnitID);
+    return true;
+}
+
+bool EEModUIReadEditorUnit(unsigned long inUnit, EEModUIEditorUnit& outUnit)
+{
+    if (!EEModIsEditingScenario())
+        return false;
+    EEUnit* theUnit = gWorld.GetUnit(inUnit);
+    if (theUnit == NULL || theUnit->mComplexUnit == NULL)
+        return false;
+    const GETransformation& theLocation = theUnit->mComplexUnit->mPhysicalModel.GetLocation();
+    outUnit.mX = theLocation.GetX();
+    outUnit.mY = theLocation.GetY();
+    outUnit.mFacing = (float)theLocation.GetYaw();
+    outUnit.mUnitClass = theUnit->mUnitClass->GetUnitType();
+    outUnit.mPlayer = theUnit->mPlayer->mPlayerID;
+    outUnit.mSize = theUnit->mUnitClass->GetInnerCollisionSphere();
+    return true;
+}
+
+bool EEModUIPlaceEditorUnits(const std::vector<EEModUIUnitPlace>& inPlaces, std::string& outError)
+{
+    if (!EEModIsEditingScenario())
+        return false;
+    std::vector<EESEAPlaceUnitsAtEntry> theEntries;
+    for (size_t i = 0; i < inPlaces.size(); i++) {
+        if (gWorld.GetUnit(inPlaces[i].mUnit) == NULL) {
+            outError = "the editor's world has no unit " + std::to_string(inPlaces[i].mUnit);
+            return false;
+        }
+        if (gWorld.GetMap()->GetTile(UMFloor(inPlaces[i].mX), UMFloor(inPlaces[i].mY)) == NULL) {
+            outError = "the place of the unit " + std::to_string(inPlaces[i].mUnit) + " is off the map";
+            return false;
+        }
+        EESEAPlaceUnitsAtEntry theEntry;
+        theEntry.mUnitID = inPlaces[i].mUnit;
+        theEntry.mX = inPlaces[i].mX;
+        theEntry.mY = inPlaces[i].mY;
+        theEntry.mYaw = inPlaces[i].mFacing;
+        theEntries.push_back(theEntry);
+    }
+    EESEAPlaceUnitsAt* theAction = new EESEAPlaceUnitsAt(theEntries);
+    theAction->Dereference();
+    return true;
+}
+
+bool EEModUIString(long inID, std::string& outText)
+{
+    UWideString theString;
+    if (inID < 0 || gResource->GetString(inID, theString) != kErrorOK || (const char*)theString == NULL)
+        return false;
+    outText = EEModScriptText(theString);
+    return true;
+}
+
+void EEModScrollCamera(long inX, long inY)
+{
+    // (EEUIEKeyboardScroll's directions: 0 up, 1 down, 2 left, 3 right)
+    if (inY > 0)
+        EEHoldScrollDirection(0);
+    else if (inY < 0)
+        EEHoldScrollDirection(1);
+    if (inX < 0)
+        EEHoldScrollDirection(2);
+    else if (inX > 0)
+        EEHoldScrollDirection(3);
 }

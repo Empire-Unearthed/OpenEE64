@@ -23,5 +23,8 @@ public:
 // frame before (EEGraphics::FrameStarting): EEUIEKeyboardScroll::ProcessEvent marks its direction as held (the hotkey
 // fires it each pass while its key is down and the form takes keys), and the scroll goes on while the key is down
 void EEScrollHeldKeys(float inSeconds);
+// DEVIATION: not in the original. A direction (EEUIEKeyboardScroll's: 0 up, 1 down, 2 left, 3 right) held for a mod
+// (EEModScrollCamera, ee/EEModUI.h), as its key is held while the hotkey fires it: for kKeyboardScrollHeld from now
+void EEHoldScrollDirection(unsigned long inDirection);
 
 #endif

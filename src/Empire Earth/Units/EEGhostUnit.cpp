@@ -33,6 +33,7 @@
 #include "ee/EEUUUnitFunctor.h"
 #include "ee/EEUnitUtilities.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEModEvents.h"     // DEVIATION (mods): the mods' events
 bool gGhostUnitsChanged;                    // 0x563240 (.bss after EEComplexUnit's, before EEGoalQueueContainer's; ee/EEGhostUnit.h)
 
 long EETurnGatePart(GETransformation&, long, long);
@@ -541,6 +542,17 @@ void EEPreviewPlacement(const GE2DPoint& inLocation)
                 }
             }
             theGhost->mUnitClass->LocationToTile(thePosition, theGhost->mTileX, theGhost->mTileY);
+            // DEVIATION: the hook editor_can_place (ee/EEModEvents.h); a runway refused refuses the ghosts before it,
+            // as the footprint's refusal does above
+            if (theOnMap && gModHandlers[kModEventEditorCanPlace] != NULL && EEModIsEditingScenario()) {
+                theGhost->mCanPlace = EEModAskEditorCanPlace(theGhost->mUnitClass->GetUnitType(),
+                                                             theGhost->mPlayer->mPlayerID, theGhost->mTileX,
+                                                             theGhost->mTileY, theGhost->mCanPlace);
+                if (!theGhost->mCanPlace && theGhost->mUnitClass->GetUnitType() == kUnitTypeAirportRunway) {
+                    for (unsigned long k = 0; k < i; k++)
+                        gWorld.mGhostUnits[k]->mCanPlace = false;
+                }
+            }
             if (gWorld.GetMap()->GetTile(theGhost->mTileX, theGhost->mTileY) == NULL)
                 theGhost->mCanPlace = false;
         }

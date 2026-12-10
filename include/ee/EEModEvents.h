@@ -75,6 +75,7 @@
 
 #include <string>
 
+class EEAction;
 class EEComplexUnit;
 class EEMod;
 class EESEGamePage;
@@ -154,6 +155,10 @@ enum EEModEventID {
     kModEventCommandMarker,
     kModEventUnitLimitStep,
     kModEventCanBuyCivAttribute,
+    kModEventEditorCanPlace,
+    kModEventEditorPaintTile,
+    kModEventEditorRightDrag,
+    kModEventEditorAction,
     kModEventCount
 };
 
@@ -205,8 +210,9 @@ bool EEModIsEditingScenario();
 // Whether the event inName's handlers run outside the simulation while the simulation takes their answers too: the
 // interface asks them as well (tech_cost, can_afford, can_convert, age_gate)
 bool EEModIsAskedBySimulationToo(const char* inName);
-// Whether the event inName is one of the scenario editor's (editor_map_made .. editor_create_map; not the game page's):
-// its script handlers may change the screens as ee.ui.on's do (Mods/EEModScript.cpp)
+// Whether the event inName is one of the scenario editor's (editor_map_made .. editor_create_map, editor_can_place ..
+// editor_action; not the game page's): its script handlers may change the screens as ee.ui.on's do
+// (Mods/EEModScript.cpp)
 bool EEModIsEditorEvent(const char* inName);
 
 // Announces an event its handlers are given nothing for (lobby_key_needed, players_created, the game's flow:
@@ -369,6 +375,52 @@ typedef long (*EEModUnitLimitStepFunction)(long inLimit, long inStep);
 // and level as EECivilizationManager::SplitAttribute parts them; inCanBuy: the answer so far, true -> false passes it
 // over. Also asked for Art of Conquest's adaptation, which then grants nothing: kModEvents' description)
 typedef bool (*EEModCanBuyCivAttributeFunction)(long inPlayer, long inAttribute, bool inCanBuy);
+// The scenario editor's placing, painting and actions (none of it the simulation's: the editor runs no game).
+// editor_can_place: inUnitClass the ghost's, inPlayer the owner placed for, inX, inY the tile it is placed on,
+// inCanPlace the answer so far (the game's) -> false refuses the place (asked only while the editor edits its world;
+// the tile off the map is refused after). editor_paint_tile: a tile the terrain brush would paint, or plant the
+// terrain's object on: inHeight the ground's at its middle, inSlope its highest corner less its lowest, inCliff its
+// terrain type a cliff's (kTerrainCliff), inPaint the answer so far, true -> false leaves the tile as it is.
+// editor_right_drag: the right drag's press point on the map and the facing the selected units were turned to
+typedef bool (*EEModEditorCanPlaceFunction)(long inUnitClass, long inPlayer, long inX, long inY, bool inCanPlace);
+typedef bool (*EEModEditorPaintTileFunction)(long inX, long inY, float inHeight, float inSlope, bool inCliff,
+                                             bool inPaint);
+typedef void (*EEModEditorRightDragFunction)(float inX, float inY, float inFacing);
+// editor_action: each action the scenario editor runs (EEUserInterface::ProcessActions), before (inDone false: the
+// mods in load order) and after it ran (true: in reverse, so that stacked mods nest). inKind tells the action (below),
+// worked out by the game: a module's own dynamic_cast compares type information across the exe and the module, which
+// the four targets' linkers keep apart; inAction is given for its members. An action a handler posts runs after this
+// one, in the same loop
+typedef void (*EEModEditorActionFunction)(EEAction* inAction, long inKind, bool inDone);
+
+// The scenario editor's actions as editor_action tells them (a script's ee.editor_actions, by the names below), each by
+// its class exactly (typeid: a class derived from one is not of its kind); any other is kModEditorActionOther
+enum EEModEditorActionKind {
+    kModEditorActionOther,
+    kModEditorActionPlaceUnit,              // EESEAPlaceUnit
+    kModEditorActionPlaceWall,              // EESEAPlaceWall
+    kModEditorActionPlaceGate,              // EESEAPlaceGate
+    kModEditorActionDeleteUnits,            // EESEADeleteUnit
+    kModEditorActionMoveUnits,              // EESEAMoveUnit
+    kModEditorActionRotateUnits,            // EESEARotateUnits
+    kModEditorActionPaintArea,              // EESEAPaintArea
+    kModEditorActionPaintElevation,         // EESEAPaintElevation
+    kModEditorActionPaintMountains,         // EESEAPaintMoutains
+    kModEditorActionPaintTerrain,           // EESEAPaintTerrain
+    kModEditorActionCreateBlankMap,         // EESEACreateBlankMap
+    kModEditorActionCreateRandomMap,        // EESEACreateRandomMap
+    kModEditorActionUndo,                   // EEAUndo
+    kModEditorActionRedo,                   // EEARedo
+    kModEditorActionQuickSaveLoad,          // EESEAQuickSaveLoad
+    kModEditorActionQuickSave,              // EESEAQuickSaveScenario
+    kModEditorActionSave,                   // EESEASaveScenario
+    kModEditorActionTest,                   // EESEATestScenario
+    kModEditorActionExit,                   // EESEAExitScenario
+    kModEditorActionPlaceUnitsAt,           // EESEAPlaceUnitsAt (ee.ui.editor_place)
+    kModEditorActionCount
+};
+// Their names, by kind: "other", "place_unit", ...
+extern const char* const kModEditorActionNames[kModEditorActionCount];
 
 void EEModAnnounceUnitPlaced(EEUnit* inUnit);
 void EEModAnnounceUnitCompleted(EEComplexUnit* inUnit);
@@ -447,6 +499,12 @@ bool EEModAskCommandMarker(EEComplexUnit* inUnit, long inCommand, bool inShown);
 long EEModAskUnitLimitStep(long inLimit, long inStep);
 // whether the civilization's upgrade inAttribute is bought for the player inPlayer (EECivilization::Buy)
 bool EEModAskCanBuyCivAttribute(long inPlayer, long inAttribute, bool inCanBuy);
+// The scenario editor (above): whether a ghost may be placed on its tile; whether the brush paints the tile inX, inY
+// (the paint tools' EEMap::PaintTerrainRect, and EESEAPaintTerrain::PlantTerrainUnits for the terrain's objects)
+bool EEModAskEditorCanPlace(long inUnitClass, long inPlayer, long inX, long inY, bool inCanPlace);
+bool EEModAskEditorPaintTile(long inX, long inY, bool inPaint);
+void EEModAnnounceEditorRightDrag(float inX, float inY, float inFacing);
+void EEModAnnounceEditorAction(EEAction* inAction, bool inDone);
 // The game's flow. game_started and game_loaded: exactly one of the two for every game that begins (a saved game:
 // game_loaded; a random map, a scenario, a campaign's scenario, the scenario editor's test: game_started), announced
 // where the game's load is over: gLoadingSavedGame, which the game sets for a scenario and a campaign too, is false

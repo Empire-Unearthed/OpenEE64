@@ -61,6 +61,7 @@
 #include "ee/EESEADeleteUnit.h"
 #include "ee/EEUICCommandUnits.h"
 #include "ee/EESEUICCommandUnits.h"
+#include "ee/EEModEvents.h"   // DEVIATION (mods): the mods' events
 // FUNCTION: EXE 0x597261
 // Creates the scenario editor's unit command control with its rotate-units action
 EESEUICCommandUnits::EESEUICCommandUnits(UIForm* inForm, unsigned long inId, unsigned long inIndex,
@@ -85,8 +86,12 @@ EESEUICCommandUnits::~EESEUICCommandUnits()
 long EESEUICCommandUnits::MouseMove(const GE2DPoint& inLocation)
 {
     EEUICCommandUnits::MouseMove(inLocation);
-    if (this->mHasFacing)
+    if (this->mHasFacing) {
         this->mRotateAction->Rotate(this->mFacing);
+        // DEVIATION: the hook editor_right_drag (ee/EEModEvents.h)
+        if (gModHandlers[kModEventEditorRightDrag] != NULL)
+            EEModAnnounceEditorRightDrag(this->mPosition.GetX(), this->mPosition.GetY(), this->mFacing);
+    }
     return 0;
 }
 

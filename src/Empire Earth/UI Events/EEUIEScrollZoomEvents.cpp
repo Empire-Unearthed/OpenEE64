@@ -293,11 +293,19 @@ static const double kKeyboardScrollPass = 1.0 / 470.0;
 static const long long kKeyboardScrollHeld = 100000;   // microseconds
 static ISEntity* volatile sHeldKeys[4];
 static std::atomic<long long> sHeldSince[4];
+// DEVIATION: ours. When a mod last held each direction (EEHoldScrollDirection), held as a key is
+static std::atomic<long long> sModHeldSince[4];
 
 static long long HeldNow()
 {
     return std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// DEVIATION: not in the original. A mod holds the direction (ee.ui.scroll_camera, ee/EEModUI.h)
+void EEHoldScrollDirection(unsigned long inDirection)
+{
+    sModHeldSince[inDirection].store(HeldNow(), std::memory_order_relaxed);
 }
 
 // FUNCTION: EXE 0x5d9b6f
@@ -330,8 +338,11 @@ void EEScrollHeldKeys(float inSeconds)
     float theSteps = (float)(inSeconds / kKeyboardScrollPass);
     for (unsigned long theDirection = 0; theDirection < 4; theDirection++) {
         ISEntity* theKey = sHeldKeys[theDirection];
-        if (theKey == NULL || theNow - sHeldSince[theDirection].load(std::memory_order_relaxed) > kKeyboardScrollHeld ||
-            theKey->GetValue() == 0)
+        // DEVIATION: a direction a mod holds (EEHoldScrollDirection) scrolls as a held key does
+        if ((theKey == NULL ||
+             theNow - sHeldSince[theDirection].load(std::memory_order_relaxed) > kKeyboardScrollHeld ||
+             theKey->GetValue() == 0) &&
+            theNow - sModHeldSince[theDirection].load(std::memory_order_relaxed) > kKeyboardScrollHeld)
             continue;
         switch (theDirection) {
         case 0:

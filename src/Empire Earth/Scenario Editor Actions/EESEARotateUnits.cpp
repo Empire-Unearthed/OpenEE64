@@ -51,6 +51,12 @@
 #include "ee/EECivilization.h"
 #include "ee/EEUIFScenarioEditor.h"
 #include "ee/EESEARotateUnits.h"
+#include "lle/GE3DPoint.h"                  // DEVIATION: EESEAPlaceUnitsAt
+#include "lle/GETerrainMesh.h"
+#include "ee/RTSWorld.h"
+#include "ee/EEWorld.h"
+#include "ee/EEMap.h"
+#include "ee/EESEAPlaceUnitsAt.h"
 
 // FUNCTION: EXE 0x5aa74f
 // Turns every selected unit that can turn to face the action's yaw
@@ -83,4 +89,34 @@ void EESEARotateUnits::Rotate(float inYaw)
 // (folded into the shared empty slot)
 void EESEARotateUnits::Virtual8()
 {
+}
+
+// DEVIATION: not in the original. Keeps the places and posts the action (ee.ui.editor_place)
+EESEAPlaceUnitsAt::EESEAPlaceUnitsAt(const std::vector<EESEAPlaceUnitsAtEntry>& inEntries)
+    : EEAction(false), mEntries(inEntries)
+{
+    gUserInterface->PostAction(this);
+}
+
+// DEVIATION: not in the original. Puts each unit that can turn at its place, facing its yaw, as Virtual4 above turns
+// one: its height the ground's (the water's surface at 0, as EEPreviewPlacement puts a ghost)
+void EESEAPlaceUnitsAt::Virtual4()
+{
+    GETransformation theTransformation;
+    for (unsigned long i = 0; i < this->mEntries.size(); i++) {
+        const EESEAPlaceUnitsAtEntry& theEntry = this->mEntries[i];
+        EEUnit* theUnit = gWorld.GetUnit(theEntry.mUnitID);
+        if (theUnit == NULL)
+            continue;   // (deleted by an action before this one)
+        EEComplexUnit* theComplexUnit = theUnit->mComplexUnit;
+        if (theComplexUnit == NULL || !(theUnit->mUnitClass->mAngularAcceleration > 0.0f))
+            continue;
+        float theZ = (float)gWorld.mMap->mTerrainMesh.GetMeshZ(theEntry.mX, theEntry.mY);
+        if (theZ < 0.0f)
+            theZ = 0.0f;
+        theTransformation = theComplexUnit->mPhysicalModel.GetLocation();
+        theTransformation.SetPosition(GE3DPoint(theEntry.mX, theEntry.mY, theZ));
+        theTransformation.SetOrientationYPR(theEntry.mYaw, 0.0f, 0.0f);
+        theComplexUnit->SetTransformation(theTransformation, true);
+    }
 }

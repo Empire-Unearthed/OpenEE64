@@ -23,11 +23,13 @@
 // the bottom panel grows up by the rows (EESEPanelBand). A handler on an editor control is ee.ui.on with the control's
 // name ("Name" its own, "modid:Name" a mod's loaded before it) or a role name ("units.unit_list"): it runs after the
 // control's own event. ee.ui.value reads an editor control, ee.ui.text writes an edit box (and a label, a button, a
-// check box), ee.ui.refill fills the unit list again (editor_unit_listed) and ee.ui.create_map lets go of a map a mod's
-// editor_create_map handler held back. A native module does the same through the editor's own functions
-// (EEUIFScenarioEditor::AddBandRow, AddModControl, AddBeside, AddTriggerEvent, AddModHotKey), from its handlers of the
-// made events alone (an example: ee/EEModEvents.h, the scenario editor's events). The map sizes of the map tab's list
-// are the game's and the mods' (ee/EEModMapSizes.h).
+// check box), ee.ui.refill fills the unit list again (editor_unit_listed), ee.ui.create_map lets go of a map a mod's
+// editor_create_map handler held back, ee.ui.editor_selection, editor_unit and editor_place read the editor's units and
+// put them at places of the mod's (a formation on editor_right_drag), ee.ui.string reads a string by its number (a unit
+// class's name) and ee.ui.scroll_camera scrolls as the arrow keys do. A native module does the same through the
+// editor's own functions (EEUIFScenarioEditor::AddBandRow, AddModControl, AddBeside, AddTriggerEvent, AddModHotKey),
+// from its handlers of the made events alone (an example: ee/EEModEvents.h, the scenario editor's events). The map
+// sizes of the map tab's list are the game's and the mods' (ee/EEModMapSizes.h).
 //
 // A handler is the interface's, never the simulation's: it runs on the interface's thread (a form's "command" ones too:
 // EEModUIRunCommandHandlers), on this machine alone, and changes nothing of the game (EEModIsOutsideSimulation). What
@@ -332,5 +334,75 @@ struct EEModUIEditorRead {
     long mWhole = 0;
 };
 void EEModUIReadEditorControl(const std::string& inControl, EEModUIEditorRead& outRead);
+
+// The editor's units, from a handler (ee.ui.editor_selection, editor_unit, editor_place: a formation a mod lays out on
+// editor_right_drag). Each -> false when the editor does not edit its world (not open, or testing its scenario).
+// A script's line formation, and the arrow keys' scroll held by a mod's key:
+//
+//     ee.on("editor_right_drag", function(x, y, facing)
+//         local ids, places = ee.ui.editor_selection(), {}
+//         for i, id in ipairs(ids or {}) do
+//             local unit = ee.ui.editor_unit(id)
+//             local along = (i - (#ids + 1) / 2) * unit.size * 2.5   -- a line through the press point
+//             places[i] = { id = id, x = x - math.sin(facing) * along, y = y + math.cos(facing) * along,
+//                           facing = facing }
+//         end
+//         ee.ui.editor_place(places)        -- one action: one editor_action of place_units_at
+//     end)
+//     ee.ui.editor_key("shift+up", "held", function(key, what) ee.ui.scroll_camera(0, 1) end)
+//
+// A native module's, the same with these functions (from its handler of editor_right_drag, registered with
+// inHost->mOn in its EEModMain):
+//
+//     std::vector<unsigned long> theIDs;
+//     std::vector<EEModUIUnitPlace> thePlaces;
+//     EEModUIEditorUnit theUnit;
+//     std::string theError;
+//     if (EEModUIEditorSelection(theIDs)) {
+//         for (size_t i = 0; i < theIDs.size(); i++) {
+//             if (!EEModUIReadEditorUnit(theIDs[i], theUnit))
+//                 continue;
+//             EEModUIUnitPlace thePlace;
+//             thePlace.mUnit = theIDs[i];
+//             ...                          // thePlace.mX, mY, mFacing
+//             thePlaces.push_back(thePlace);
+//         }
+//         EEModUIPlaceEditorUnits(thePlaces, theError);
+//     }
+//
+// The ids of the selected units, in the editor's order
+bool EEModUIEditorSelection(std::vector<unsigned long>& outUnits);
+// A unit of the editor's world: where it stands, its facing (yaw), its class, its owner, and its class's inner
+// collision sphere (what LayOutFormation spaces a group's units by) -> false too when there is no unit of the id, or
+// it is none that stands on its own (EEUnit::mComplexUnit: the units the editor moves and turns)
+struct EEModUIEditorUnit {
+    float mX = 0;
+    float mY = 0;
+    float mFacing = 0;
+    long mUnitClass = 0;
+    long mPlayer = 0;
+    float mSize = 0;
+};
+bool EEModUIReadEditorUnit(unsigned long inUnit, EEModUIEditorUnit& outUnit);
+// The units that can turn put at their places on the ground, each facing its yaw, by one action the editor runs as its
+// own (EESEAPlaceUnitsAt: editor_action's place_units_at; as the right drag's turn, a unit that cannot turn, such as a
+// building, stays where it is, and a unit is not pitched to the slope nor the ground levelled) -> false with outError
+// when an id is no unit's or a place is off the map (nothing is placed)
+struct EEModUIUnitPlace {
+    unsigned long mUnit = 0;
+    float mX = 0;
+    float mY = 0;
+    float mFacing = 0;
+};
+bool EEModUIPlaceEditorUnits(const std::vector<EEModUIUnitPlace>& inPlaces, std::string& outError);
+
+// The string of the number inID in the player's language, UTF-8 (a unit class's name_id) -> false when it has none
+bool EEModUIString(long inID, std::string& outText);
+
+// The camera scrolled as the arrow keys scroll it (EEScrollHeldKeys: the keyboard's step, the player's scroll speed,
+// the zoom), the editor's and a game's alike: inX -1 left, 1 right; inY -1 down, 1 up; 0 none. Each direction asked
+// counts as its key held, for as long as it is asked again in time (a key a handler holds: ee.ui.editor_key's "held").
+// A native module's too (the request is the exe's: ee.ui.scroll_camera's)
+void EEModScrollCamera(long inX, long inY);
 
 #endif

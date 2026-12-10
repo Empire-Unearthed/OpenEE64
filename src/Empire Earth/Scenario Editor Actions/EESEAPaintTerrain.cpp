@@ -78,6 +78,7 @@
 #include "ee/EEAreaUtilities.h"
 #include "ee/EESEAPaint.h"
 #include "ee/EESEAPaintTerrain.h"
+#include "ee/EEModEvents.h"   // DEVIATION (mods): the mods' events
 
 // FUNCTION: EXE 0x5a8d3e
 // Scatters the terrain's ambient units (gaia) over the area's tiles at random, by its ambient chance, where they fit
@@ -96,6 +97,10 @@ void EESEAPaintTerrain::PlantTerrainUnits(long inLeft, long inRight, long inTop,
             if (theMap->GetTile(x, y) == NULL || !(theRandom.Generate(1, 100) < theTerrain->mAmbientUnitChance))
                 continue;
             long theUnitType = theTerrain->GetUnitClass(theRandom.Generate(0, theTerrain->GetNumUnitClasses() - 1));
+            // DEVIATION: the hook editor_paint_tile (ee/EEModEvents.h): asked after the tile's two draws, so that the
+            // brush's draws stay in their order
+            if (gModHandlers[kModEventEditorPaintTile] != NULL && !EEModAskEditorPaintTile(x, y, true))
+                continue;
             EEUnitClass* theClass = gUnitClassTable[theUnitType];
             EEPlayer* thePlayer = gWorld.mPlayers[0];
             if (EECanPlaceOnTile(thePlayer, theUnitType, x, y, 0, 0))
