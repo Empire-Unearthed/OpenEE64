@@ -124,10 +124,11 @@ void EEUGAttackGround::Step(EEComplexUnit* inUnit)
             long theSet = inUnit->mStats->mCanFireOverWalls && inUnit->mIsFiringHigh ? 8 : 0;
             unsigned long theFrame = inUnit->GetModel()->mSound1Frames[theSet];
             inUnit->SetAnimation(theSet, -1, 0);
+            // DEVIATION (Age of AI, 2026-12-10): the reload's store through StartReloadTimer (opened for override)
             if (theFrame == inUnit->mPhysicalModel.GetFrame())
                 inUnit->mUnitClass->FireShot(inUnit);
             else
-                inUnit->SetReloadTimer(inUnit->mStats->mReloadTime);
+                inUnit->StartReloadTimer(inUnit->mStats->mReloadTime);
             inUnit->SetTargetSearchTimer(0);
             inUnit->DropPath();
             this->SetPathAttempts(0);

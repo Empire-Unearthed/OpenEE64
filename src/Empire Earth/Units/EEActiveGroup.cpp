@@ -237,6 +237,18 @@ static const float kFullSlotSize = 1.0f;          // 0x446ce8 (LayOutFormation o
 static const float kSlowSpeed = 0.5f;             // 0x446cec (LayOutFormation only; provisional name)
 static const float kQuarterTurn = 1.5707964f;     // 0x446cf0 (LayOutFormation only; provisional name)
 
+// Makes a unit's move goal to its slot in the formation
+// DEVIATION (Age of AI, 2026-12-10): not in the original: the line of both texts of LayOutFormation, made a function
+// DEVIATION (Age of AI, 2026-12-10): opened for override: a mod gives a unit another spot or facing in its group's
+// formation (Age of AI: each unit its own planned spot, and the goal its march follows)
+EE_OVERRIDABLE(simulation)
+EEUnitGoal* EEActiveGroup::MakeSlotGoal(EEComplexUnit* inUnit, EEUGLocation* inOrder, const GE3DPoint& inLocation,
+                                        float inHeading)
+{
+    return new EEUGLocation(&inLocation, inOrder->GetB1C(), inOrder->mIsForcedMove, inOrder->mShouldFace, inHeading,
+                            false, 1);
+}
+
 #ifndef EE_AOC   // Art of Conquest: Empire Earth/Units/EEActiveGroup.cpp
 // FUNCTION: EE 0x5db641
 // Arranges the formation on the goal, gives every unit a move or unload goal at its slot and requests the paths
@@ -512,8 +524,8 @@ void EEActiveGroup::LayOutFormation()
         switch (this->mGoal->mKind) {
         case kGoalLocation: {
             EEUGLocation* theLocationGoal = dynamic_cast<EEUGLocation*>(this->mGoal);
-            theGoal = new EEUGLocation(&theSlotLocation, theLocationGoal->GetB1C(), theLocationGoal->mIsForcedMove,
-                                       theLocationGoal->mShouldFace, theSlots[i].mHeading, false, 1);
+            // DEVIATION (Age of AI, 2026-12-10): the slot's goal is made by MakeSlotGoal (opened for override)
+            theGoal = this->MakeSlotGoal(theUnit, theLocationGoal, theSlotLocation, theSlots[i].mHeading);
             break;
         }
         case kGoalUnloadTransport:

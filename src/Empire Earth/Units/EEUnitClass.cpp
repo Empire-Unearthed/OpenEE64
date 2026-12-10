@@ -1049,10 +1049,11 @@ void EEUnitClass::FireShot(EEComplexUnit* inUnit)
     unsigned long theCount;
     theCount = theModel->mTagPoints[inUnit->GetAnimation()] != NULL ? theModel->mTagPoints[inUnit->GetAnimation()]->GetNumTagPoints() : 0;
     unsigned long theNext = 0;
+    // DEVIATION (Age of AI, 2026-12-10): the two stores through StartReloadTimer (opened for override)
     if (inUnit->mReloadTimer == 0)
-        inUnit->SetReloadTimer(inUnit->mStats->mReloadTime);
+        inUnit->StartReloadTimer(inUnit->mStats->mReloadTime);
     if (inUnit->mStats->mCanFireOverWalls && inUnit->mIsFiringHigh)
-        inUnit->SetReloadTimer(UMFloatToLong(inUnit->mReloadTimer * 1.5f));
+        inUnit->StartReloadTimer(UMFloatToLong(inUnit->mReloadTimer * 1.5f));
     EEUnit* theTarget;
     EEFindDropLocation(inUnit, &theTarget, &thePoint, NULL);
     if (this->mProjectileClass == NULL) {

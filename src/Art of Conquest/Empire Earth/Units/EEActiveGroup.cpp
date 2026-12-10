@@ -374,8 +374,8 @@ void EEActiveGroup::LayOutFormation()
         switch (this->mGoal->mKind) {
         case kGoalLocation: {
             EEUGLocation* theLocationGoal = dynamic_cast<EEUGLocation*>(this->mGoal);
-            theGoal = new EEUGLocation(&theSlotLocation, theLocationGoal->GetB1C(), theLocationGoal->mIsForcedMove,
-                                       theLocationGoal->mShouldFace, theSlots[i].mHeading, false, 1);
+            // DEVIATION (Age of AI, 2026-12-10): the slot's goal is made by MakeSlotGoal (opened for override)
+            theGoal = this->MakeSlotGoal(theUnit, theLocationGoal, theSlotLocation, theSlots[i].mHeading);
             break;
         }
         case kGoalUnloadTransport:

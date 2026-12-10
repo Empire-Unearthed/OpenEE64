@@ -160,7 +160,7 @@ public:
     long mPowerRegeneration;                // +0x12c
     long mFlightTime;                       // +0x130
     long mWorkRate;                         // +0x134
-    long mReloadTime;                       // +0x138 (EEUGAttackGround::Step passes it to Fn1FEA22)
+    long mReloadTime;                       // +0x138 (EEUGAttackGround::Step passes it to StartReloadTimer)
     long mMaxObjectCarry;                   // +0x13c
     long mRepairRate;                       // +0x140
     long mMaxHitPoints;                     // +0x144 provisional name (aircraft selection)
@@ -558,8 +558,9 @@ public:
     // EEUGAttackGround.cpp's callees (provisional names; types inferred)
     bool CanReachTile(long inTileX, long inTileY);  // 0x1ff18a (can the unit act on that tile)
     void SetAnimation(long inArg1, long inArg2, bool inIsAnimationPaused);  // 0x1fe02a
-    // DEVIATION (AoC as a mod): Art of Conquest's function, declared in both games (the base game has no body)
-    void Fn1FEA22(long inReloadTime);       // 0x1fea22
+    // DEVIATION (AoC as a mod): Art of Conquest's function, declared in both games
+    // DEVIATION (Age of AI, 2026-12-10): Empire Earth's text of it too, the plain store its callers made inline
+    void StartReloadTimer(long inReloadTime);  // 0x1fea22 (provisional name)
     // inline setters (`if (m != v) m = v`; EEUGAttackGround::Step)
     void SetCurrentPhysicsAction(unsigned long inValue) { if (this->mCurrentPhysicsAction != inValue) this->mCurrentPhysicsAction = inValue; }
     // inline (EEUCPlanetSpaceship::ActionChanged 0x218e34, EEUCProjectile::ActionChanged 0x219388) (provisional name)
@@ -813,7 +814,7 @@ public:
     void LinkPart(EEComplexUnit* inUnit);   // 0x1fe7d9: mPreviousPart = inUnit, which links back through its mAIKind (provisional name)
     // 0x1fed98: turns the unit to face (inX, inY) (inZ unread; ret 0xc) provisional name; types inferred
     void FaceToward(GE3DPoint inPoint);     // 0x1fed98 (point by value; ret12)
-    void SetReloadTimer(long inValue) { if (this->mReloadTimer != inValue) this->mReloadTimer = inValue; }  // inline (Fn1FEA22) (provisional name)
+    void SetReloadTimer(long inValue) { if (this->mReloadTimer != inValue) this->mReloadTimer = inValue; }  // inline (StartReloadTimer) (provisional name)
     // inline setters (EEUnitClass::UnitCreated 0x23511e) (provisional name)
     void SetHealSearchTimer(float inValue) { if (this->mHealSearchTimer != inValue) this->mHealSearchTimer = inValue; }
     void SetLastHitPoints(long inValue) { if (this->mLastHitPoints != inValue) this->mLastHitPoints = inValue; }

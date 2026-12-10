@@ -4753,8 +4753,8 @@ no line here.
   owner's ruling (plan section 51) the caller is opened; `EEUCBomb` derives from the class (no registered class).
 - `EEUGAttackUnit::Step` (`src/Empire Earth/Units/EEUGAttackUnit.cpp`, Empire Earth.exe 0x60b26f; marked simulation):
   the attack animation's set comes from `EEGetAttackFrameSet` (the special attack 0xb), and a unit waiting between shots
-  takes a reload time varied at random (`Fn1FEA22`: a draw of the game's generator by world value 87) where the base
-  sets the stats' reload time. Not carried: the draw is code, which every base unit between shots would make (plan
+  takes a reload time varied at random (`StartReloadTimer`: a draw of the game's generator by world value 87) where the
+  base sets the stats' reload time. Not carried: the draw is code, which every base unit between shots would make (plan
   section 28 had called it a number).
 - `EEUGBuildRepair::Start` (`src/Empire Earth/Units/EEUGBuildRepair.cpp`, Empire Earth.exe 0x60cd3b; marked
   simulation): a builder with no building starts TaskSmartCitizen; not carried: the target is NULL in base too.
@@ -4802,7 +4802,7 @@ no line here.
   simulation): six action names are added and "Stop" is dropped; not carried today: both lists in one would need data
   facts over both games' AI scripts (not evaluated).
 - `EEUnitClass::FireShot` (`src/Empire Earth/Units/EEUnitClass.cpp`, Empire Earth.exe 0x61e11c; marked simulation):
-  The reload is set through Fn1FEA22 (the world table's variation: a number); a missile base launches its stored
+  The reload is set through StartReloadTimer (the world table's variation: a number); a missile base launches its stored
   missile; legionnaires and capital ships hit directly or by special attack; land citizens before the Nano epoch lose
   the shot effect; AoC's text has no shot_fired announcement. No general form carries it: the reload variation alone
   is a number; the rest is code.
@@ -5172,10 +5172,11 @@ no line here.
   of Conquest counts the missile's lifetime down each update. No form carries it yet: the same lifetime, a number no
   table holds.
 - `EEUGAttackGround::Step` (`src/Empire Earth/Units/EEUGAttackGround.cpp`, Empire Earth.exe 0x60ab08; marked
-  simulation): Art of Conquest sets the reload timer through its `Fn1FEA22`, a random draw between two world constants
-  times the reload time. No form carries it yet: the function is Art of Conquest's alone (section 51), the two
-  constants are an entry Empire Earth's world table has not, and with no variation the game's random generator must
-  not be drawn (a number for the data layer).
+  simulation): Art of Conquest sets the reload timer through its `StartReloadTimer`, a random draw between two world
+  constants times the reload time. No form carries it yet: the function was Art of Conquest's alone (section 51; since
+  2026-12-10 Empire Earth has its own text of it, and the step is left carried so that an override of it is reached
+  alike: "The reload's start is a function in both games"), the two constants are an entry Empire Earth's world table
+  has not, and with no variation the game's random generator must not be drawn (a number for the data layer).
 - `EECCEarthquake::Update` (`src/Empire Earth/Calamities/EECCEarthquake.cpp`, Empire Earth.exe 0x4aa638; marked
   simulation): Art of Conquest's earthquake damages only the buildings on the caster's surface region. No form carries
   it: its text reads the caster's tile, and a scenario's earthquake has no caster (the base text does not ask it), so
@@ -6187,6 +6188,117 @@ tells the call by its override of the caller, which is marked too (here or in th
   before, so a node freed while linked leaves no dangling link in the chain. No general form carries it: the delete of
   the node is a statement of this function with no event before it, and no table or registered class decides it.
 
+### Functions opened for override for Age of AI (2026-12-10)
+
+Age of AI's per-shot and per-step rules, its formations and its editor undo, opened for any mod as the 2026-12-05
+list above, each a function a mod's override lies over in load order and calls the function underneath (`F$next`).
+Unlike that list, three of these change their unit's text besides the mark (a function of its own, one text of both
+games, a store made a call), and each line names the entry that says so; with no mod running each slot holds the
+game's text: one indirect jump, and the body no longer put into its callers. 5 functions:
+
+- `EEMiniMap::RedrawRect` (`src/Empire Earth/Map/EEMiniMap.cpp`, Empire Earth.exe 0x520115; marked presentation):
+  the mini map's terrain redrawn over a box of the map, a virtual (+0x08) whose only callers are the scenario editor's
+  three paint tools, after each box of ground they changed (`EESEAPaintElevation`, `EESEAPaintMoutains`,
+  `EESEAPaintTerrain`; left, right, top, bottom as they pass them). Age of AI's editor undo keeps the ground the paint
+  tools change: it takes the ground at `editor_action`'s "before" and keeps only the box this gives it after. No
+  general form carries it: the box is worked out inside each paint tool's `Virtual4` and handed to the mini map alone,
+  with no event or table between; `editor_action` tells the action, not the ground it changed.
+- `EEActiveGroup::MakeSlotGoal` (`src/Empire Earth/Units/EEActiveGroup.cpp`, not in the original; marked simulation):
+  LayOutFormation's move goal of a unit at its slot. Age of AI gives each unit its own planned spot and facing in its
+  group's formation, the goal its march follows. No general form carries it: the goal is made inside LayOutFormation's
+  loop over the slots, with no event or table between the slot and the goal; the function is new ("LayOutFormation's
+  slot goal is a function of its own (2026-12-10)").
+- `EEComplexUnit::StartReloadTimer` (`src/Empire Earth/Units/EEComplexUnit.cpp`, Art of Conquest 0x5fea22; marked
+  simulation): the reload's start after a shot. Age of AI gives Empire Earth's units Art of Conquest's wait, the
+  reload time scaled by a random 80-120% (world value 87), and calls the function underneath. No general form carries
+  it: the time is a store with a draw of the game's generator, code, at four callers; Empire Earth's text of it is new
+  ("The reload's start is a function in both games (2026-12-10)").
+- `EEFindDropLocation` (`src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp`, Art of Conquest
+  0x64939d; marked simulation): where a shot or a dropped unit lands. Age of AI leads moving targets, steers homing
+  missiles to where an aircraft will be, and keeps the target a launcher's missiles in flight will already kill. Its
+  callers are the shot, the range tests the target search and the units' reach ask (`EECanBallisticHit`,
+  `EEGetHitDistanceSquared`), homing missiles at each step, aircraft's and air animals' attack and bombing runs, and
+  the unit AI: an override that leads a target moves the range tests' point too. One text of both games (the Art of
+  Conquest tree has none; its texts call the exe's). No general form carries it: the point is worked out from the
+  model's drop point and the target's tile, with no event or table between them and the callers.
+- `EEUUTargetSearch::IsCandidate` (`src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp`, Art of
+  Conquest 0x64ffca; marked simulation): whether a unit is a candidate of the automatic target search. Age of AI lets
+  attack-moves pass buildings that cannot shoot, and a resigned player's roaming soldiers skip buildings, then asks the
+  function underneath. No general form carries it: the test is called per unit of each tile the search walks, with
+  no event or table between; it is one text out of line now ("The target search's candidate test is Art of Conquest's
+  text in both games, out of line (2026-12-10)").
+
+### LayOutFormation's slot goal is a function of its own (2026-12-10)
+
+- **Code:** `EEActiveGroup::LayOutFormation` (`src/Empire Earth/Units/EEActiveGroup.cpp` and Art of Conquest's text,
+  `src/Art of Conquest/Empire Earth/Units/EEActiveGroup.cpp`); the new `EEActiveGroup::MakeSlotGoal`
+  (`EEActiveGroup.cpp`, outside the two-game guard; `include/ee/EEPlayer.h`).
+- **The original's behaviour:** LayOutFormation gives each unit of a location goal the move goal at its slot, made
+  inline: `new EEUGLocation` of the slot's point, the group's goal's flags and the slot's heading.
+- **What we do:** that goal is made by `MakeSlotGoal(unit, the group's goal, the slot's point, the slot's heading)`,
+  opened for override (the list above), and both texts call it. Art of Conquest's text, carried by its module, calls
+  the exe's slot, so a mod's override is reached in both games.
+- **Consequences:** none without a mod: the same constructor with the same operands in the same order, one call
+  through the slot.
+- **Off switch:** none needed; no running mod with an override of `MakeSlotGoal`.
+
+### The reload's start is a function in both games (2026-12-10)
+
+- **Code:** `EEComplexUnit::StartReloadTimer` (was `Fn1FEA22`, Art of Conquest 0x5fea22; `include/ee/EEUnit.h`):
+  Empire Earth's text of it, new (`src/Empire Earth/Units/EEComplexUnit.cpp`, in the two-game guard), and Art of
+  Conquest's (`src/Art of Conquest/Empire Earth/Units/EEComplexUnit.cpp`); Empire Earth's `EEUnitClass::FireShot`
+  (twice), `EEUGAttackGround::Step` and `EEUGAttackUnit::Step` call it; Art of Conquest's texts of the same four calls
+  take the new name.
+- **The original's behaviour:** Empire Earth stores the reload at the four places inline (`SetReloadTimer`); Art of
+  Conquest calls its function 0x5fea22 there, which stores the time scaled by a random draw between world value 87's
+  two numbers.
+- **What we do:** Empire Earth's text of the function is the plain store, opened for override (the list above), and
+  Empire Earth's four places call it. Art of Conquest's text is its module's override of it. Under Art of Conquest the
+  four callers are its carried texts, which call its text inside its module (`ee/EEModOverride.h`: "Inside the
+  module, a call of F ... is the module's own definition"), so another mod's override is reached from none of them
+  there: its reach is even (`EEUGAttackGround::Step` is left carried for it, though once both call the function it is
+  Empire Earth's text; one text would reach an override from ground attacks alone). A mod that undoes Art of
+  Conquest's variation under it has no form here.
+- **Consequences:** none without a mod: the same store at the same four places, through the slot.
+- **Off switch:** none needed; no running mod with an override of `StartReloadTimer`.
+
+### The target search's candidate test is Art of Conquest's text in both games, out of line (2026-12-10)
+
+- **Code:** `EEUUTargetSearch` (`include/ee/EEUnitUtilities.h`, back from both trees'
+  `EEFOFindNewTargetNearOldTarget.cpp`) and `EEUUTargetSearch::IsCandidate` (`src/Empire Earth/User Interface
+  Thread/EEFOFindNewTargetNearOldTarget.cpp`, outside the two-game guards; Art of Conquest's copy of the struct and
+  its definition of the test gone from its tree).
+- **The original's behaviour:** Empire Earth's test is inline in the struct (Empire Earth.exe 0x639993): an enemy's
+  live unit that is not disabled. Art of Conquest's (0x64ffca, a COMDAT) also keeps a disabled unit a time warp
+  protects (`IsProtected`). Each tree had its copy of the struct, the two the same but for the test.
+- **What we do:** one struct in the header, so that a mod's override reads its members, and Art of Conquest's text of
+  the test, out of line, in both games, opened for override (the list above). The tile searches of both trees call
+  it through the slot, so an override stacks in either load order.
+- **Why Empire Earth's game is unchanged:** Empire Earth never sets a protecting reason (`IsProtected` is false
+  there, `EEComplexUnit::IsProtected`), so the test is Empire Earth's.
+- **Consequences:** none in play; the calls go through the slot and are no longer inlined (a hot loop of the target
+  search).
+- **Off switch:** none.
+
+### Art of Conquest's text of EEMPathTo::Execute lays its fifth kind of group over the function underneath (2026-12-10)
+
+- **Code:** `EEMPathTo::Execute`, Art of Conquest's text (`src/Art of Conquest/Empire Earth/Communications/
+  EEMessage.cpp`), its module's build only (`EE_MOD_NATIVE`; the `--game aoc` build keeps the text as it was).
+- **The original's behaviour:** Art of Conquest's text snaps the point onto the map and off blocking large units,
+  then moves the selection's groups of kinds 1 to 5 (the fifth its space units, "A selection's sixth kind of group"
+  below); Empire Earth's text, the same lines, kinds 1 to 4. As the module's override it called nothing underneath, so
+  another mod's override of the function (Age of AI's) earlier in the load order never ran.
+- **What we do:** in the module the text calls the function underneath (`F$next`: Empire Earth's text, or a mod's
+  override laid over it), which snaps the point and moves kinds 1 to 4, then moves kind 5 to the point it left in
+  `mX`, `mY`, at its tile's height (0 at least), as the loop did. Nothing runs when the selection has no first unit,
+  as before. Kinds 1 to 5 still go in order, each with its acknowledgement's random draw.
+- **Consequences:** none in Empire Earth's game; Art of Conquest's game computes what it computed (the two texts
+  differ only in the loop's end). With a mod's override underneath, its groups take kinds 1 to 4 (Age of AI's queued
+  layout) and Art of Conquest's pass lays out the space units after it. An override underneath that replaces the
+  function, or moves `mX`, `mY`, leaves them on a tile of the map, as the game's text does: this text reads that
+  tile's height.
+- **Off switch:** none.
+
 ### The Art of Conquest module carries Art of Conquest's text of the marked functions
 
 - **Code:** the declarations of the game's variables that those texts use, marked `EE_DATA` (and the include of
@@ -6908,8 +7020,8 @@ tells the call by its override of the caller, which is marked too (here or in th
 
 ### Art of Conquest's declarations in both games: the functions and ids its marked texts call
 
-- **Code:** declared in both games (each line's `EE_AOC_ONLY` gone): `EEComplexUnit::Fn1FEA22`, `SetOpacityChain`,
-  `IsCloaked`, `ClearTint`, `Fn1FA98C`, `SetCloakableChain`, `SetCloakedChain`, `ReleaseFireEffect`,
+- **Code:** declared in both games (each line's `EE_AOC_ONLY` gone): `EEComplexUnit::StartReloadTimer` (was `Fn1FEA22`),
+  `SetOpacityChain`, `IsCloaked`, `ClearTint`, `Fn1FA98C`, `SetCloakableChain`, `SetCloakedChain`, `ReleaseFireEffect`,
   `QueueSquadronGoals`, `SetSquadronGoals`, `SetCamouflaged`, `HasSwimAnimation`, `IsSwimming`;
   `EEUnitClass::GetPassableFlags`, `CreateRemainsUnit`, `LaunchStoredMissile`; `EERemoveCloakEffect`, `EEIsTileFree`,
   `EEPlayUnitEffect` (`include/ee/EEUnit.h`); `EEGetConversionCost`, `EECanConvert`, `EEGetAttackFrameSet`
@@ -7759,7 +7871,7 @@ tells the call by its override of the caller, which is marked too (here or in th
     and buttons, as data); `EEUCMissile::EvaluateCondition` (the missile's lifetime, 300 s in Art of Conquest's
     `Update`: without one a base missile's `mCloaked` is 0 and the hit-unit trigger would fire with no target);
     `EEUGAttackGround::Step` (the reload variation, Art of Conquest's world value 87, which Empire Earth's world
-    table lacks, drawn in `Fn1FEA22`, Art of Conquest's alone); `EEUGCastCalamity::GetTargetLocation` (whether a
+    table lacks, drawn in `StartReloadTimer`, Art of Conquest's text); `EEUGCastCalamity::GetTargetLocation` (whether a
     calamity lands on its caster: 0x77c, and Art of Conquest's 0x1b6c); `EEUnitClass::UnloadMedia` (the airport's
     rally-flag effects as data: Empire Earth's effects table has no record 245, so `Get` gives NULL; as
     `LoadMedia`); `EEGetPlayerClassGraphic` (the class whose model a foundation shows: the Robotic Farm's is the Space
@@ -8711,9 +8823,9 @@ nothing else and are gone.
   own text in its slot.
 - **Guards left without a mark, and why** (the strip rehearsal's list):
   - inline and local helpers, which cannot take a mark and come from the tree with the marked text that uses them:
-    `EEUUTargetSearch::Score` and its `IsCandidate`, `TrackVisibleEdges`, `EECPCMSameContinent`'s constructor and
-    call operator, `EEMAttackUnit`'s two-argument constructor, `EEUIEHKUnitSelection`'s constructor,
-    `GETerrainMesh::GetWaterMaterialCount` and `GetWaterMaterialList`;
+    `EEUUTargetSearch::Score` (its `IsCandidate` one text since 2026-12-10), `TrackVisibleEdges`,
+    `EECPCMSameContinent`'s constructor and call operator, `EEMAttackUnit`'s two-argument constructor,
+    `EEUIEHKUnitSelection`'s constructor, `GETerrainMesh::GetWaterMaterialCount` and `GetWaterMaterialList`;
   - `RTSMap::BuildAreaOutlines`: the base game's form has no Art of Conquest text (its wider one is another function,
     which comes with its marked caller `EESelectedGroup::ShowSelectionAreas`);
   - the five clump constructors (`EEClumps`, `EEFlatClumps`, `EEIslandClumps`, `EELandClumps`, `EETreeClumps`): Art of

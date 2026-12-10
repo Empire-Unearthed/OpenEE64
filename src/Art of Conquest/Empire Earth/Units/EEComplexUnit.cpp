@@ -1249,7 +1249,7 @@ void EEComplexUnit::SetTransformation(const GETransformation& inTransformation, 
 
 // FUNCTION: EXE 0x5fea22
 // Sets the reload timer to a reload time scaled by a random factor from world table entry 87
-void EEComplexUnit::Fn1FEA22(long inReloadTime)
+void EEComplexUnit::StartReloadTimer(long inReloadTime)
 {
     static bool sInitialized;
     static float sMinimum;

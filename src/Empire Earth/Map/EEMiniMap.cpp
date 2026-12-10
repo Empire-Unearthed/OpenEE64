@@ -730,6 +730,9 @@ void EEMiniMap::RedrawAll()
 
 // FUNCTION: EXE 0x520115
 // Recomputes the terrain pixels covering a map rectangle and flags the terrain texture changed
+// DEVIATION (Age of AI, 2026-12-10): opened for override: a mod follows the box of ground the scenario editor's paint
+// tools changed (Age of AI: its editor undo keeps that ground)
+EE_OVERRIDABLE(presentation)
 void EEMiniMap::RedrawRect(long inLeft, long inRight, long inBottom, long inTop)
 {
     GE2DPoint thePoint;

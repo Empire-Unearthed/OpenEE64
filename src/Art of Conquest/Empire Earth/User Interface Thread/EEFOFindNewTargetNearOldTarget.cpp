@@ -209,42 +209,6 @@ inline long EEUUGetUnitsInArea(const U2DRectangle<long>& inArea, std::vector<EEU
     return outUnits.size();
 }
 
-// The target search of 0x243d43 (ctor 0x243e0a out of line right after its first user; the tile searches 0x24fcd1 /
-// 0x2503d7 call its filter 0x24ffca and its scoring 0x25000c, both inline COMDATs; sizeof >= 0x70; the implicit dtor
-// frees mScratch) (provisional names; moved here from ee/EEUnitUtilities.h: only this unit uses it)
-struct EEUUTargetSearch {
-    EEUUTargetSearch(EEComplexUnit* inUnit, long inX, long inY, float inScale);
-    bool IsCandidate(EEComplexUnit* inTarget);  // 0x24ffca: an enemy's live unit (and not an unprotected +0x347 one)
-    bool Score(EEComplexUnit* inTarget);    // 0x25000c (inline below; always false)
-    std::vector<EEComplexUnit*> mScratch;   // +0x00 (the large units already scored)
-    float mCenterX;                         // +0x10 (inX + 0.5)
-    float mCenterY;                         // +0x14
-    EEUnit* mBest;                          // +0x18 the result
-    EEComplexUnit* mUnit;                   // +0x1c
-    EEPlayer* mPlayer;                      // +0x20
-    EEUnitClassUpgrade* mStats;             // +0x24
-    float mReach;                           // +0x28 (GetLineOfSight)
-    float mMaxVelocity;                     // +0x2c
-    float mRange;                           // +0x30 (mStats->mF9C)
-    float mScaledRange;                     // +0x34
-    float mScaledRangeSquared;              // +0x38
-    float mMinRangeSquared;                 // +0x3c (the class's mMinRange squared)
-    float mOuterSquared;                    // +0x40
-    float mReachSquared;                    // +0x44
-    long mCategory;                         // +0x48
-    long mAmmoType;                         // +0x4c (the class's mPreviousPart)
-    long mMode;                             // +0x50 (0: +0x318 class, 1, 2: range beyond reach)
-    unsigned long mPlayerID;                // +0x54
-    long mAttack;                           // +0x58 (mStats->mFD8 rounded)
-    long mX;                                // +0x5c
-    long mY;                                // +0x60
-    long mRoundedReach;                     // +0x64 (mScaledRange rounded)
-    long mBestScore;                        // +0x68 (-100000)
-    bool mIsImmobile;                       // +0x6c (mFAC == 0)
-    bool mIsDone;                           // +0x6d (done)
-    bool mIsDisabled;                       // +0x6e (the unit's mIsDisabled)
-};
-
 void EEGetSubTileSteps(float inSize, long inLength, long inDX, long inDY, bool inSquare, float* outStartX,
                 float* outStartY, float* outStepX, float* outStepY, long* outCount);
 
@@ -1667,14 +1631,6 @@ void EECreateSpaceGateEnergyWall(EEComplexUnit* inUnit)
     EEEffectHandle theHandle;
     gWorld.GetEffectManager()->CreateUnitEffect(inUnit, EEGraphicEffect::Get(kGraphicEffectSpaceGateEnergyWall), &theHandle, 0, 0, 0);
     inUnit->mFireEffect = theHandle;
-}
-
-// TEMPLATE: EXE 0x64ffca
-// Tells whether a unit is an enemy's live unit (and not an unprotected disabled one)
-bool EEUUTargetSearch::IsCandidate(EEComplexUnit* inTarget)
-{
-    return inTarget->mPlayer != this->mPlayer && this->mPlayer->mEnemies[inTarget->mPlayer->GetPlayerID()] != 0
-        && inTarget->mHitPoints > 0 && (!inTarget->mIsDisabled || inTarget->IsProtected());
 }
 
 // TEMPLATE: EXE 0x65000c

@@ -3742,6 +3742,19 @@ void EEComplexUnit::SetHomeBase(EEComplexUnit* inBase)
     this->mHomeBase = inBase;
 }
 
+#ifndef EE_AOC   // Art of Conquest: Empire Earth/Units/EEComplexUnit.cpp
+// Sets the reload timer to a reload time
+// DEVIATION (Age of AI, 2026-12-10): not in Empire Earth: Art of Conquest's function, Empire Earth's text of it the
+// plain store its callers made inline
+// DEVIATION (Age of AI, 2026-12-10): opened for override: a mod times a unit's reload its own way (Age of AI: Art of
+// Conquest's 80-120% wait for Empire Earth's units)
+EE_OVERRIDABLE(simulation)
+void EEComplexUnit::StartReloadTimer(long inReloadTime)
+{
+    this->SetReloadTimer(inReloadTime);
+}
+#endif   // EE_AOC
+
 // FUNCTION: EXE 0x5fea99
 // Sets the building's current research, unloading the old one's media and preloading the new one's (100000 = none)
 void EEComplexUnit::PlayEffect(long inTechnology)

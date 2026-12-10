@@ -68,7 +68,7 @@ void EEUGAttackUnit::Step(EEComplexUnit* inUnit)
             if (theFrame == inUnit->mPhysicalModel.GetFrame())
                 inUnit->mUnitClass->FireShot(inUnit);
             else
-                inUnit->Fn1FEA22(inUnit->mStats->mReloadTime);
+                inUnit->StartReloadTimer(inUnit->mStats->mReloadTime);
             inUnit->SetTargetSearchTimer(0);
             inUnit->DropPath();
             this->SetPathAttempts(0);

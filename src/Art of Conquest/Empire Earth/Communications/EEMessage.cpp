@@ -117,6 +117,7 @@
 #include "ee/EEUGBuildRepair.h"
 #include "ee/EEDoppelganger.h"
 #include "ee/EEUGUnloadTransport.h"
+#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-10): EE_MOD_DECORATED (EEMPathTo::Execute)
 
 // Orders farms for EEMBuildUnit::Execute: built ones first, then paid-for ones, then the nearer to the tile. Inline
 // (header-declared); its COMDAT 0x4c995c lands among this unit's sort COMDATs after its first user, the sort
@@ -1012,11 +1013,37 @@ void EEMLoadGarrison::Execute()
     }
 }
 
+#ifdef EE_MOD_NATIVE
+// The function underneath Art of Conquest's text (ee/EEModOverride.h: F$next): the game's text, or a mod's override
+// laid over it
+extern "C" void (*EEMPathToExecuteNext)(EEMPathTo* inThis)
+    __asm__(EE_MOD_DECORATED("?Execute@EEMPathTo@@UEAAXXZ$next", "_ZN9EEMPathTo7ExecuteEv$next"));
+#endif
+
 // FUNCTION: EXE 0x4c281c
 // Moves the sender's selection to the target point (snapped onto the map and off blocking large units), one
 // group per formation slot, with facing, forced, queued and group-movement options; acknowledges by voice
 void EEMPathTo::Execute()
 {
+#ifdef EE_MOD_NATIVE
+    // DEVIATION (Age of AI, 2026-12-10): the four kinds of group Empire Earth's text moves are the function's
+    // underneath (F$next: the game's text, or a mod's override laid over it), so that an override of another mod
+    // stacks in either load order; this text moves its fifth kind after them, as its loop did. The point is the one
+    // the text underneath snapped into mX, mY (an override there leaves them on a tile of the map); its tile's height
+    // is the height that text took.
+    GE3DPoint theLocation;
+    EEPlayer* thePlayer = gWorld.GetPlayerBySlot(this->GetOriginatingSlot());
+    EESelectedGroup* theSelection = thePlayer->mActiveGroup;
+    unsigned long thePlayerID = gWorld.GetPlayerBySlot(this->GetOriginatingSlot())->mPlayerID;
+    if (theSelection->GetFirstUnit() == NULL)
+        return;
+    EEMPathToExecuteNext(this);
+    EETile* theTile = gWorld.GetMap()->GetTile((long)this->mX, (long)this->mY);
+    theLocation.SetX(this->mX);
+    theLocation.SetY(this->mY);
+    theLocation.SetZ(theTile->mHeight >= 0.0f ? theTile->mHeight : 0.0f);
+    for (unsigned long i = 5; i < 6; i++) {   // (the fifth kind alone: the loop's body below is the original's)
+#else
     GE3DLine theLine;
     GE3DPoint theLocation;
     EEPlayer* thePlayer = gWorld.GetPlayerBySlot(this->GetOriginatingSlot());
@@ -1052,6 +1079,7 @@ void EEMPathTo::Execute()
     theLocation.SetY(this->mY);
     theLocation.SetZ(theTile->mHeight >= 0.0f ? theTile->mHeight : 0.0f);
     for (unsigned long i = 1; i < 6; i++) {
+#endif
         EEActiveGroup* theGroup = new EEActiveGroup(thePlayer);
         theGroup->Fill(theSelection, 0, i);
         if (theGroup->GetNumUnits() > 0) {
@@ -1070,7 +1098,7 @@ void EEMPathTo::Execute()
         } else
             theGroup->Dereference();
     }
-     }
+}
 
 // FUNCTION: EXE 0x4c2cf2
 // Patrol order: a selected path point gets the target's tile as a new point; other units patrol the target's

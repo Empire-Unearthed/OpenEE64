@@ -880,9 +880,9 @@ void EEUnitClass::FireShot(EEComplexUnit* inUnit)
         return;
     }
     if (inUnit->mReloadTimer == 0)
-        inUnit->Fn1FEA22(inUnit->mStats->mReloadTime);
+        inUnit->StartReloadTimer(inUnit->mStats->mReloadTime);
     if (inUnit->mStats->mCanFireOverWalls && inUnit->mIsFiringHigh)
-        inUnit->Fn1FEA22(UMFloatToLong(inUnit->mReloadTimer * 1.5f));
+        inUnit->StartReloadTimer(UMFloatToLong(inUnit->mReloadTimer * 1.5f));
     EEUnit* theTarget;
     EEFindDropLocation(inUnit, &theTarget, &thePoint, NULL);
     if (this->mProjectileClass == NULL) {

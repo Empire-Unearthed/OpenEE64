@@ -2305,52 +2305,18 @@ bool EEPlayerBlockTakes(EEPlayer* inPlayer, long inUnitType, long inX, long inY,
     return theResult;
 }
 
-// The target search of 0x243d43 (ctor 0x243e0a out of line right after its first user; the tile searches 0x24fcd1 /
-// 0x2503d7 call its filter 0x24ffca and its scoring 0x25000c, both inline COMDATs; sizeof >= 0x70; the implicit dtor
-// frees mScratch) (provisional names; moved here from ee/EEUnitUtilities.h: only this unit uses it)
-struct EEUUTargetSearch {
-    EEUUTargetSearch(EEComplexUnit* inUnit, long inX, long inY, float inScale);
-#ifndef EE_AOC   // Art of Conquest: Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp
-    // NO MARK (AoC as a mod): an inline helper: no mark fits an inline function; Art of Conquest's comes from its
-    //   tree with the marked text that uses it
-    // FUNCTION: EE 0x639993
-    // An enemy's live unit that is not disabled
-    bool IsCandidate(EEComplexUnit* inTarget)
-    {
-        return inTarget->mPlayer != this->mPlayer && this->mPlayer->mEnemies[inTarget->mPlayer->GetPlayerID()] != 0
-            && inTarget->mHitPoints > 0 && !inTarget->mIsDisabled;
-    }
-#endif   // EE_AOC
-    EE_AOC_ONLY(bool IsCandidate(EEComplexUnit* inTarget);)
-    bool Score(EEComplexUnit* inTarget);    // 0x25000c (inline below; always false)
-    std::vector<EEComplexUnit*> mScratch;   // +0x00 (the large units already scored)
-    float mCenterX;                         // +0x10 (inX + 0.5)
-    float mCenterY;                         // +0x14
-    EEUnit* mBest;                          // +0x18 the result
-    EEComplexUnit* mUnit;                   // +0x1c
-    EEPlayer* mPlayer;                      // +0x20
-    EEUnitClassUpgrade* mStats;             // +0x24
-    float mReach;                           // +0x28 (GetLineOfSight)
-    float mMaxVelocity;                     // +0x2c
-    float mRange;                           // +0x30 (mStats->mF9C)
-    float mScaledRange;                     // +0x34
-    float mScaledRangeSquared;              // +0x38
-    float mMinRangeSquared;                 // +0x3c (the class's mMinRange squared)
-    float mOuterSquared;                    // +0x40
-    float mReachSquared;                    // +0x44
-    long mCategory;                         // +0x48
-    long mAmmoType;                         // +0x4c (the class's mPreviousPart)
-    long mMode;                             // +0x50 (0: +0x318 class, 1, 2: range beyond reach)
-    unsigned long mPlayerID;                // +0x54
-    long mAttack;                           // +0x58 (mStats->mFD8 rounded)
-    long mX;                                // +0x5c
-    long mY;                                // +0x60
-    long mRoundedReach;                     // +0x64 (mScaledRange rounded)
-    long mBestScore;                        // +0x68 (-100000)
-    bool mIsImmobile;                       // +0x6c (mFAC == 0)
-    bool mIsDone;                           // +0x6d (done)
-    bool mIsDisabled;                       // +0x6e (the unit's mIsDisabled)
-};
+// TEMPLATE: EXE 0x64ffca
+// Tells whether a unit is an enemy's live unit (and not a disabled one, unless a time warp protects it)
+// DEVIATION (AoC as a mod): Art of Conquest's text, in both games (Empire Earth.exe 0x639993, inline there; Empire
+// Earth never sets a protecting reason, so there it is Empire Earth's test)
+// DEVIATION (Age of AI, 2026-12-10): opened for override: a mod leaves units out of the automatic target search (Age
+// of AI: attack-moves pass buildings that cannot shoot; a resigned player's roaming soldiers skip buildings)
+EE_OVERRIDABLE(simulation)
+bool EEUUTargetSearch::IsCandidate(EEComplexUnit* inTarget)
+{
+    return inTarget->mPlayer != this->mPlayer && this->mPlayer->mEnemies[inTarget->mPlayer->GetPlayerID()] != 0
+        && inTarget->mHitPoints > 0 && (!inTarget->mIsDisabled || inTarget->IsProtected());
+}
 
 #ifndef EE_AOC   // Art of Conquest: Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp
 // NO MARK (AoC as a mod): an inline helper: no mark fits an inline function; Art of Conquest's comes from its tree
@@ -4643,6 +4609,10 @@ void EEGetSquareRingTiles(long inX, long inY, long inRadius, std::vector<U2DPoin
 // Where a unit dropped onto inTarget (its goal's target when NULL) lands: the model's drop point (scaled down with
 // a damaged unit's health), else its tile; *outTarget the target (NULL when not placed)
 // port: theScale is a double: the original keeps it on the x87 stack, unrounded
+// DEVIATION (Age of AI, 2026-12-10): opened for override: a mod finds where a shot or a dropped unit lands its own way
+// (Age of AI: leads moving targets, steers homing missiles to where the aircraft will be, and keeps the target a
+// launcher's missiles in flight will already kill)
+EE_OVERRIDABLE(simulation)
 void EEFindDropLocation(EEComplexUnit* inUnit, EEUnit** outTarget, GE3DPoint* outLocation, EEUnit* inTarget)
 {
     EEUnitGoal* theGoal = inUnit->mActiveGoal;

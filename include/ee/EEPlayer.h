@@ -24,6 +24,7 @@ class EEGroupPathRequest;                   // ee/EEGroupPathRequest.h
 struct EEGroupCluster;                      // ee/EEGroupCluster.h
 struct EECPASGFlags;                        // ee/EECPAttackSubGroup.h
 class EEUnitGoal;
+class EEUGLocation;                         // ee/EEUGLocation.h (MakeSlotGoal)
 class EEPPatrolGroup;
 class EEPPlayerEvent;
 class SESMInstanceNode;                     // lle/SESMInstanceNode.h (EEPPlayerEventList::mSound)
@@ -244,6 +245,9 @@ public:
     bool IsReserved(const GE3DPoint& inLocation);  // 0x1efaf0: a mU3C location at (or near) inLocation
     bool IsCellTaken(const GE3DPoint& inLocation);  // 0x1efba8: a mU3C location in inLocation's unit region
     void LayOutFormation();                 // 0x1ebf85 (Plan for commands 8000 and 0x2ee1: the formation's placement)
+    // DEVIATION (Age of AI, 2026-12-10): not in the original: LayOutFormation's move goal of a unit at its slot
+    EEUnitGoal* MakeSlotGoal(EEComplexUnit* inUnit, EEUGLocation* inOrder, const GE3DPoint& inLocation,
+                             float inHeading);
     void SpreadForUnload(long inTileX, long inTileY);  // 0x1ef5ce (EEMessage 0xc8615: as SpreadAroundTile, the transports stay)
     // 0x1ef86c (EEMessage 0xbc48f: a calamity's casters for inTarget; the others attack it)
     // DEVIATION (AoC as a mod): Art of Conquest's function, declared in both games (the base game has no body)
