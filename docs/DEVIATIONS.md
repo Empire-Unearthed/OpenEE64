@@ -1256,22 +1256,25 @@ the game's answers the original's; each entry says how that was shown. One entry
 ## Hooks
 
 The moments of the game a mod can act on (`include/ee/EEModEvents.h`). The game announces an event at the place it
-happens; the running mods that asked to hear of it (a script's `ee.on`, a native module's `EEModHost::mOn`) are
-called in load order, a mod's handlers in the order it asked. A question (`damage_dealt`, `conversion_chance`,
-`tech_cost`, `payment`, `unit_opacity`, `can_afford`, `can_convert`) gives each handler the answer so far, the
-game's own first, and the game takes the last one; a presentation event (`unit_opacity`, `command_buttons`) changes
-only what one player sees. No notification is announced while a saved game loads; a question is asked then too, so
-that its value is the mod's whenever the game computes it (`include/ee/EEModEvents.h`). The game's flow is announced
-around a load: `game_started` or `game_loaded`, one of the two for every game that begins, where its load is over;
-`game_saving` before a game is written; `tick_end` after each tick. The table of the events is `kModEvents`
-(`src/Empire Earth/Mods/EEModEvents.cpp`), each with its id in `kModEventID`. Each event is an opening in the game's
-own code at ONE place of a function (`can_afford`, `unit_action_changing` and `game_loaded` in two functions,
-`game_started` in three, which their entries name) and has its entry here; `tools/mod_events.py check` runs with
-every build and refuses a table, an id, an announcing line or an entry that the others do not have, an event marked
-twice in one function, and one marked in a function its entry does not name. At its place an event without a
-handler costs one test: its list of handlers (`gModHandlers`) is empty. Without a `Mods` folder nothing is
-announced. A mod left out of a start (its native module or its script failed) loses its handlers and classes with
-it (`EEModDropRegistrations`), and so do the running mods that require it.
+happens; the running mods that asked to hear of it (a script's `ee.on`, a native module's `EEModHost::mOn`) are called
+in load order, a mod's handlers in the order it asked. A question (`damage_dealt`, `conversion_chance`, `tech_cost`,
+`payment`, `unit_opacity`, `can_afford`, `can_convert`, `selection_card`, `selection_card_number`, `production_number`,
+`command_marker`, `unit_limit_step`, `can_buy_civ_attribute`, `editor_can_place`, `editor_paint_tile`,
+`camera_follow_ends`, `camera_pitch`) gives each handler the answer so far, the game's own first, and the game takes the
+last one; a presentation event (`unit_opacity`, `command_buttons`, `selection_card`, `selection_card_number`,
+`production_number`, `camera_follow_ends`, `camera_pitch`, `frame_shown`) changes only what one player sees. No
+notification is announced while a saved game loads; a question is asked then too, so that its value is the mod's
+whenever the game computes it (`include/ee/EEModEvents.h`). The game's flow is announced around a load: `game_started`
+or `game_loaded`, one of the two for every game that begins, where its load is over; `game_saving` before a game is
+written; `tick_end` after each tick. The table of the events is `kModEvents` (`src/Empire Earth/Mods/EEModEvents.cpp`),
+each with its id in `kModEventID`. Each event is an opening in the game's own code at ONE place of a function
+(`can_afford`, `unit_action_changing`, `game_loaded`, `editor_paint_tile` and `camera_follow_ends` in two functions,
+`game_started` in three, which their entries name) and has its entry here; `tools/mod_events.py check` runs with every
+build and refuses a table, an id, an announcing line or an entry that the others do not have, an event marked twice in
+one function, and one marked in a function its entry does not name. At its place an event without a handler costs one
+test: its list of handlers (`gModHandlers`) is empty. Without a `Mods` folder nothing is announced. A mod left out of a
+start (its native module or its script failed) loses its handlers and classes with it (`EEModDropRegistrations`), and so
+do the running mods that require it.
 
 ### `lobby_key_needed`
 
@@ -1879,6 +1882,47 @@ it (`EEModDropRegistrations`), and so do the running mods that require it.
   (`EEUIFSEMap::AddModMapSize`) is made by the game's own generator at the mod's sides (see "The game options' map
   sides include the scenario editor's mod sizes").
 - **Consequences:** none without a handler.
+- **Off switch:** no running mod with a handler of the event.
+
+### `selection_card`
+
+- **Where:** `EEUICUnitIconBar::Update` (`src/Empire Earth/User Interface Thread/EEUICUnitIconBar.cpp`), after the
+  icons are filled from the selection (not from a lone transport's cargo): `EEUICUnitIconBar::FoldCards` (ours) asks
+  for each unit entering the selection.
+- **The original's behaviour:** each selected unit has an icon of its own.
+- **What we do:** presentation, a question: the handlers are given the unit (as const), its class, family and category,
+  and the answer so far (the game's -1), in load order. A unit's answer is kept while it stays selected. Units whose
+  answers are the same number, 0 or more, from the same handler (the last whose answer differed from the one it was
+  given) share one card, so two mods' equal numbers never meet; below 0 a unit has a card of its own. See "The icon
+  bar's cards".
+- **Consequences:** none without a handler. With one, the bar shows cards only when some card holds two units or
+  more; the clicks on them send only the messages retail EE and AoC send. Not the simulation's.
+- **Off switch:** no running mod with a handler of the event.
+
+### `selection_card_number`
+
+- **Where:** `EEUICUnitIconBar::Update` (`src/Empire Earth/User Interface Thread/EEUICUnitIconBar.cpp`), once for each
+  card after the units were put on the mods' cards, only when some card holds two units or more.
+- **The original's behaviour:** the bar shows no number.
+- **What we do:** presentation, a question: the handlers are given the card's first unit (as const), the number of
+  its units and the answer so far (the game's: that number when 2 or more, else -1), in load order; the last answer is
+  drawn on the card when it is 0 or more. See "The icon bar's cards".
+- **Consequences:** none without a handler of `selection_card` (nothing is folded, and the question is not asked). Not
+  the simulation's.
+- **Off switch:** no running mod with a handler of the event.
+
+### `production_number`
+
+- **Where:** `EEUIFMGMainGroup::Update` (`src/Empire Earth/User Interface Thread/EEUIFMGMainGroup.cpp`), after the
+  panel's unit's queue is counted, for each production button shown.
+- **The original's behaviour:** a production button shows how many entries of its technology the panel's unit has
+  queued, when not 0 (the unit being made is not in the queue the game counts).
+- **What we do:** presentation, a question: the handlers are given the panel's unit (as const), the button's
+  technology, the count, whether the unit makes the technology now (`mCurrentResearch`, by the game's own
+  `EEIsSameResearch`: a citizen being made may be a female citizen) and the answer so far (the count when above 0,
+  else -1), in load order; the button shows the last answer when it is 0 or more ("0" too). See "A production button
+  shows its number".
+- **Consequences:** none without a handler (the button shows the count as before). Not the simulation's.
 - **Off switch:** no running mod with a handler of the event.
 
 ## Art of Conquest as a mod
@@ -9560,6 +9604,45 @@ nothing else and are gone.
   original's as long as an icon's picture and bars are opaque. While shift collects a selection (the red lines)
   the pieces go icon by icon as in the original.
 - **Off switch:** none.
+
+### The icon bar's cards: a card stands for one or more units (2026-12-10)
+
+- **Code:** `EEUICUnitIconBar`'s constructor, destructor, `CopyData`, `GetUnit`, `GetUnitIDs`, `MouseLButtonUp`,
+  `MouseRButtonUp` and `Update`; `DrawTextA`, `ChangeFont`, `SetSpacing`, `FoldCards`, `GetSelectedUnit`,
+  `GetCardIDs`, `EEUICCardKey` and the members `mCardUnits`, `mNumbers`, `mCopiedNumbers`, `mNumberTexts`,
+  `mCardKeys`, `mIsFolded` (ours) (`EEUICUnitIconBar.cpp`, `EEUICUnitIconBar.h`).
+- **The original's behaviour:** each selected unit has an icon with its health bar; a click selects that unit (Ctrl:
+  every shown unit of its type; Shift collects units for a selection), a right click drops it from the selection. The
+  bar draws no text.
+- **What we do:** an icon is a card standing for one or more units. Without a handler of `selection_card` each card is
+  one unit, and every line runs as before. With one, each unit entering the selection is asked its card, once while it
+  stays selected; the units given the same card share the card of the first of them, which shows its picture and the
+  plain average of their health. When some card holds two units or more the bar shows the cards, spaced as the icons are
+  (`SetSpacing`: Update's lines), and each card's number (`selection_card_number`; the game's, its units when 2 or more)
+  at its top left in the bar's font and colour, as a command button its queue count, clipped to the part of the card the
+  next one leaves (each number's text made by `Update`, on the interface's thread as `ChangeFont` changes them;
+  `CopyData` only sets them). On a card a click selects its units still selected (`EEMSelectTheseUnits`, the Ctrl
+  click's message), Ctrl every unit of the type on every card (each unit tested: a card may hold several types), Shift
+  collects its units still selected, a right click selects the selection without them (`EEMSelectTheseUnits`, in place
+  of `EEMRemoveUnitFromSelectedGroup`, which takes one). A lone transport's cargo is never folded.
+- **Lockstep and retail players:** the clicks send only messages retail EE and AoC send and execute; the cards are the
+  watching player's alone.
+- **Consequences:** none without a handler of `selection_card`.
+- **Off switch:** no running mod with a handler of `selection_card`.
+
+### A production button shows its number (2026-12-10)
+
+- **Code:** `EEUIFMGMainGroup::Update` (`EEUIFMGMainGroup.cpp`); `EEUIFMGStatusButton`'s constructor,
+  `SetCommandButton`, `SetTechButton`, `CopyData` (both games' texts) and the member `mNumber` (ours)
+  (`EEUIFMGStatusButton.cpp`, `EEUIFMGStatusButton.h`).
+- **The original's behaviour:** Update zeroes every production button's count, then counts the panel's unit's queue
+  into them; CopyData prints the count when it is not 0.
+- **What we do:** a button has a number too, -1 (none) wherever the count is zeroed. After the count, each production
+  button's number is its count when not 0, else -1, and, with a handler of `production_number`, the handlers' answer
+  for a shown button. Both CopyData texts print the number when it is 0 or more.
+- **Consequences:** none without a handler: the number is the count where the count is above 0, else none, so the
+  button prints what it printed.
+- **Off switch:** no running mod with a handler of `production_number`.
 
 ### The grab scroll holds the ground (the owner's authorship, 2026-11-24; a setting, off at first, 2026-12-04)
 

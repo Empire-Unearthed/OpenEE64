@@ -56,6 +56,8 @@ public:
     bool mShowCount;                        // +0x149 mAreaEffectStrength != 0 as of the last CopyData
     bool mAvailable;                        // +0x14a
     bool mDrawIcon;                         // +0x14b
+    long mNumber;                           // DEVIATION: ours. The number shown on the button, below 0 none: mCount
+                                            // or production_number's answer (EEUIFMGMainGroup::Update)
 };
 
 // RTTI EEUIEndCinematicModeEvent (vtable 0x44ae68; ??_G 0x271265 after its first user EEModeKeyboardCinematic; ProcessEvent

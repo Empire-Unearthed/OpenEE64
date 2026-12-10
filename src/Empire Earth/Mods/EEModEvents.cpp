@@ -256,6 +256,23 @@ const EEModEvent kModEvents[kModEventCount] = {
      "the map back: a mod asks the player something first (its form: ee.ui.open) and then lets it go on with "
      "ee.ui.create_map() (a native module: EEModResumeEditorCreateMap), which asks the mods after it and makes "
      "the map when none holds it."},
+    {"selection_card", "unit, unit_class, family, category, card -> card",
+     "Presentation, a question, as a unit enters the watched player's selection: which card of the unit bar it "
+     "shares (card: the answer so far, -1) -> a number 0 or more puts it on the card of the units that gave the "
+     "same number (the same handler's), below 0 a card of its own. Asked once while the unit stays selected, so the "
+     "answer may not depend on what changes (its health). A card shows its first unit's picture and its units' "
+     "average health; a click on it selects its units, a right click drops them. Nothing of the game's may change "
+     "here."},
+    {"selection_card_number", "unit, count, number -> number",
+     "Presentation, a question, for each card of the unit bar once the mods' cards hold units together: the number "
+     "shown on the card (unit: its first unit; count: its units; number: the answer so far, count when 2 or more, "
+     "else -1) -> the number, below 0 none. Nothing of the game's may change here."},
+    {"production_number", "unit, technology, queued, making, number -> number",
+     "Presentation, a question, for each production button of the watched player's unit in the panel, as the game "
+     "counts its queue: the number shown on the button (queued: the technology's entries in the unit's queue, the "
+     "one being made not among them; making: whether the unit makes the technology now; number: the answer so far, "
+     "queued when above 0, else -1) -> the number, below 0 none (0 shows \"0\"). Nothing of the game's may change "
+     "here."},
 };
 
 EEModHandler* gModHandlers[kModEventCount];
@@ -928,6 +945,84 @@ bool EEModAskCanConvert(EEComplexUnit* inPriest, EEComplexUnit* inTarget, bool& 
         }
     }
     return theCanConvert;
+}
+
+long EEModAskSelectionCard(const EEComplexUnit* inUnit, long inUnitClass, long inFamily, long inCategory,
+                           unsigned long& outHandlerPlace)
+{
+    EEModScriptCall theCall;
+    EEModGiveUnit(theCall, inUnit);
+    EEModGive(theCall, inUnitClass);
+    EEModGive(theCall, inFamily);
+    EEModGive(theCall, inCategory);
+    theCall.mAnswerKind = EEModScriptCall::kWhole;
+    long theCard = -1;
+    unsigned long thePlace = 0;
+    outHandlerPlace = 0;
+    EEModOutsideSimulation theOutside;
+    for (EEModHandler* theHandler = gModHandlers[kModEventSelectionCard]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        long theAnswer;
+        if (theHandler->mFunction != NULL) {
+            theAnswer = ((EEModSelectionCardFunction)theHandler->mFunction)(inUnit, inUnitClass, inFamily, inCategory,
+                                                                            theCard);
+        } else {
+            theCall.mAnswer = (double)theCard;
+            EEModCallScript(*theHandler, "selection_card", theCall);
+            theAnswer = (long)theCall.mAnswer;
+        }
+        thePlace++;
+        if (theAnswer != theCard)
+            outHandlerPlace = thePlace;
+        theCard = theAnswer;
+    }
+    return theCard;
+}
+
+long EEModAskSelectionCardNumber(const EEComplexUnit* inUnit, long inCount, long inNumber)
+{
+    EEModScriptCall theCall;
+    EEModGiveUnit(theCall, inUnit);
+    EEModGive(theCall, inCount);
+    theCall.mAnswerKind = EEModScriptCall::kWhole;
+    long theNumber = inNumber;
+    EEModOutsideSimulation theOutside;
+    for (EEModHandler* theHandler = gModHandlers[kModEventSelectionCardNumber]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL) {
+            theNumber = ((EEModSelectionCardNumberFunction)theHandler->mFunction)(inUnit, inCount, theNumber);
+        } else {
+            theCall.mAnswer = (double)theNumber;
+            EEModCallScript(*theHandler, "selection_card_number", theCall);
+            theNumber = (long)theCall.mAnswer;
+        }
+    }
+    return theNumber;
+}
+
+long EEModAskProductionNumber(const EEComplexUnit* inUnit, long inTechnology, long inQueued, bool inMaking,
+                              long inNumber)
+{
+    EEModScriptCall theCall;
+    EEModGiveUnit(theCall, inUnit);
+    EEModGive(theCall, inTechnology);
+    EEModGive(theCall, inQueued);
+    EEModGiveYesNo(theCall, inMaking);
+    theCall.mAnswerKind = EEModScriptCall::kWhole;
+    long theNumber = inNumber;
+    EEModOutsideSimulation theOutside;
+    for (EEModHandler* theHandler = gModHandlers[kModEventProductionNumber]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL) {
+            theNumber = ((EEModProductionNumberFunction)theHandler->mFunction)(inUnit, inTechnology, inQueued,
+                                                                               inMaking, theNumber);
+        } else {
+            theCall.mAnswer = (double)theNumber;
+            EEModCallScript(*theHandler, "production_number", theCall);
+            theNumber = (long)theCall.mAnswer;
+        }
+    }
+    return theNumber;
 }
 
 void EEModAnnounceUnitActionChanging(EEComplexUnit* inUnit, long inNewAction)

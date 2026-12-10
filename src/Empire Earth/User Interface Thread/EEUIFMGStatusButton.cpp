@@ -122,6 +122,7 @@ EEUIFMGStatusButton::EEUIFMGStatusButton(UIManager* inManager, const GERectangle
     this->mUnitID = 0;
     this->mTechnology = 0;
     this->mCount = 0;
+    this->mNumber = -1;   // DEVIATION: ours (DEVIATIONS.md, "A production button shows its number")
     this->mButton = 0;
     this->mButtonObject = NULL;
     this->mLastErrorTime = 0;
@@ -326,8 +327,10 @@ long EEUIFMGStatusButton::CopyData()
         this->mAvailable = true;
     } else {
         theNode = gWorld.GetCurrentPlayer()->GetTechTree()->Get(this->mTechnology);
-        if (this->mCount) {
-            sprintf(theString, "%ld", this->mCount);
+        // DEVIATION: the button's number, below 0 none (was mCount, when not 0; DEVIATIONS.md, "A production button
+        // shows its number")
+        if (this->mNumber >= 0) {
+            sprintf(theString, "%ld", this->mNumber);
             this->mBuildQueue->SetText(theString);
             this->mShowCount = true;
         }
@@ -745,6 +748,7 @@ void EEUIFMGStatusButton::SetCommandButton(unsigned long inButton)
 {
     this->ReleaseButton();
     this->mCount = 0;
+    this->mNumber = -1;   // DEVIATION: ours (DEVIATIONS.md, "A production button shows its number")
     this->mIsCommand = true;
     this->mButton = inButton;
     this->mButtonObject = EEButtonObject::Get(inButton);
@@ -758,6 +762,7 @@ void EEUIFMGStatusButton::SetTechButton(long inTechnology, unsigned long inUnitT
     this->ReleaseButton();
     this->mIsCommand = false;
     this->mCount = 0;
+    this->mNumber = -1;   // DEVIATION: ours (DEVIATIONS.md, "A production button shows its number")
     this->mTechnology = inTechnology;
     this->mUnitType = inUnitType;
     this->mUnitID = inUnitID;

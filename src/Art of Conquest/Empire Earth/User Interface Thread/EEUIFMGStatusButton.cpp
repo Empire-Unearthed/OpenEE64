@@ -157,8 +157,10 @@ long EEUIFMGStatusButton::CopyData()
         }
     } else {
         theNode = gWorld.GetCurrentPlayer()->GetTechTree()->Get(this->mTechnology);
-        if (this->mCount) {
-            sprintf(theString, "%ld", this->mCount);
+        // DEVIATION: the button's number, below 0 none (was mCount, when not 0; DEVIATIONS.md, "A production button
+        // shows its number")
+        if (this->mNumber >= 0) {
+            sprintf(theString, "%ld", this->mNumber);
             this->mBuildQueue->SetText(theString);
             this->mShowCount = true;
         }

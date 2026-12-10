@@ -69,6 +69,8 @@
 #include "ee/EEModEvents.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
 
+bool EEIsSameResearch(long inFirst, long inSecond);   // 0x2414d2 (EEFOFindNewTargetNearOldTarget.cpp; Update's numbers)
+
 // FUNCTION: EXE 0x667ec8
 // Creates the main game form's main panel group with its status box, no unit shown
 // DEVIATION (AoC as a mod): Art of Conquest's text, in both games (Empire Earth.exe 0x651678)
@@ -435,6 +437,7 @@ void EEUIFMGMainGroup::Update(EEUnit* inUnit)
 {
     for (unsigned long i = 0x6e; i < 0xce; i++) {
         static_cast<EEUIFMGStatusButton*>(this->mOwner->GetControl(i))->mCount = 0;
+        static_cast<EEUIFMGStatusButton*>(this->mOwner->GetControl(i))->mNumber = -1;   // DEVIATION: ours (below)
         this->mOwner->GetControl(i)->SetDirty(true);
     }
     if (inUnit->GetHitPoints() == 0 && this->mHitPoints != 0)
@@ -476,6 +479,20 @@ void EEUIFMGMainGroup::Update(EEUnit* inUnit)
                     break;
                 }
             }
+        }
+        // DEVIATION: each production button's number is its count, when not 0 (DEVIATIONS.md, "A production button
+        // shows its number"), or the mods' answer
+        for (unsigned long n = 0; n < 0x60; n++) {
+            EEUIFMGStatusButton* theButton = static_cast<EEUIFMGStatusButton*>(this->mOwner->GetControl(n + 0x6e));
+            if (theButton->mIsCommand)
+                continue;
+            theButton->mNumber = theButton->mCount != 0 ? theButton->mCount : -1;
+            // DEVIATION: the hook production_number (ee/EEModEvents.h)
+            if (gModHandlers[kModEventProductionNumber] != NULL && theButton->GetDisplayMode() == kDisplayModeShown)
+                theButton->mNumber = EEModAskProductionNumber(theComplex, theButton->mTechnology, theButton->mCount,
+                                                              EEIsSameResearch(theComplex->mCurrentResearch,
+                                                                               theButton->mTechnology),
+                                                              theButton->mNumber);
         }
         if (theHasTimers)
             this->ShowSpecialButtons(inUnit);

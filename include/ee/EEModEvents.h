@@ -147,6 +147,9 @@ enum EEModEventID {
     kModEventEditorMade,
     kModEventEditorUnitListed,
     kModEventEditorCreateMap,
+    kModEventSelectionCard,
+    kModEventSelectionCardNumber,
+    kModEventProductionNumber,
     kModEventCount
 };
 
@@ -178,10 +181,12 @@ void EEModDropHandlers(const std::string& inModID);
 // Every script's handler dropped (the script states are about to close: Mods/EEModScript.cpp)
 void EEModDropScriptHandlers();
 
-// Whether a handler that is not the simulation's runs on this thread: one of unit_opacity, command_buttons, can_gather, tech_cost,
-// can_afford, can_convert, age_gate or lobby_key_needed (what it writes of the saved property store is refused:
-// ee/EEModProperties.h; a script's handler may use ee.store, ee.machine and ee.net only then, never tech_cost's,
-// can_afford's or can_convert's: Mods/EEModScript.cpp)
+// Whether a handler that is not the simulation's runs on this thread: one of unit_opacity, command_buttons, can_gather,
+// selection_card, selection_card_number, production_number, unit_limit_step, camera_follow_ends, camera_pitch,
+// frame_shown, the scenario editor's events (editor_map_made .. editor_create_map, editor_can_place .. editor_action),
+// tech_cost, can_afford, can_convert, age_gate or lobby_key_needed (what it writes of the saved property store is
+// refused: ee/EEModProperties.h; a script's handler may use ee.store, ee.machine and ee.net only then, never
+// tech_cost's, can_afford's or can_convert's: Mods/EEModScript.cpp)
 bool EEModIsOutsideSimulation();
 // A handler that is not the simulation's counted on this thread while one of these is in scope (left the same way when
 // a handler throws): the events above, and ee.ui's (ee/EEModUI.h)
@@ -337,6 +342,17 @@ typedef void (*EEModGameSavingFunction)();
 typedef void (*EEModTickEndFunction)();
 // (inGated: true, the game's own answer: the technology's age is the player's next one or later)
 typedef bool (*EEModAgeGateFunction)(EETechTreeNode* inTechnology, bool inGated);
+// The unit bar's cards and the production buttons' numbers (presentation). selection_card: inCard the answer so far
+// (-1, the game's: a card of the unit's own); a number 0 or more puts the unit on the card of the units the same
+// handler gave that number. selection_card_number: inUnit the card's first unit, inCount its units, inNumber the answer
+// so far (inCount when 2 or more, else -1: no number). production_number: inUnit the panel's unit, inQueued the entries
+// of inTechnology in its queue (the one being made is not among them), inMaking whether it makes inTechnology now,
+// inNumber the answer so far (inQueued when above 0, else -1: no number)
+typedef long (*EEModSelectionCardFunction)(const EEComplexUnit* inUnit, long inUnitClass, long inFamily,
+                                           long inCategory, long inCard);
+typedef long (*EEModSelectionCardNumberFunction)(const EEComplexUnit* inUnit, long inCount, long inNumber);
+typedef long (*EEModProductionNumberFunction)(const EEComplexUnit* inUnit, long inTechnology, long inQueued,
+                                              bool inMaking, long inNumber);
 
 void EEModAnnounceUnitPlaced(EEUnit* inUnit);
 void EEModAnnounceUnitCompleted(EEComplexUnit* inUnit);
@@ -402,6 +418,14 @@ bool EEModAskEditorCreateMap(EEUIFSEMap* inPanel, long inKind, long inSize);
 // The map the mod inMod held back let go: the mods after it are asked, and the map made when none holds it -> false,
 // logged, when inMod holds none or the editor is not open
 bool EEModResumeEditorCreateMap(const EEMod& inMod);
+// the card of the unit bar the unit shares -> the last answer; outHandlerPlace: the place among the handlers of the
+// last one that changed the answer it was given (0: none did), so that the bar folds on the pair and two handlers'
+// equal answers never meet on one card
+long EEModAskSelectionCard(const EEComplexUnit* inUnit, long inUnitClass, long inFamily, long inCategory,
+                           unsigned long& outHandlerPlace);
+long EEModAskSelectionCardNumber(const EEComplexUnit* inUnit, long inCount, long inNumber);
+long EEModAskProductionNumber(const EEComplexUnit* inUnit, long inTechnology, long inQueued, bool inMaking,
+                              long inNumber);
 // The game's flow. game_started and game_loaded: exactly one of the two for every game that begins (a saved game:
 // game_loaded; a random map, a scenario, a campaign's scenario, the scenario editor's test: game_started), announced
 // where the game's load is over: gLoadingSavedGame, which the game sets for a scenario and a campaign too, is false

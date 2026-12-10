@@ -65,6 +65,7 @@
 #include "ee/EEUICUnitIconBar.h"
 #include "lle/UIAnchor.h"
 #include "ee/EEUIAnchorRules.h"   // DEVIATION: the control group buttons' ids
+#include "ee/EEModEvents.h"   // DEVIATION: the mods' cards (Update)
 
 unsigned long sIconBarUpSound;                  // 0x56458c (sound 0x208)
 unsigned long sIconBarDownSound;                // 0x564590 (sound 0x207)
@@ -96,6 +97,11 @@ EEUICUnitIconBar::EEUICUnitIconBar(UIControlsTable& inTable, const GERectangle& 
     this->mSelecting = false;
     this->mSpacing = 0.0f;
     this->mCopiedSpacing = 0.0f;
+    // DEVIATION: ours (the cards). Their first number's text, in the table's font and colour, as a command button's
+    // queue count (EEUIFMGStatusButton's constructor)
+    this->mIsFolded = false;
+    this->mNumberTexts.push_back(new GEText(inTable.GetFont()));
+    inTable.SetupGEText(this->mNumberTexts[0]);
 }
 
 // DEVIATION: not in the original (live window resize). Sizes one icon for the bar's rectangle: the constructor's
@@ -120,6 +126,15 @@ void EEUICUnitIconBar::SetRectangle(const GERectangle& inRectangle)
     this->SetIconRectangle();
     this->mBackground->ComputeStretchedCoordsAndScale(this->mIconRectangle, this->mIconRectangle,
                                                 this->mBackgroundTextureRectangle, this->GetScreenIndex());
+}
+
+// DEVIATION: not in the original (live window resize). Gives the cards' numbers the bar's new font, as a command
+// button's queue count takes its button's (EEUIFMGStatusButton::ChangeFont)
+void EEUICUnitIconBar::ChangeFont(GEFont* inFont)
+{
+    UIControl::ChangeFont(inFont);
+    for (unsigned long i = 0; i < this->mNumberTexts.size(); i++)
+        this->mNumberTexts[i]->SetFont(inFont);
 }
 
 // DEVIATION: not in the original (DEVIATIONS.md, "The icon bar shows every selected unit"). The layout gives the bar
@@ -150,6 +165,94 @@ void EEUICUnitIconBar::ExtendToGroupButtons()
     }
 }
 
+// DEVIATION: not in the original (DEVIATIONS.md, "The icon bar's cards"). The icons' spacing for inCount icons:
+// Update's lines (DEVIATIONS.md, "The icon bar shows every selected unit"), moved here so that the cards are spaced as
+// the icons are
+void EEUICUnitIconBar::SetSpacing(unsigned long inCount)
+{
+    this->mSpacing = 1.0f;
+    if (inCount > 1) {
+        float theStep = (this->GetRectangle().GetWidth() - this->mIconRectangle.GetWidth()) / (inCount - 1.0f);
+        this->mSpacing = max(0.0f, min(1.0f, (theStep - 1.0f) / this->mIconRectangle.GetWidth()));
+    }
+}
+
+// DEVIATION: not in the original (DEVIATIONS.md, "The icon bar's cards"). Asks each unit entering the selection which
+// card it shares (selection_card; a unit's answer is kept while it stays selected, the others' dropped) and puts the
+// units whose same handler gave the same card on the card of the first of them, which shows that unit's picture and
+// the plain average of the units' health. When some card holds two units or more, the icons become the cards
+// (mIsFolded) and outFirsts gets each card's first unit; else the icons stay the units' own
+void EEUICUnitIconBar::FoldCards(EESelectedGroup* inGroup, std::vector<EEComplexUnit*>& outFirsts)
+{
+    std::map<long, EEUICCardKey> theKeys;
+    std::map<EEUICCardKey, unsigned long> theShared;    // a card by its key
+    std::vector<std::vector<long> > theCards;
+    std::vector<float> theHealth;                       // the card's units' health, added up
+    for (unsigned long i = 0; i < inGroup->GetNumUnits(); i++) {
+        EEComplexUnit* theUnit = inGroup->GetUnit(i);
+        long theID = theUnit->GetUnitID();
+        EEUICCardKey theKey;
+        std::map<long, EEUICCardKey>::iterator theKept = this->mCardKeys.find(theID);
+        if (theKept != this->mCardKeys.end())
+            theKey = theKept->second;
+        else {
+            EEUnitClass* theClass = theUnit->GetUnitClass();
+            theKey.mKey = EEModAskSelectionCard(theUnit, (long)theClass->mUnitType, (long)theClass->mFamily,
+                                                (long)theClass->GetCategory(), theKey.mHandlerPlace);
+        }
+        theKeys[theID] = theKey;
+        unsigned long theCard = theCards.size();
+        if (theKey.mKey >= 0) {
+            std::map<EEUICCardKey, unsigned long>::iterator theFound = theShared.find(theKey);
+            if (theFound != theShared.end())
+                theCard = theFound->second;
+            else
+                theShared[theKey] = theCard;
+        }
+        if (theCard == theCards.size()) {
+            theCards.push_back(std::vector<long>());
+            theHealth.push_back(0.0f);
+            outFirsts.push_back(theUnit);
+        }
+        theCards[theCard].push_back(theID);
+        theHealth[theCard] += (float)theUnit->GetHitPoints() / (float)theUnit->mStats->mMaxHitPoints;
+    }
+    this->mCardKeys.swap(theKeys);
+    if (theCards.size() == inGroup->GetNumUnits()) {
+        outFirsts.clear();
+        return;
+    }
+    this->mButtons.clear();
+    this->mHealth.clear();
+    for (unsigned long i = 0; i < theCards.size(); i++) {
+        this->mButtons.push_back(outFirsts[i]->mStats->mButton);
+        this->mHealth.push_back(theHealth[i] / theCards[i].size());
+    }
+    this->mCardUnits.swap(theCards);
+    this->mIsFolded = true;
+}
+
+// DEVIATION: not in the original (DEVIATIONS.md, "The icon bar's cards"). The selected unit of an id, NULL for none
+EEComplexUnit* EEUICUnitIconBar::GetSelectedUnit(long inID)
+{
+    EESelectedGroup* theGroup = gWorld.GetCurrentPlayer()->mSelectedGroup;
+    for (unsigned long i = 0; i < theGroup->GetNumUnits(); i++) {
+        if ((long)theGroup->GetUnit(i)->GetUnitID() == inID)
+            return theGroup->GetUnit(i);
+    }
+    return NULL;
+}
+
+// DEVIATION: not in the original (DEVIATIONS.md, "The icon bar's cards"). Adds the ids of a card's units that are
+// still selected
+void EEUICUnitIconBar::GetCardIDs(unsigned long inCard, std::vector<long>& outIDs)
+{
+    for (unsigned long i = 0; i < this->mCardUnits[inCard].size(); i++) {
+        if (this->GetSelectedUnit(this->mCardUnits[inCard][i]) != NULL)
+            outIDs.push_back(this->mCardUnits[inCard][i]);
+    }
+}
+
 // SYNTHETIC: EXE 0x65a178
 // (the scalar deleting destructor, emitted with the vtable; slot EEUICUnitIconBar+0x0)
 
@@ -168,6 +271,8 @@ EEUICUnitIconBar::~EEUICUnitIconBar()
     for (std::vector<EEButtonObject*>::iterator theIterator = this->mCopiedButtons.begin();
          theIterator != this->mCopiedButtons.end(); theIterator++)
         (*theIterator)->Release();
+    for (unsigned long i = 0; i < this->mNumberTexts.size(); i++)   // DEVIATION: ours (the cards' numbers)
+        delete this->mNumberTexts[i];
 }
 
 // FUNCTION: EXE 0x65a258
@@ -190,6 +295,16 @@ long EEUICUnitIconBar::CopyData()
         this->mCopiedSelectIcons.push_back(*theIcon);
     this->mCopiedSpacing = this->mSpacing;
     this->mCopiedIconRectangle = this->mIconRectangle;
+    // DEVIATION: the cards' numbers (DEVIATIONS.md, "The icon bar's cards"), each in a text of its own (Update made
+    // them)
+    this->mCopiedNumbers = this->mNumbers;
+    for (unsigned long i = 0; i < this->mCopiedNumbers.size(); i++) {
+        if (this->mCopiedNumbers[i] < 0)
+            continue;
+        UWideString theString;
+        sprintf(theString, "%ld", this->mCopiedNumbers[i]);
+        this->mNumberTexts[i]->SetText(theString);
+    }
     return UIControl::CopyData();
 }
 
@@ -315,6 +430,29 @@ long EEUICUnitIconBar::DrawPolygons()
     return theResult;
 }
 
+// DEVIATION: not in the original (DEVIATIONS.md, "The icon bar's cards"). Draws each card's number, when it has one,
+// at the card's top left as a command button draws its queue count (EEUIFMGStatusButton::DrawTextA), clipped to the
+// part of the card the next one leaves
+long EEUICUnitIconBar::DrawTextA()
+{
+    float theStep = this->mCopiedIconRectangle.GetWidth() * this->mCopiedSpacing + 1.0f;
+    GERectangle theCard = this->GetCopiedDrawRectangle();
+    theCard.SetBottom(theCard.GetTop() + this->mCopiedIconRectangle.GetHeight());
+    for (unsigned long i = 0; i < this->mCopiedNumbers.size(); i++) {
+        if (this->mCopiedNumbers[i] < 0)
+            continue;
+        float theLeft = this->GetCopiedDrawRectangle().GetLeft() + theStep * i;
+        theCard.SetLeft(theLeft);
+        if (i + 1 < this->mCopiedNumbers.size())
+            theCard.SetRight(theLeft + min(theStep, this->mCopiedIconRectangle.GetWidth()));
+        else
+            theCard.SetRight(theLeft + this->mCopiedIconRectangle.GetWidth());
+        this->mNumberTexts[i]->SetLocation(theLeft + 3.0f, theCard.GetTop() + 1.0f);
+        this->GetForm()->DrawClippedText(theCard, this->mNumberTexts[i], this);
+    }
+    return UIControl::DrawTextA();
+}
+
 // FUNCTION: EXE 0x65a954
 // Returns the unit of an icon: a cargo unit of the selected transport, or a selected unit; NULL for kNoIcon
 EEComplexUnit* EEUICUnitIconBar::GetUnit(unsigned long inIndex)
@@ -322,6 +460,13 @@ EEComplexUnit* EEUICUnitIconBar::GetUnit(unsigned long inIndex)
     EEComplexUnit* theResult = NULL;
     EEPlayer* thePlayer = gWorld.GetCurrentPlayer();
     EESelectedGroup* theGroup = thePlayer->mSelectedGroup;
+    // DEVIATION: a card of the mods' (DEVIATIONS.md, "The icon bar's cards"): its first unit still selected
+    if (this->mIsFolded) {
+        std::vector<long> theIDs;
+        if (inIndex < this->mCardUnits.size())
+            this->GetCardIDs(inIndex, theIDs);
+        return theIDs.empty() ? NULL : this->GetSelectedUnit(theIDs[0]);
+    }
     if (inIndex != (unsigned long)kNoIcon && theGroup && theGroup->GetNumUnits() > 0) {
         EEComplexUnit* theFirst = theGroup->GetUnit(0);
         if (this->mShowCargo && inIndex < theFirst->GetNumCargoUnits())
@@ -357,6 +502,18 @@ long EEUICUnitIconBar::GetIconIndex()
 // Collects the ids of the listed units of a type
 void EEUICUnitIconBar::GetUnitIDs(unsigned long inType, std::vector<long>& outIDs)
 {
+    // DEVIATION: on the mods' cards (DEVIATIONS.md, "The icon bar's cards") each unit of every card is tested, not
+    // each card's first: a mod may put units of several types on one card
+    if (this->mIsFolded) {
+        for (unsigned long i = 0; i < this->mCardUnits.size(); i++) {
+            for (unsigned long k = 0; k < this->mCardUnits[i].size(); k++) {
+                EEComplexUnit* theUnit = this->GetSelectedUnit(this->mCardUnits[i][k]);
+                if (theUnit && theUnit->GetUnitClass()->mUnitType == inType)
+                    outIDs.push_back(theUnit->GetUnitID());
+            }
+        }
+        return;
+    }
     for (unsigned long i = 0; i < this->mButtons.size(); i++) {
         EEComplexUnit* theUnit = this->GetUnit(i);
         if (theUnit && theUnit->GetUnitClass()->mUnitType == inType)
@@ -387,12 +544,23 @@ long EEUICUnitIconBar::MouseLButtonUp()
                     gSoundManager->Play(sIconBarDownSound, 1.0f, 0.0f, 1.0f, false, NULL);
                     gCommunications->ProcessLocalUserInput(theMessage, kSlotNone);
                 } else if (!this->mSelecting && !UIControl::ShiftKeyPressed()) {
-                    theMessage = new EEMSelectUnit(theUnit->GetUnitID());
+                    // DEVIATION: a card of the mods' (DEVIATIONS.md, "The icon bar's cards") selects its units still
+                    // selected, as the Ctrl click's message does
+                    if (this->mIsFolded) {
+                        this->GetCardIDs(theIndex, theIDs);
+                        theMessage = new EEMSelectTheseUnits(theIDs);
+                    } else
+                        theMessage = new EEMSelectUnit(theUnit->GetUnitID());
                     gSoundManager->Play(sIconBarDownSound, 1.0f, 0.0f, 1.0f, false, NULL);
                     gCommunications->ProcessLocalUserInput(theMessage, kSlotNone);
                 } else {
                     this->mSelecting = true;
-                    this->mSelectIDs.push_back(theUnit->GetUnitID());
+                    // DEVIATION: a card of the mods' (DEVIATIONS.md, "The icon bar's cards") collects its units still
+                    // selected
+                    if (this->mIsFolded)
+                        this->GetCardIDs(theIndex, this->mSelectIDs);
+                    else
+                        this->mSelectIDs.push_back(theUnit->GetUnitID());
                     this->mSelectIcons.push_back(theIndex);
                     gSoundManager->Play(sIconBarUpSound, 1.0f, 0.0f, 1.0f, false, NULL);
                     this->SetDirty(true);
@@ -454,9 +622,24 @@ long EEUICUnitIconBar::MouseLButtonDown()
 long EEUICUnitIconBar::MouseRButtonUp()
 {
     if (this->GetRectangle().Contains(this->GetMouseLocation())) {
-        EEComplexUnit* theUnit = this->GetUnit(this->GetIconIndex());
+        long theIndex = this->GetIconIndex();   // DEVIATION: kept for a card (below)
+        EEComplexUnit* theUnit = this->GetUnit(theIndex);
         if (theUnit && !this->mShowCargo) {
-            gCommunications->ProcessLocalUserInput(new EEMRemoveUnitFromSelectedGroup(theUnit->GetUnitID()), kSlotNone);
+            // DEVIATION: a card of the mods' (DEVIATIONS.md, "The icon bar's cards") leaves the selection with all its
+            // units: the selection without them is selected (EEMRemoveUnitFromSelectedGroup takes one)
+            if (this->mIsFolded) {
+                EESelectedGroup* theGroup = gWorld.GetCurrentPlayer()->mSelectedGroup;
+                const std::vector<long>& theCard = this->mCardUnits[theIndex];
+                std::vector<long> theIDs;
+                for (unsigned long i = 0; i < theGroup->GetNumUnits(); i++) {
+                    long theID = theGroup->GetUnit(i)->GetUnitID();
+                    if (std::find(theCard.begin(), theCard.end(), theID) == theCard.end())
+                        theIDs.push_back(theID);
+                }
+                gCommunications->ProcessLocalUserInput(new EEMSelectTheseUnits(theIDs), kSlotNone);
+            } else
+                gCommunications->ProcessLocalUserInput(new EEMRemoveUnitFromSelectedGroup(theUnit->GetUnitID()),
+                                                       kSlotNone);
             gSoundManager->Play(sIconBarDownSound, 1.0f, 0.0f, 1.0f, false, NULL);
         } else if (this->mShowCargo && theUnit) {
             EEComplexUnit* theTransport = gWorld.GetCurrentPlayer()->mSelectedGroup->GetUnit(0);
@@ -518,16 +701,15 @@ void EEUICUnitIconBar::Update()
     else
         theCount = theGroup->GetNumUnits();
     this->ExtendToGroupButtons();
-    this->mSpacing = 1.0f;
-    if (theCount > 1) {
-        float theStep = (this->GetRectangle().GetWidth() - this->mIconRectangle.GetWidth()) / (theCount - 1.0f);
-        this->mSpacing = max(0.0f, min(1.0f, (theStep - 1.0f) / this->mIconRectangle.GetWidth()));
-    }
+    this->SetSpacing(theCount);   // DEVIATION: the spacing's lines, moved there for the cards
     this->mButtons.clear();
     this->mHealth.clear();
     this->mSelectIDs.clear();
     this->mSelectIcons.clear();
     this->mShowCargo = false;
+    this->mCardUnits.clear();   // DEVIATION: ours (the cards)
+    this->mNumbers.clear();
+    this->mIsFolded = false;
     for (i = 0; i < theGroup->GetNumUnits(); i++) {
         theUnit = theGroup->GetUnit(i);
         if (theGroup->GetNumUnits() == 1 && theUnit->GetNumCargoUnits() != 0) {
@@ -541,6 +723,30 @@ void EEUICUnitIconBar::Update()
         } else {
             this->mButtons.push_back(theUnit->mStats->mButton);
             this->mHealth.push_back((float)theUnit->GetHitPoints() / (float)theUnit->mStats->mMaxHitPoints);
+        }
+    }
+    // DEVIATION: the hook selection_card (ee/EEModEvents.h): the mods may put the selected units on cards
+    // (DEVIATIONS.md, "The icon bar's cards")
+    std::vector<EEComplexUnit*> theFirsts;
+    if (gModHandlers[kModEventSelectionCard] != NULL && !this->mShowCargo)
+        this->FoldCards(theGroup, theFirsts);
+    else
+        this->mCardKeys.clear();
+    if (this->mIsFolded) {
+        this->SetSpacing(this->mButtons.size());
+        for (i = 0; i < this->mCardUnits.size(); i++) {
+            long theUnits = (long)this->mCardUnits[i].size();
+            long theNumber = theUnits >= 2 ? theUnits : -1;
+            // DEVIATION: the hook selection_card_number (ee/EEModEvents.h)
+            if (gModHandlers[kModEventSelectionCardNumber] != NULL)
+                theNumber = EEModAskSelectionCardNumber(theFirsts[i], theUnits, theNumber);
+            this->mNumbers.push_back(theNumber);
+        }
+        // (a text for each card's number, made on this thread as ChangeFont changes them: CopyData only sets them)
+        while (this->mNumberTexts.size() < this->mNumbers.size()) {
+            GEText* theText = new GEText(this->mNumberTexts[0]->GetFont());
+            *theText = *this->mNumberTexts[0];
+            this->mNumberTexts.push_back(theText);
         }
     }
     this->SetDirty(true);
