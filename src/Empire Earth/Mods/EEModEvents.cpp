@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <string.h>
 
+#include <set>
 #include <string>
 
 #include "lle/LowLevelEngine.h"
@@ -52,6 +53,7 @@
 #include "ee/EEWorld.h"
 #include "ee/EmpireEarth.h"
 #include "ee/EEUIManager.h"
+#include "ee/EECivilizationManager.h"
 #include "ee/EEModCivilizations.h"
 #include "ee/EEModCommands.h"
 #include "ee/EEModEvents.h"
@@ -196,7 +198,7 @@ const EEModEvent kModEvents[kModEventCount] = {
      "The scenario editor's map tab was built, with every other tab. A mod adds its controls here: in a row of the "
      "tab's band above the bottom panel, which grows up by its rows (EEUIFScenarioEditor::AddBandRow and "
      "FlowInBandRow, a script's ee.ui.editor_row and editor_control), or beside one of the tab's controls "
-     "(AddBeside, editor_control's beside) and its random map sizes (EEUIFSEMap::AddModMapSize, a script's ee.ui.editor_map_size: the game's generator makes them). The mods' turns follow the load order; a script's declarations "
+     "(AddBeside, editor_control's beside). The mods' turns follow the load order; a script's declarations "
      "are made in its mod's turn, before the mod's handlers. Rows, places and controls are given only in these "
      "made events."},
     {"editor_map_closed", "",
@@ -273,6 +275,27 @@ const EEModEvent kModEvents[kModEventCount] = {
      "one being made not among them; making: whether the unit makes the technology now; number: the answer so far, "
      "queued when above 0, else -1) -> the number, below 0 none (0 shows \"0\"). Nothing of the game's may change "
      "here."},
+    {"command_marker", "unit, command, shown -> shown",
+     "A question, as a group order's markers are made on the goals its units queued: whether the unit's goal shows "
+     "a marker (command: 0 move, 1 attack, 2 target, 3 unload; shown: the answer so far, the game's: the units of "
+     "the first 15 slots of a group in no formation, of the first 20 in the five ranked formations, about 20 spread "
+     "through the group in the other two) -> true or false. The markers are effects every machine makes, the "
+     "watching player's alone drawing them, so the answer is the simulation's: the same on every machine (a "
+     "setting of the Mods page, not this machine's). An unload shows 10 markers at most."},
+    {"unit_limit_step", "limit, step -> step",
+     "A question, as the game's set-up screens list the unit limits from world value #26's least to its most: the "
+     "step from a limit to the next one listed (step: the answer so far, the game's 50) -> the step, 1 or more (a "
+     "smaller answer is refused, logged). Asked many times for each list, outside the simulation. The players of a "
+     "game list the same limits only when the answer comes from the mods' data or the Mods page's settings alike."},
+    {"can_buy_civ_attribute", "player, civ_attribute, can_buy -> can_buy",
+     "A question, as a civilization's upgrade is bought for a player in a game: a new game's civilization (the "
+     "player's, a computer player's, a campaign's kept one), and in Art of Conquest's game an upgrade granted by "
+     "adaptation as a town is taken (civ_attribute: the upgrade's category, its row of the civ_attribute table; "
+     "can_buy: the answer so far, true) -> false passes it over: not paid, recorded or applied, and the "
+     "civilization's other upgrades are bought still. A refused adaptation grants nothing, though its message says "
+     "it was acquired, and it picks a refused power again at the next town (the first the other player has): "
+     "refuse by category. A saved game applies again only what was bought; the scenario editor is not asked. "
+     "ee.game.kind tells a random map from a scenario or a campaign."},
 };
 
 EEModHandler* gModHandlers[kModEventCount];
@@ -327,8 +350,7 @@ const EEModEvent* EEModFindEvent(const char* inName)
     return NULL;
 }
 
-// A mod's place in the load order -> past the last when it is not running
-static unsigned long EEModLoadPlace(const std::string& inModID)
+unsigned long EEModLoadPlace(const std::string& inModID)
 {
     unsigned long i;
     for (i = 0; i < gModManager.GetActiveCount(); i++) {
@@ -1025,6 +1047,79 @@ long EEModAskProductionNumber(const EEComplexUnit* inUnit, long inTechnology, lo
     return theNumber;
 }
 
+bool EEModAskCommandMarker(EEComplexUnit* inUnit, long inCommand, bool inShown)
+{
+    EEModScriptCall theCall;
+    EEModGiveUnit(theCall, inUnit);
+    EEModGive(theCall, inCommand);
+    theCall.mAnswerKind = EEModScriptCall::kYesNo;
+    bool theShown = inShown;
+    for (EEModHandler* theHandler = gModHandlers[kModEventCommandMarker]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL) {
+            theShown = ((EEModCommandMarkerFunction)theHandler->mFunction)(inUnit, inCommand, theShown);
+        } else {
+            theCall.mAnswer = theShown ? 1.0 : 0.0;
+            EEModCallScript(*theHandler, "command_marker", theCall);
+            theShown = theCall.mAnswer != 0.0;
+        }
+    }
+    return theShown;
+}
+
+// The mods whose handler of unit_limit_step answered a step below 1, logged
+static std::set<std::string> sUnitLimitStepRefused;
+
+long EEModAskUnitLimitStep(long inLimit, long inStep)
+{
+    EEModScriptCall theCall;
+    EEModGive(theCall, inLimit);
+    theCall.mAnswerKind = EEModScriptCall::kWhole;
+    long theStep = inStep;
+    EEModOutsideSimulation theOutside;
+    for (EEModHandler* theHandler = gModHandlers[kModEventUnitLimitStep]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        long theAnswer;
+        if (theHandler->mFunction != NULL) {
+            theAnswer = ((EEModUnitLimitStepFunction)theHandler->mFunction)(inLimit, theStep);
+        } else {
+            theCall.mAnswer = (double)theStep;
+            EEModCallScript(*theHandler, "unit_limit_step", theCall);
+            theAnswer = (long)theCall.mAnswer;
+        }
+        // (a step below 1 would list one limit for ever. Logged once for each mod: a list asks again and again)
+        if (theAnswer >= 1)
+            theStep = theAnswer;
+        else if (sUnitLimitStepRefused.insert(theHandler->mModID).second)
+            gModManager.Log("%s: its handler of unit_limit_step failed: it answered the step %ld (1 or more)",
+                            theHandler->mModID.c_str(), theAnswer);
+    }
+    return theStep;
+}
+
+bool EEModAskCanBuyCivAttribute(long inPlayer, long inAttribute, bool inCanBuy)
+{
+    unsigned long theCategory;
+    unsigned long theLevel;
+    gCivilizationManager.SplitAttribute((unsigned short)inAttribute, &theCategory, &theLevel);
+    EEModScriptCall theCall;
+    EEModGive(theCall, inPlayer);
+    EEModGive(theCall, (long)theCategory);
+    theCall.mAnswerKind = EEModScriptCall::kYesNo;
+    bool theCanBuy = inCanBuy;
+    for (EEModHandler* theHandler = gModHandlers[kModEventCanBuyCivAttribute]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL) {
+            theCanBuy = ((EEModCanBuyCivAttributeFunction)theHandler->mFunction)(inPlayer, inAttribute, theCanBuy);
+        } else {
+            theCall.mAnswer = theCanBuy ? 1.0 : 0.0;
+            EEModCallScript(*theHandler, "can_buy_civ_attribute", theCall);
+            theCanBuy = theCall.mAnswer != 0.0;
+        }
+    }
+    return theCanBuy;
+}
+
 void EEModAnnounceUnitActionChanging(EEComplexUnit* inUnit, long inNewAction)
 {
     if (gLoadingSavedGame)
@@ -1045,9 +1140,8 @@ void EEModAnnounceUnitActionChanging(EEComplexUnit* inUnit, long inNewAction)
 
 // ---- the game's flow
 
-// Whether the scenario editor has its world open to edit it: no game runs (its test of a scenario is a game: the game
-// screen is up then)
-static bool EEModIsEditingScenario()
+// (its test of a scenario is a game: the game screen is up then)
+bool EEModIsEditingScenario()
 {
     return EEModIsInScenarioEditor() && !gWorld.mGameScreenActive;
 }

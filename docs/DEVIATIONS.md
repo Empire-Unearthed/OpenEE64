@@ -1754,10 +1754,10 @@ do the running mods that require it.
 - **The original's behaviour:** the scenario editor's form builds its controls, the seven tabs' among them, and is
   done.
 - **What we do:** the running mods are walked in load order (`EEModAnnounceEditorMapMade`, `Mods/EEModEvents.cpp`):
-  for each mod, the rows, map sizes and controls its scripts declared for the map tab are made
-  (`ee.ui.editor_row`, `editor_map_size`, `editor_control`: `EEModUIMakeEditorTab`), then its handlers are called with
-  the tab, the editor and the next control index. A mod gives rows of the tab's band, places in them or beside a
-  control, its controls and its map sizes only in these made events (the editor refuses and logs them at another
+  for each mod, the rows and controls its scripts declared for the map tab are made
+  (`ee.ui.editor_row`, `editor_control`: `EEModUIMakeEditorTab`), then its handlers are called with the tab, the
+  editor and the next control index. A mod gives rows of the tab's band, places in them or beside a control and its
+  controls only in these made events (the editor refuses and logs them at another
   time). The mods' controls come after every control of the editor's own, whose indices, anchors and order stay the
   original's. A mod's control whose index is past the form's 1000 control slots is refused and logged.
 - **Consequences:** none without a mod (no call: the test also asks `EEModUIHasEditorDeclarations`).
@@ -1878,9 +1878,9 @@ do the running mods that require it.
 - **What we do:** the handlers are asked in load order given the kind (0 blank, 1 random, 2 random with the typed
   seed) and the size list's line; the first that answers false holds the map back, and nothing is made. That mod lets
   it go later (`EEModResumeEditorCreateMap`, a script's `ee.ui.create_map()`): the map tab's `CreateMap` runs again
-  and the mods after it are asked, so the map is made once, when none holds it. A size a mod appended to the list
-  (`EEUIFSEMap::AddModMapSize`) is made by the game's own generator at the mod's sides (see "The game options' map
-  sides include the scenario editor's mod sizes").
+  and the mods after it are asked, so the map is made once, when none holds it. A size past the game's six is a mod's
+  (`ee/EEModMapSizes.h`), made by the game's own generator at the mod's sides (see "Map sizes past Gigantic: the
+  mods' sizes in every list").
 - **Consequences:** none without a handler.
 - **Off switch:** no running mod with a handler of the event.
 
@@ -1923,6 +1923,62 @@ do the running mods that require it.
   else -1), in load order; the button shows the last answer when it is 0 or more ("0" too). See "A production button
   shows its number".
 - **Consequences:** none without a handler (the button shows the count as before). Not the simulation's.
+- **Off switch:** no running mod with a handler of the event.
+
+### `command_marker`
+
+- **Where:** `EESendGroupCommand` (`src/Empire Earth/Communications/EEClient.cpp`), the filter of the group's units
+  at the top of its loop.
+- **The original's behaviour:** a group order's markers (move, attack, target, unload) are made on the goals of some
+  of its units only: those of the first 15 formation slots in no formation, of the first 20 in the five ranked
+  formations, about 20 spread through the group in the two loose ones (every n-th); an unload shows 10 at most.
+- **What we do:** a question: the filter's answer for each unit is given, with the unit and the order (0 move,
+  1 attack, 2 target, 3 unload), to the running mods' handlers in load order, each the answer of the one before; a
+  unit whose last answer is false shows none. The unload's 10 stay. The markers are effects every machine makes (the
+  function runs from executed messages and the groups' plans; `mIsLocalOnly` only hides them from the other
+  players), so the handlers are the simulation's: their answer is the same on every machine.
+- **Consequences:** none without a handler (one test for each unit of the group).
+- **Off switch:** no running mod with a handler of the event.
+
+### `unit_limit_step`
+
+- **Where:** `EENextUnitLimit` (ours, `src/Empire Earth/Empire Earth/EEGameOptionChoices.cpp`), from which the list
+  of unit limits of the set-up screen, the lobby and the online lobby walks (`EEGetGameOptionChoiceCount`,
+  `EEGetGameOptionChoiceValue`).
+- **The original's behaviour:** the unit limits listed are world value #26's least to its most in steps of 50 (the
+  list is ours: "The online lobby offers the game options' choices as the game's set-up screen does").
+- **What we do:** the list walks from the least while not past the most, each step 50 or the running mods' handlers'
+  answer (given the limit and the answer so far, in load order; an answer below 1 is refused, logged once for each mod;
+  a step past the most ends the list). Without a handler the walk lists what the formula listed. A list's entry is found
+  by walking it again, so a list asks the question many times (about the square of its length to find one value): the
+  menus' cost, never the simulation's (`EEGameOptions::operator=` tests the limit against world value #26 alone). The
+  handlers are not the simulation's; the players of a game list the same limits only when the answer comes from the
+  mods' data or the Mods page's settings alike.
+- **Consequences:** none without a handler. Not the simulation's.
+- **Off switch:** no running mod with a handler of the event.
+
+### `can_buy_civ_attribute`
+
+- **Where:** `EECivilization::Buy` (`src/Empire Earth/Empire Earth/EECivilization.cpp`), at its start, when it buys (not
+  when a saved game's list is applied again) and the scenario editor does not edit its world. Its buying callers: a new
+  game's civilization (`AddUpgrades` from the message `EEMCivUpgradesPurchased`, and `EEApplyCivilizationFile` for a
+  computer player's, a campaign's kept one, and the editor's players), and Art of Conquest's adaptation
+  (`EEConvertUnit`, a town taken: a civilization power the other player has, else one of its upgrades at random).
+- **The original's behaviour:** an upgrade bought for a player is paid from the civilization's points, recorded in
+  its purchased list and applied; `AddUpgrades` stops at the first that cannot be paid.
+- **What we do:** a question: the running mods' handlers are given the player, the upgrade (a script's: its category,
+  its row of the civ_attribute table; a native module's: the upgrade itself, which `SplitAttribute` parts into its
+  category and level) and the answer so far (true), in load order. A last answer of false passes the upgrade over: it is
+  not paid, recorded or applied, and `Buy` answers true so that the list goes on. A refused power is in no purchased
+  list, so Art of Conquest's `HasPower` answers no for it, and a saved game applies again only what was bought.
+  `EEApplyCivilizationFile` and adaptation raise the points' maximum by the cost before `Buy`; a refusal leaves it
+  raised. Adaptation's caller does not see the refusal: it still shows its message, and a refused power, the first the
+  other player has, is picked again at the next town (a handler refuses by category). While the scenario editor edits
+  its world nothing is asked: no game runs there, and the scenario keeps its players' civilizations whole. A script
+  tells the kind of game by `ee.game.kind` ("random_map", "scenario", "campaign": `EEModGetGameKind`, from the world's
+  copy of the game options, set by `EEWorld::StartGame` before the players' civilizations are made, the same on every
+  machine and saved with the game).
+- **Consequences:** none without a handler.
 - **Off switch:** no running mod with a handler of the event.
 
 ## Art of Conquest as a mod
@@ -5734,7 +5790,9 @@ the include of `ee/EEModOverride.h` are the only changes to its unit (the functi
 running its slot holds that text: one indirect jump, and the body no longer put into its callers). The kinds are chosen
 by what the game's own text writes: a function that writes anything the simulation reads is marked simulation, also
 where Age of AI's own use of it only shows something. Where Age of AI acts at one call of a function that has others, it
-tells the call by its override of the caller, which is marked too (here or in the ledger above). 84 functions:
+tells the call by its override of the caller, which is marked too (here or in the ledger above). 83 functions
+(`EEGameOptions::GetMapDimensions`, opened for Age of AI's three map sizes, is no longer: the mods' sizes are a
+registry since 2026-12-10, "Map sizes past Gigantic: the mods' sizes in every list"):
 
 - `EEAIGPGModifierLandAttackSubGroupRoutePlanner::GetCost` (`src/Empire Earth/AI
   Thread/EEAIAStarBoundedPathGoalModifiers.cpp`, Empire Earth.exe 0x4141e8; marked ai): Age of AI takes the game's
@@ -5918,9 +5976,9 @@ tells the call by its override of the caller, which is marked too (here or in th
   applied by the category another mod registers (`mApplyLevel`), which this mod cannot refuse from outside.
 - `EESendGroupCommand` (`src/Empire Earth/Communications/EEClient.cpp`, Empire Earth.exe 0x4b12a2; marked simulation):
   Age of AI spreads the transports of an unload order to their own tiles, then lets the game show the order's command
-  markers. No general form carries it: the event list has none for a group order or its markers, and the function is a
-  free function the group's and the messages' texts call directly (the unload command 0xbb at
-  `EEActiveGroup.cpp`:634), so no registered class stands there.
+  markers. No general form carries it: the event list has one for the markers (`command_marker`, since 2026-12-10)
+  but none for the group order, and the function is a free function the group's and the messages' texts call
+  directly (the unload command 0xbb at `EEActiveGroup.cpp`:634), so no registered class stands there.
 - `EEMGameSpeed::Execute` (`src/Empire Earth/Communications/EEMessage.cpp`, Empire Earth.exe 0x4b6bd4; marked
   simulation): Age of AI turns a requested speed above 2.5 into 2.5 and a step multiplier of its own (it rewrites the
   message's `mSpeed`), runs the function underneath and shows the speed in a chat line. No general form carries it:
@@ -5962,10 +6020,6 @@ tells the call by its override of the caller, which is marked too (here or in th
   place of the game's choice among its three tables by difficulty and by which side is human. No general form
   carries it: the choice of table is code inside the function, read by every caller (hits, the computer player's
   estimates, the target searches), and an event on damage dealt sees direct hits only.
-- `EEGameOptions::GetMapDimensions` (`src/Empire Earth/Empire Earth/EEGameOptions.cpp`, Empire Earth.exe 0x524e1f;
-  marked simulation): Age of AI answers the map's width and height itself for its three extra map sizes (6: 300, 7:
-  400, 8: 500 tiles) and leaves every other size to the game's function. No general form carries it: the sizes are
-  the cases of a switch in the function (0 x 0 for an unknown size), not rows of a table a mod could add to.
 - `EEFormation::Arrange` (`src/Empire Earth/Formations/EEFormation.cpp`, Empire Earth.exe 0x4d7e0b; marked
   simulation): after the game has filled the group's slots, Age of AI lays the whole formation out again from each
   unit's own size and rank and rewrites every slot's position and heading, and keeps the slots and the group for its
@@ -9818,16 +9872,40 @@ nothing else and are gone.
   click beside them; the camera stays while the player moves the caret with the arrows.
 - **Off switch:** none.
 
-### The game options' map sides include the scenario editor's mod sizes (2026-12-10)
+### Map sizes past Gigantic: the mods' sizes in every list (2026-12-10)
 
-- **Code:** `EEGameOptions::GetMapDimensions` (`EEGameOptions.cpp`); `EEUIFSEMap::AddModMapSize`, `IsModMapSize`,
-  `EESEGetModMapDimensions` (ours) (`EEUIFSEMap.cpp`; declared in `ee/EEScenarioEditorIDs.h`).
-- **The original's behaviour:** the six map sizes give their sides (42 to 220 tiles); any other size gives 0 x 0.
-- **What we do:** a size past the six that a mod appended to the scenario editor's size list, while the editor is
-  open, gives the sides the mod gave it (42 to 220 tiles each, what the random map generator's size classes take).
-- **Consequences:** none without a mod's size. A mod that overrides the function (it is opened for override) answers
-  for itself.
-- **Off switch:** no mod size.
+- **Code:** `EEGameOptions::GetMapDimensions` and `EEGameOptions::operator=` (`EEGameOptions.cpp`);
+  `EERandomMap::InitializeValues` (`src/Empire Earth/Random Map/EERandomMap.cpp` and Art of Conquest's text);
+  `LobbyOpen` and `LobbyShowGameOptions` (`src/Empire Earth/UI Events/EEUIELobbyEvents.cpp`); the scenario editor's
+  map tab, `EEUIFSEMap`'s constructor (`EEUIFSEMap.cpp`); the online lobby's join (`EELobbyFillGameOptions`,
+  `EELobbyInterface.cpp`), its option limits (`EELobbyInitOptionTypes`, `EELobbyGame.cpp`), its choices
+  (`EELobbyGetOptionChoice`, `EELobbyMisc.cpp`) and its box (`EELobbyGameOptionsCtrl::InitComponent`); the list
+  `kEEChoiceMapSize` (ours, `ee/EEGameOptionChoices.h`); the registry (ours, `ee/EEModMapSizes.h`,
+  `Mods/EEModMapSizes.cpp`), a script's `ee.map_size` and a native module's `EEModHost::mAddMapSize`; gone, the
+  scenario editor's own mod sizes (`ee.ui.editor_map_size`, `EEUIFSEMap::AddModMapSize`, `IsModMapSize`,
+  `EESEGetModMapDimensions`), whose sizes the registry gives every list.
+- **The original's behaviour:** six map sizes, Tiny to Gigantic (42 to 220 tiles a side): the set-up screen and the
+  lobby fill them from their strings, the scenario editor's random map list the same; `operator=` makes any other
+  size Small; `GetMapDimensions` gives any other 0 x 0; the online lobby takes 0 to 5 from a game room (another size
+  leaves the player's as it was); the random map generator's size class of a side past 220 is a verification failure
+  that leaves the class as it was.
+- **What we do:** a simulation mod adds sizes as it starts (sides of 42 to 500 tiles, a shown name of its Strings
+  file's), after the game's six in load order: 6, 7 ... One list of the sizes, the game's six and the mods', fills the
+  set-up screen and the lobby, names the chosen size there, fills the online lobby's box and the scenario editor's
+  random map list; the online lobby's join takes a size of the joining player's list (another leaves the player's as it
+  was, as before), and `operator=` keeps a size the list has (any other is Small, as before). `GetMapDimensions` gives a
+  mod's size its sides; the generator puts a side past 220 in Gigantic's size class (its scripts are Gigantic's). A
+  cosmetic mod adds none. The path sectors of the computer players' maps (`EEAIContinentManager::CreatePathSectors`) are
+  left as they are: a side past 220 takes the original's own answer there, which a retail scenario's blank map of 225 to
+  400 tiles (the editor's width list) takes too, so changing it would change those games; its cost: 7-tile sectors,
+  about 5,000 of them on a 500-tile side (Gigantic's would give about 600).
+- **Multiplayer:** a size is its number in the list; the same mods give the same list. A retail player never meets
+  a mod's size (a simulation mod's game takes no retail player); with the game's six every list and value is the
+  original's.
+- **Consequences:** none without a mod's size: six sizes, the same strings, the same values; no side past 220 reaches
+  the generator.
+- **Off switch:** no running mod that adds a size.
+
 
 ## A full-screen background can be one whole picture
 

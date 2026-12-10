@@ -274,7 +274,7 @@ public:
     std::vector<EESEModHotKey> mModHotKeys; // DEVIATION: ours (AddModHotKey)
     unsigned long mNextModControlID = kSEModControlIDFirst;   // DEVIATION: ours (NewControlID)
     // DEVIATION: ours. The made moment running (kSEModMoment*): what a mod may ask for now. The form's class's: one
-    // editor is made at a time, and the map tab's AddModMapSize asks it too
+    // editor is made at a time
     static long sModMoment;
 };
 

@@ -57,6 +57,8 @@ EXTRA_UNITS = {"lle": PLATFORM_UNITS + OPEN_FORMAT_UNITS + MUSIC_UNITS + LAYOUT_
                        "Empire Earth/Mods/EEModPremadeCivilizations.cpp",
                        # a unit's line of upgrades a mod declares (ee.upgrade_line; Mods/EEModDatabase.h)
                        "Empire Earth/Mods/EEModUpgradeLines.cpp",
+                       # the map sizes the mods add after the game's six (include/ee/EEModMapSizes.h)
+                       "Empire Earth/Mods/EEModMapSizes.cpp",
                        # what a mod adds to the game's screens (ee.ui; include/ee/EEModUI.h)
                        "Empire Earth/Mods/EEModUI.cpp",
                        # a mod's commands, sent into a tick (include/ee/EEModCommands.h)

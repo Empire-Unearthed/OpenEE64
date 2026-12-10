@@ -77,5 +77,9 @@ bool EEModSpendResources(long inPlayer, const long inAmounts[5], bool& outIsShor
 // The player's units of the unit class inFrom converted to inTo -> false and why not when it is refused (a player
 // with no unit of the class is no refusal: its queues and upgrades are still converted)
 bool EEModConvertUnits(long inPlayer, long inFrom, long inTo, std::string& outWhy);
+// The kind of the game being played, as it began (the world's copy of the game options, saved with the game, the
+// same on every machine of the game): "campaign" a campaign's scenario, "scenario" another scenario, "random_map" a
+// random map. A saved game is the kind it was when it was saved. Read while a game runs (a script's ee.game.kind)
+const char* EEModGetGameKind();
 
 #endif

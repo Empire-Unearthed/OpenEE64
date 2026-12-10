@@ -15,6 +15,7 @@
 #include "ee/EEGameOptions.h"
 #include "ee/EECivilizationManager.h"
 #include "ee/EECivilization.h"
+#include "ee/EEModEvents.h"     // DEVIATION (mods): the mods' events
 
 extern char gEmptyString[];                 // 0x4e5b98 (pooled "")
 extern EECivilizationManager gCivilizationManager;
@@ -225,6 +226,12 @@ bool EECivilization::Buy(unsigned short inUpgrade, long inPlayer, bool inPurchas
 {
     bool theResult = false;
     unsigned long theCost = 0;
+    // DEVIATION: the hook can_buy_civ_attribute (ee/EEModEvents.h): an attribute a mod refuses is passed over: not
+    // paid, recorded or applied, and the list goes on (AddUpgrades stops at a false). Not asked while the scenario
+    // editor edits its world: no game runs there, and the scenario keeps its players' civilizations whole
+    if (inPurchase && gModHandlers[kModEventCanBuyCivAttribute] != NULL && !EEModIsEditingScenario()
+        && !EEModAskCanBuyCivAttribute(inPlayer, inUpgrade, true))
+        return true;
     if (!inPurchase || this->CanAfford(inUpgrade, &theCost, NULL)) {
         if (inPurchase) {
             this->mAvailablePoints -= theCost;

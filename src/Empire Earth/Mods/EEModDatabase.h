@@ -185,5 +185,8 @@ void EEModCallScript(const EEModHandler& inHandler, const char* inName, EEModScr
 // running mod's: Mods/EEModUI.cpp)
 class EEMod;
 const EEMod* EEModScriptRunningMod();
+// A mod's place in the load order -> past the last when it is not running (EEModEvents.cpp; what the mods register is
+// kept in this order: handlers, map sizes, camera shapes)
+unsigned long EEModLoadPlace(const std::string& inModID);
 
 #endif

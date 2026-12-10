@@ -1020,8 +1020,10 @@ void EERandomMap::InitializeValues(unsigned long inSeed)
         this->mData.mMapSize = 4;
     else if (theHeight <= 220)
         this->mData.mMapSize = 5;
+    // DEVIATION: a side past 220, a mod's map size (ee/EEModMapSizes.h), is in Gigantic's class (the original's
+    // verification failure left the class as it was)
     else
-        ESVERIFY_AT(false, 1630);
+        this->mData.mMapSize = 5;
     for (i = 0; i < 0x300; i++) {
         EEUnitClass* theClass = gUnitClassTable[i];
         if (theClass == NULL || !theClass->mIsEnabled)

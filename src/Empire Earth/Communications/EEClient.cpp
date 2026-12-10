@@ -103,6 +103,7 @@ EEClient::EEClient()
 #include "ee/EEMap.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
+#include "ee/EEModEvents.h"     // DEVIATION (mods): the mods' events
 extern UString gCampaignExtension;          // 0x530b78 (ee/EECampaignFormManager.h, which needs the UI form headers)
 void EELobbyPostConnectStatus(bool inConnected);  // 0x295ce3 (EELobbyInit.cpp; provisional name)
 
@@ -765,8 +766,14 @@ void EESendGroupCommand(EEGroup* inGroup, EEUnit* inTarget, unsigned long inPlay
     unsigned long i;
     for (i = 0; i < inGroup->GetNumUnits(); i++) {
         EEComplexUnit* theUnit = inGroup->GetUnit(i);
+        bool theShown = true;   // DEVIATION: the game's answer, for the hook below (the test went to the next unit)
         if ((theFormation != 0 || !(theUnit->mFormationSlot < 15)) && (theFormation != 1 || !(theUnit->mFormationSlot < 20)) &&
             ((theFormation != 6 && theFormation != 7) || i % theStep != 0))
+            theShown = false;
+        // DEVIATION: the hook command_marker (ee/EEModEvents.h); its kind 0 move, 1 attack, 2 target, 3 unload
+        if (gModHandlers[kModEventCommandMarker] != NULL)
+            theShown = EEModAskCommandMarker(theUnit, inCommand - 0xb8, theShown);
+        if (!theShown)
             continue;
         EEUnitClass* theClass = theUnit->mUnitClass;
         if (theClass->mAIKind == kAIKindAircraftCarrier || theClass->mAIKind == kAIKindSpaceCarrier || theClass->mUnitType == kUnitTypeAirport) {   // DEVIATION (AoC as a mod): also a space carrier (Art of Conquest's test)

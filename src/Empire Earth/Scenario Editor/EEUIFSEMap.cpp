@@ -129,6 +129,7 @@
 #include "ee/EEUIFSEMap.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EEModEvents.h"   // DEVIATION: ours (the hook of Create Map)
+#include "ee/EEGameOptionChoices.h"   // DEVIATION: ours (the map sizes' list)
 // the map sizes offered by the width/height combo boxes (0x4c4f40, 25 entries) (provisional name)
 static long sSEMapSizes[25] = {15, 25, 50, 60, 70, 75, 80, 90, 100, 125, 130, 135, 140, 145, 150, 155, 160, 165, 175,
                                200, 225, 250, 300, 350, 400};
@@ -469,9 +470,10 @@ EEUIFSEMap::EEUIFSEMap(unsigned long& ioIndex, UIForm* inForm, GEFont* inFont)
     inForm->AddControl(this->mRandomMapSizeLabel, 1);
     ioIndex++;
 
-    theStrings.resize(6);
-    for (i = 0; i < 6; i++)
-        gResource->GetString(IDS_MAP_SIZE_FIRST + i, theStrings[i]);
+    // DEVIATION: the map sizes' list, the mods' sizes after the game's six (ee/EEGameOptionChoices.h)
+    theStrings.resize(EEGetGameOptionChoiceCount(kEEChoiceMapSize));
+    for (i = 0; i < theStrings.size(); i++)
+        EEGetGameOptionChoiceText(kEEChoiceMapSize, (long)i, theStrings[i]);
 
     thePosition.SetX(this->mWidth->GetRectangle().GetLeft()); thePosition.SetY(this->mWidth->GetRectangle().GetTop());
     this->mRandomMapSize = new UIComboBox(kSEMapRandomMapSize, 1, theStrings, inFont,
@@ -765,52 +767,3 @@ void EEUIFSEMap::Enter()
 
 // FUNCTION: EXE 0x5a3ef8
 // Returns the number of terrain tables (EETerrainTable::GetNumTables, inline COMDAT; first user the ctor)
-
-// ---- DEVIATION: not in the original. The mods' random map sizes (EEUIFSEMap.h)
-
-#include "ee/EEModManager.h"
-#include "ee/EEScenarioEditorIDs.h"
-
-// The game's sizes in the list (IDS_MAP_SIZE_FIRST ..), and the sides its generator's size classes take
-static const long kSEGameMapSizeCount = 6;
-static const long kSEModMapSideMin = 42;
-static const long kSEModMapSideMax = 220;
-
-long EEUIFSEMap::AddModMapSize(const EEMod& inMod, const UWideString& inName, long inWidth, long inHeight)
-{
-    if (EEUIFScenarioEditor::GetModMoment() != kSEModMomentTabs) {
-        gModManager.Log("%s: the scenario editor: a map size refused: only in the tabs' made events", inMod.mID.c_str());
-        return -1;
-    }
-    if (inWidth < kSEModMapSideMin || inWidth > kSEModMapSideMax || inHeight < kSEModMapSideMin
-        || inHeight > kSEModMapSideMax) {
-        gModManager.Log("%s: the scenario editor: the map size %ld x %ld refused: its sides are %ld to %ld tiles",
-                        inMod.mID.c_str(), inWidth, inHeight, kSEModMapSideMin, kSEModMapSideMax);
-        return -1;
-    }
-    EESEModMapSize theSize;
-    theSize.mModID = inMod.mID;
-    theSize.mWidth = inWidth;
-    theSize.mHeight = inHeight;
-    this->mModMapSizes.push_back(theSize);
-    this->mRandomMapSize->AppendLine(inName);
-    return kSEGameMapSizeCount + (long)this->mModMapSizes.size() - 1;
-}
-
-bool EEUIFSEMap::IsModMapSize(long inSize) const
-{
-    return inSize >= kSEGameMapSizeCount && inSize < kSEGameMapSizeCount + (long)this->mModMapSizes.size();
-}
-
-bool EESEGetModMapDimensions(long inSize, long& outWidth, long& outHeight)
-{
-    EEUIFScenarioEditor* theEditor = gUIManager != NULL ? gUIManager->GetScenarioEditorForm() : NULL;
-    if (theEditor == NULL || theEditor->mTabGroups.size() <= kEditorTabMap)
-        return false;
-    const EEUIFSEMap* theTab = static_cast<const EEUIFSEMap*>(theEditor->mTabGroups[kEditorTabMap]);
-    if (theTab == NULL || !theTab->IsModMapSize(inSize))
-        return false;
-    outWidth = theTab->mModMapSizes[inSize - kSEGameMapSizeCount].mWidth;
-    outHeight = theTab->mModMapSizes[inSize - kSEGameMapSizeCount].mHeight;
-    return true;
-}

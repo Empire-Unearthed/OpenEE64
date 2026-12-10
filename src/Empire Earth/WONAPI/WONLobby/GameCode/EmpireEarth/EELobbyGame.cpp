@@ -360,10 +360,11 @@ static void EELobbyInitOptionTypes()
     sOptionTypes[14] = 0;
     sOptionTypes[15] = 0;
     sOptionLimits[0] = 3;
-    sOptionLimits[1] = 6;
+    // DEVIATION (one list with the game's set-up screen): the map size, starting resources, variant, unit limit and
+    // wonders take any value of the set-up screen's choices (EELobbyGetOptionLimit), never less than the original's
+    // 6, 5, 2, 1201, 7
+    sOptionLimits[1] = EELobbyGetOptionLimit(1, 6);
     sOptionLimits[2] = EELobbyGetNumMapTypes();
-    // DEVIATION (one list with the game's set-up screen): the starting resources, variant, unit limit and wonders take
-    // any value of the set-up screen's choices (EELobbyGetOptionLimit), never less than the original's 5, 2, 1201, 7
     sOptionLimits[3] = EELobbyGetOptionLimit(3, 5);
     sOptionLimits[4] = (gEpochChoiceCount + 1);
     sOptionLimits[5] = (gEpochChoiceCount + 1);

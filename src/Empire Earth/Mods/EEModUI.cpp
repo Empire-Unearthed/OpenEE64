@@ -81,7 +81,6 @@
 #include "ee/EEModEvents.h"
 #include "ee/EEScenarioEditorIDs.h"
 #include "ee/EEUIFSEMainGroup.h"
-#include "ee/EEUIFSEMap.h"
 #include "ee/EESEUnit.h"
 #include "ee/EEUIFScenarioEditor.h"
 
@@ -1841,7 +1840,6 @@ long EEModUIAge()
 
 static std::vector<EEModUIEditorRow> sEditorRows;
 static std::vector<EEModUIEditorControl> sEditorControls;
-static std::vector<EEModUIEditorMapSize> sEditorMapSizes;
 static std::vector<EEModUIEditorKey> sEditorKeys;
 static EEUIFScenarioEditor* sWalkEditor;   // the editor its made walk is making (EEModUIEditorWalk)
 
@@ -1877,7 +1875,6 @@ static void EEModUIClearEditor()
 {
     sEditorRows.clear();
     sEditorControls.clear();
-    sEditorMapSizes.clear();
     sEditorKeys.clear();
 }
 
@@ -1898,7 +1895,7 @@ bool EEModUIFindSide(const std::string& inWord, unsigned long& outSide)
     return false;
 }
 
-// Whether the mod inModID declared the name inName for the editor already (a row's, a control's or a size's)
+// Whether the mod inModID declared the name inName for the editor already (a row's or a control's)
 static bool EEModUIIsEditorNameTaken(const std::string& inModID, const std::string& inName)
 {
     for (size_t i = 0; i < sEditorRows.size(); i++)
@@ -1906,9 +1903,6 @@ static bool EEModUIIsEditorNameTaken(const std::string& inModID, const std::stri
             return true;
     for (size_t i = 0; i < sEditorControls.size(); i++)
         if (sEditorControls[i].mModID == inModID && sEditorControls[i].mName == inName)
-            return true;
-    for (size_t i = 0; i < sEditorMapSizes.size(); i++)
-        if (sEditorMapSizes[i].mModID == inModID && sEditorMapSizes[i].mName == inName)
             return true;
     return false;
 }
@@ -1980,14 +1974,6 @@ bool EEModUIAddEditorControl(const EEModUIEditorControl& inControl, std::string&
     return true;
 }
 
-bool EEModUIAddEditorMapSize(const EEModUIEditorMapSize& inSize, std::string& outError)
-{
-    if (!EEModUICheckEditorName(inSize.mModID, inSize.mName, outError))
-        return false;
-    sEditorMapSizes.push_back(inSize);
-    return true;
-}
-
 bool EEModUIAddEditorKey(const EEModUIEditorKey& inKey, std::string& outError)
 {
     for (long i = 0; i < 3; i++)
@@ -2040,7 +2026,7 @@ bool EEModUIFindKey(const std::string& inWords, unsigned long& outKey, unsigned 
 
 bool EEModUIHasEditorDeclarations()
 {
-    if (!sEditorRows.empty() || !sEditorControls.empty() || !sEditorMapSizes.empty() || !sEditorKeys.empty())
+    if (!sEditorRows.empty() || !sEditorControls.empty() || !sEditorKeys.empty())
         return true;
     for (size_t i = 0; i < sHandlers.size(); i++)
         if (!sHandlers[i].mIsForm && EEModUIIsEditorName(sHandlers[i].mModID, sHandlers[i].mTarget))
@@ -2140,12 +2126,6 @@ void EEModUIMakeEditorTab(const EEMod& inMod, long inTab, EEUIFScenarioEditor* i
         if (theRow.mTab == inTab && PlatStrICmp(theRow.mModID.c_str(), inMod.mID.c_str()) == 0)
             inEditor->AddBandRow(inMod, theRow.mName.c_str(), inTab, theRow.mHeight > 0.0f ? theRow.mHeight
                                                                                          : theFontHeight, theRow.mGap);
-    }
-    for (size_t i = 0; inTab == kEditorTabMap && i < sEditorMapSizes.size(); i++) {
-        const EEModUIEditorMapSize& theSize = sEditorMapSizes[i];
-        if (PlatStrICmp(theSize.mModID.c_str(), inMod.mID.c_str()) == 0)
-            static_cast<EEUIFSEMap*>(inEditor->mTabGroups[kEditorTabMap])->AddModMapSize(
-                inMod, EEModUIEditorText(theSize.mText, theSize.mName), theSize.mWidth, theSize.mHeight);
     }
     for (size_t i = 0; i < sEditorControls.size(); i++) {
         const EEModUIEditorControl& theControl = sEditorControls[i];

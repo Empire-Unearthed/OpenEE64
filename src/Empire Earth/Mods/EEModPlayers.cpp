@@ -306,6 +306,17 @@ bool EEModIsComputer(long inPlayer)
     return thePlayer != NULL && !thePlayer->IsHuman();
 }
 
+const char* EEModGetGameKind()
+{
+    // (the game's own tests: a scenario's options are mIsScenarioGame's, EEComputerPlayer, and a campaign's name its
+    // campaign's, EEGameState::Create. Not mLoadType: a saved game takes the options it was saved with, and a
+    // scenario the ones its file has)
+    const EEGameOptions& theOptions = gWorld.mGameOptions;
+    if (!theOptions.mIsScenarioGame)
+        return "random_map";
+    return theOptions.mCampaignName.GetLength() > 0 ? "campaign" : "scenario";
+}
+
 bool EEModGetResource(long inPlayer, long inResource, long& outAmount)
 {
     EEPlayer* thePlayer = EEModFindPlayer(inPlayer);

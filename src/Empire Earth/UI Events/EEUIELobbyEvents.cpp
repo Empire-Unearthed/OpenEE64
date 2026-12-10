@@ -1725,7 +1725,7 @@ void LobbyShowGameOptions(const EEGameOptions& inOptions, const EEGameOptionsPla
     }
     static_cast<UIComboBox*>(theForm->GetControl(kLobbyMapSizeCombo))->SetCurrentSelection(inOptions.GetMapSize());
     static_cast<UIComboBox*>(theForm->GetControl(kLobbyMapSizeCombo))->GetCurrentSelection(theSelection);
-    gResource->GetString(IDS_MAP_SIZE_FIRST + theSelection, theText);
+    EEGetGameOptionChoiceText(kEEChoiceMapSize, (long)theSelection, theText);   // DEVIATION: the mods' sizes too
     static_cast<UITextLabel*>(theForm->GetControl(kLobbyMapSizeLabel2))->SetText(theText);
     if (inOptions.GetLoadType() == 0) {
         theForm->GetControl(kLobbyMapSizeLabel0)->SetDisplayMode(kDisplayModeShown);
@@ -2153,12 +2153,10 @@ void LobbyOpen(UIForm* inForm)
             static_cast<UIComboBox*>(inForm->GetControl(i))->AppendLine(theText);
         }
     }
-    for (j = IDS_MAP_SIZE_FIRST; j <= IDS_GIGANTIC; j++) {
-        gResource->GetString(j, theText);
-        static_cast<UIComboBox*>(inForm->GetControl(kLobbyMapSizeCombo))->AppendLine(theText);
-    }
-    // DEVIATION (one list with the online lobby): the map types, starting resources, epochs, unit limits, wonders and
-    // game variants are ee/EEGameOptionChoices.h's lists (the original filled each from its table here, alike)
+    // DEVIATION (one list with the online lobby): the map sizes, map types, starting resources, epochs, unit limits,
+    // wonders and game variants are ee/EEGameOptionChoices.h's lists (the original filled each from its table here,
+    // alike, and the six sizes from their strings: the mods' follow them)
+    LobbyFillChoices(inForm, kLobbyMapSizeCombo, kEEChoiceMapSize);
     LobbyFillChoices(inForm, kLobbyMapTypeCombo, kEEChoiceMapType);
     LobbyFillChoices(inForm, kLobbyResourcesCombo, kEEChoiceResources);
     LobbyFillChoices(inForm, kLobbyEpochStartCombo, kEEChoiceEpochStart);

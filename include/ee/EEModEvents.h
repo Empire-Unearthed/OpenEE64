@@ -32,11 +32,12 @@
 // What a script's handler may call: a table read (a thing's fields, kind:rows(), find, count, ee.epochs.bronze), the
 // saved property store read and written (ee.properties, the simulation's handlers alone writing it), a player's
 // civilization and technologies read and changed (ee.player, ee/EEModPlayers.h: a simulation mod's simulation handlers
-// alone changing them), ee.setting, ee.log (print), ee.mods.active and ee.mod's id, name, version and folder. What is this machine's alone (ee.store,
-// ee.machine, ee.net) also from a handler that is not the simulation's (lobby_key_needed's, the presentation's), but
-// never from tech_cost's, can_afford's or can_convert's, whose answers the simulation takes too. The rest is taken
-// only while the mod's scripts first run, and from a handler is an error: ee.on, ee.properties' declaration, a table
-// written or a thing made, ee.text, ee.epochs.add, ee.include, ee.mod.use (Mods/EEModScript.cpp).
+// alone changing them), ee.setting, ee.log (print), ee.mods.active, ee.game.kind and ee.mod's id, name, version and
+// folder. What is this machine's alone (ee.store, ee.machine, ee.net, ee.sound.statistics) also from a handler that is
+// not the simulation's (lobby_key_needed's, the presentation's), but never from tech_cost's, can_afford's or
+// can_convert's, whose answers the simulation takes too. The rest is taken only while the mod's scripts first run, and
+// from a handler is an error: ee.on, ee.properties' declaration, a table written or a thing made, ee.text,
+// ee.epochs.add, ee.camera_shape, ee.include, ee.mod.use (Mods/EEModScript.cpp).
 //
 // A known gap, still open: a script's presentation handler runs in its mod's one script state, the same as its
 // simulation handlers, on the watching player's machine alone. The global rule stops a value passed through a global,
@@ -150,6 +151,9 @@ enum EEModEventID {
     kModEventSelectionCard,
     kModEventSelectionCardNumber,
     kModEventProductionNumber,
+    kModEventCommandMarker,
+    kModEventUnitLimitStep,
+    kModEventCanBuyCivAttribute,
     kModEventCount
 };
 
@@ -196,6 +200,8 @@ struct EEModOutsideSimulation {
 };
 // Whether the scenario editor is open: no game runs, and its players and their technologies are the scenario's
 bool EEModIsInScenarioEditor();
+// Whether the scenario editor has its world open to edit it: open, and not testing its scenario (a test is a game)
+bool EEModIsEditingScenario();
 // Whether the event inName's handlers run outside the simulation while the simulation takes their answers too: the
 // interface asks them as well (tech_cost, can_afford, can_convert, age_gate)
 bool EEModIsAskedBySimulationToo(const char* inName);
@@ -261,10 +267,10 @@ typedef void (*EEModEditorGamePageFunction)(EESEGamePage* inPage);
 // every tab and every control of the game's own made, in the order map, elevation, terrain, units, then editor_made;
 // their closed events at the start of its destructor, units first. Each moment walks the running mods in load order
 // (the closed ones in reverse): for each mod, what its scripts declared for the moment is made first (ee.ui.editor_row,
-// editor_control, editor_map_size in the tabs' made events; editor_key and ee.ui.on on editor controls in editor_made:
-// ee/EEModUI.h), then its handlers run. Rows, places in them or beside a control, a mod's controls and map sizes are
-// given only in the tabs' made events, keys and control events only in editor_made (the editor refuses and logs them
-// at another time), so that the mods' things stack in load order. A made handler creates its controls at the index
+// editor_control in the tabs' made events; editor_key and ee.ui.on on editor controls in editor_made: ee/EEModUI.h),
+// then its handlers run. Rows, places in them or beside a control and a mod's controls are given only in the tabs'
+// made events, keys and control events only in editor_made (the editor refuses and logs them at another time), so
+// that the mods' things stack in load order. A made handler creates its controls at the index
 // ioIndex (UIControl's constructor), which it raises by one for each, and adds them with EEUIFScenarioEditor::
 // AddModControl; its closed handler deletes them, after the editor took them from the form and from its names just
 // before that mod's turn (a script's are the editor's to delete). The script handlers of these events may change the
@@ -316,7 +322,7 @@ typedef void (*EEModEditorGamePageFunction)(EESEGamePage* inPage);
 //         return false;
 //     }
 //
-// A map size is added in editor_map_made: inPanel->AddModMapSize(*sMod, UWideString("Wide"), 180, 120).
+// The map tab's sizes past the game's six are the mods' (ee/EEModMapSizes.h: EEModHost::mAddMapSize, from EEModMain).
 typedef void (*EEModEditorMapMadeFunction)(EEUIFSEMap* inPanel, EEUIFScenarioEditor* inEditor, unsigned long& ioIndex);
 typedef void (*EEModEditorMapFunction)(EEUIFSEMap* inPanel, EEUIFScenarioEditor* inEditor);
 typedef void (*EEModEditorElevationMadeFunction)(EEUIFSEElevation* inPanel, EEUIFScenarioEditor* inEditor,
@@ -353,6 +359,16 @@ typedef long (*EEModSelectionCardFunction)(const EEComplexUnit* inUnit, long inU
 typedef long (*EEModSelectionCardNumberFunction)(const EEComplexUnit* inUnit, long inCount, long inNumber);
 typedef long (*EEModProductionNumberFunction)(const EEComplexUnit* inUnit, long inTechnology, long inQueued,
                                               bool inMaking, long inNumber);
+// (inCommand: 0 move, 1 attack, 2 target, 3 unload; inShown: the answer so far, the game's own filter of the group's
+// units, EESendGroupCommand: by formation slot, or every n-th in the loose formations 6 and 7. The simulation's: the
+// markers are effects every machine makes)
+typedef bool (*EEModCommandMarkerFunction)(EEComplexUnit* inUnit, long inCommand, bool inShown);
+// (inStep: the answer so far, the game's 50; an answer below 1 is refused, logged. The menus': not the simulation's)
+typedef long (*EEModUnitLimitStepFunction)(long inLimit, long inStep);
+// (inPlayer: the player's mPlayerID; inAttribute: the upgrade, its category (the civ_attribute row a script is given)
+// and level as EECivilizationManager::SplitAttribute parts them; inCanBuy: the answer so far, true -> false passes it
+// over. Also asked for Art of Conquest's adaptation, which then grants nothing: kModEvents' description)
+typedef bool (*EEModCanBuyCivAttributeFunction)(long inPlayer, long inAttribute, bool inCanBuy);
 
 void EEModAnnounceUnitPlaced(EEUnit* inUnit);
 void EEModAnnounceUnitCompleted(EEComplexUnit* inUnit);
@@ -426,6 +442,11 @@ long EEModAskSelectionCard(const EEComplexUnit* inUnit, long inUnitClass, long i
 long EEModAskSelectionCardNumber(const EEComplexUnit* inUnit, long inCount, long inNumber);
 long EEModAskProductionNumber(const EEComplexUnit* inUnit, long inTechnology, long inQueued, bool inMaking,
                               long inNumber);
+bool EEModAskCommandMarker(EEComplexUnit* inUnit, long inCommand, bool inShown);
+// the step from inLimit to the next unit limit the set-up screens list (ee/EEGameOptionChoices.h)
+long EEModAskUnitLimitStep(long inLimit, long inStep);
+// whether the civilization's upgrade inAttribute is bought for the player inPlayer (EECivilization::Buy)
+bool EEModAskCanBuyCivAttribute(long inPlayer, long inAttribute, bool inCanBuy);
 // The game's flow. game_started and game_loaded: exactly one of the two for every game that begins (a saved game:
 // game_loaded; a random map, a scenario, a campaign's scenario, the scenario editor's test: game_started), announced
 // where the game's load is over: gLoadingSavedGame, which the game sets for a scenario and a campaign too, is false

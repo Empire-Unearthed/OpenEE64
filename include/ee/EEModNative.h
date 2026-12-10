@@ -32,16 +32,17 @@
 //     (mRegisterClass, ee/EEClassRegistry.h), the readers of its own tables (mRegisterClass with gModTableReaders,
 //     ee/EEModTables.h), its fields of the saved property store (mDeclareProperty, ee/EEModProperties.h), its
 //     mod's save layout (mRegisterSaveLayout, ee/EEModSaveLayout.h), its categories of civilization upgrades
-//     (mAddCivilizationCategory, ee/EEModCivilizations.h) and the writer and the reader of its own saved state
-//     (mKeepSavedState, ee/EEModSavedState.h). Its overrides of the game's marked functions
-//     are no call: the module defines them, its build lists them, and the game sets them once EEModMain succeeded
+//     (mAddCivilizationCategory, ee/EEModCivilizations.h), the writer and the reader of its own saved state
+//     (mKeepSavedState, ee/EEModSavedState.h) and its map sizes (mAddMapSize, ee/EEModMapSizes.h). Its overrides of
+//     the game's marked functions are no call: the module defines them, its build lists them, and the game sets them
+//     once EEModMain succeeded
 //     (ee/EEModOverride.h).
-//   - The scenario editor's controls, band rows, map sizes and keys of a mod (ee/EEModUI.h, "the scenario editor")
-//     are not registrations: they are made by the module's handlers of the editor's made events each time the editor
-//     opens (EEUIFScenarioEditor::AddBandRow, AddModControl, AddBeside, AddTriggerEvent, AddModHotKey;
-//     EEUIFSEMap::AddModMapSize), and refused and logged at any other time; its closed events delete what the module
-//     made itself, which the editor took from the form first. Asked at any time: EEUIFScenarioEditor::NewControlID,
-//     FindModControl, FindBandRow, and EEModResumeEditorCreateMap (ee/EEModEvents.h). Each of these that takes an
+//   - The scenario editor's controls, band rows and keys of a mod (ee/EEModUI.h, "the scenario editor") are not
+//     registrations: they are made by the module's handlers of the editor's made events each time the editor opens
+//     (EEUIFScenarioEditor::AddBandRow, AddModControl, AddBeside, AddTriggerEvent, AddModHotKey), and refused and
+//     logged at any other time; its closed events delete what the module made itself, which the editor took from
+//     the form first. Asked at any time: EEUIFScenarioEditor::NewControlID, FindModControl, FindBandRow, and
+//     EEModResumeEditorCreateMap (ee/EEModEvents.h). Each of these that takes an
 //     EEMod takes the module's own, the one its EEModMain was given (kept for its handlers, as for the host's calls).
 //     An example: ee/EEModEvents.h, the scenario editor's events.
 //   - Every one of these registrations is made only from EEModMain, on the game's main thread as the mods start: one
@@ -180,6 +181,12 @@ struct EEModHost {
     // *outSize; false past the last one (or where mCountSyncedFiles gives -1)
     bool (*mReadSyncedFile)(const EEMod& inMod, unsigned long inIndex, void* outData, unsigned long inSize,
                             unsigned long* outSize);
+    // A map size the mod adds after the game's six and the sizes of the mods before it (ee/EEModMapSizes.h), named
+    // inName (in Mods\mods.log, and shown when no text has the key), its shown name the string of the key inText (the
+    // mod's Strings file's; NULL: the name), inWidth x inHeight tiles -> false when it is refused (logged: the call
+    // is not from inMod's EEModMain (above), inMod was left out or is cosmetic (the map's sides are the
+    // simulation's), a side outside 42 .. 500, a name the mod gave a size already)
+    bool (*mAddMapSize)(const EEMod& inMod, const char* inName, const char* inText, long inWidth, long inHeight);
 };
 
 // A module's registration of its function for a kind, in the registry's own form F (EEModHost::mRegisterClass)

@@ -81,6 +81,7 @@
 #include "ee/wonapi/EELobbyGameCode.h"
 #include "ee/wonapi/EELobbySound.h"
 #include "ee/EEModJoinTransfer.h"   // DEVIATION (mods' synced files): a join begins
+#include "ee/EEGameOptionChoices.h"   // DEVIATION: the map sizes' list, the mods' too
 
 using namespace WONAPI;
 
@@ -288,26 +289,10 @@ void EELobbyFillGameOptions(EEGameOptionsPlayer& outMyPlayer)
         gGameOptions.mLoadType = 1;
         break;
     }
-    switch (theGame->GetOption(1)) {
-    case 0:
-        gGameOptions.mMapSize = 0;
-        break;
-    case 1:
-        gGameOptions.mMapSize = 1;
-        break;
-    case 2:
-        gGameOptions.mMapSize = 2;
-        break;
-    case 3:
-        gGameOptions.mMapSize = 3;
-        break;
-    case 4:
-        gGameOptions.mMapSize = 4;
-        break;
-    case 5:
-        gGameOptions.mMapSize = 5;
-        break;
-    }
+    // DEVIATION: any size of this player's list, the mods' too (the original's switch took 0 .. 5); any other value
+    // leaves the size as it was, as before
+    if (theGame->GetOption(1) >= 0 && theGame->GetOption(1) < (long)EEGetGameOptionChoiceCount(kEEChoiceMapSize))
+        gGameOptions.mMapSize = theGame->GetOption(1);
     if (theGame->HasGameFile())
         gGameOptions.mMapType = EELobbyToWideString(theGame->GetGameFileName());
     else

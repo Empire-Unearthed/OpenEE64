@@ -282,9 +282,4 @@ enum EESEModControlID {
     kSEModControlIDEnd = 0x7e00,
 };
 
-// DEVIATION: ours. The sides of a size of the scenario editor's map tab that a mod added (EEUIFSEMap::AddModMapSize)
-// -> false for another size, or no editor open. Here, out of the editor's UI headers, for the game options
-// (EEGameOptions::GetMapDimensions); in EEUIFSEMap.cpp
-bool EESEGetModMapDimensions(long inSize, long& outWidth, long& outHeight);
-
 #endif // EE_EESCENARIOEDITORIDS_H

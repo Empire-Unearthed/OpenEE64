@@ -93,10 +93,10 @@ void EELobbyGameOptionsCtrl::InitComponent(ComponentInit& inInit)
             this->mOptions[i]->mControlId = i + 1;
         }
 
-        // DEVIATION (one list with the game's set-up screen): the map type, starting resources, epochs, variant, unit
-        // limit and wonders boxes hold the set-up screen's choices (ee/EEGameOptionChoices.h), the layout's items
-        // replaced, so that a mod's show here too. The original filled the unit limits (50..1200) and the map types,
-        // and took the others' items from GameOptionsCtrl.cfg
+        // DEVIATION (one list with the game's set-up screen): the map size, map type, starting resources, epochs,
+        // variant, unit limit and wonders boxes hold the set-up screen's choices (ee/EEGameOptionChoices.h), the
+        // layout's items replaced, so that a mod's show here too. The original filled the unit limits (50..1200) and
+        // the map types, and took the others' items from GameOptionsCtrl.cfg
         for (i = 0; i < 16; i++)
             if (EELobbyHasOptionChoices(i))
                 EELobbyFillOptionCombo(this->GetComboBox(i), i);

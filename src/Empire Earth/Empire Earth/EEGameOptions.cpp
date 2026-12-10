@@ -89,8 +89,8 @@ static EEGameOptionsPlayer sEmptyPlayer;
 // SYNTHETIC: EXE 0x52f4d2
 
 #include "ee/EEStartingResources.h"
-#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
-#include "ee/EEScenarioEditorIDs.h"   // DEVIATION: the scenario editor's mod map sizes (EESEGetModMapDimensions)
+#include "ee/EEGameOptionChoices.h"   // DEVIATION: the map sizes' list, the mods' too
+#include "ee/EEModMapSizes.h"   // DEVIATION: the mods' map sizes
 #include "ee/EEGamePreferences.h"   // DEVIATION (the epochs are a chain): the last game's options (EEEpochChoicesChanged)
 
 // DEVIATION (the epochs are a chain): the game options were made with the original's number of epochs before the
@@ -286,7 +286,7 @@ EEGameOptions& EEGameOptions::operator=(const EEGameOptions& inOther)
     } else {
         this->mMapType = inOther.mMapType;
     }
-    if (inOther.mMapSize < 6)
+    if (inOther.mMapSize < EEGetGameOptionChoiceCount(kEEChoiceMapSize))   // DEVIATION: the mods' sizes too
         this->mMapSize = inOther.mMapSize;
     else
         this->mMapSize = 1;
@@ -326,9 +326,6 @@ EEGameOptions& EEGameOptions::operator=(const EEGameOptions& inOther)
 
 // FUNCTION: EXE 0x52fb70
 // Returns the map's width and height in tiles for the map size setting (0 x 0 for an unknown size)
-// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod answers the map's sides for map sizes of its own
-// (Age of AI: 300, 400 and 500 tiles for its sizes 6, 7 and 8; the game's answer for the others)
-EE_OVERRIDABLE(simulation)
 void EEGameOptions::GetMapDimensions(long& outWidth, long& outHeight)
 {
     long theSize;
@@ -352,8 +349,8 @@ void EEGameOptions::GetMapDimensions(long& outWidth, long& outHeight)
         theSize = 220;
         break;
     default:
-        // DEVIATION: a size a mod added to the scenario editor's list (EEUIFSEMap::AddModMapSize) is the sides it gave
-        if (EESEGetModMapDimensions(this->mMapSize, outWidth, outHeight))
+        // DEVIATION: a size a mod added (ee/EEModMapSizes.h) is the sides it gave
+        if (EEModGetMapSizeDimensions(this->mMapSize, outWidth, outHeight))
             return;
         outWidth = 0;
         outHeight = 0;

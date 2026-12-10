@@ -107,6 +107,9 @@
 //     ee.include("units/tank.lua")               runs another file of the mod's folder now, unless it has run (a file
 //                                                runs once)
 //     ee.mods.active("other.mod.id")             whether that mod runs and loads before this one
+//     ee.game.kind                               the kind of the game being played: "random_map", "scenario" or
+//                                                "campaign" (a saved game the kind it was saved as), the same on
+//                                                every machine of the game; from a handler only
 //     ee.mod.use("AoC")                          a folder of the mod with content of its own (Data, Config) is used on
 //                                                top of the mod's: what the mod has for another mod, or without it;
 //                                                its Strings file is read then (its next lines name its new strings)
@@ -234,6 +237,11 @@
 //                                                iron; without, the cost of the upgrade into the old unit. An upgrade
 //                                                out of the old unit there already, the game's or an earlier mod's, is
 //                                                hidden, logged: the later line wins -> the upgrade's technology
+//     ee.map_size("Enormous", { text = "map_size_enormous", width = 300, height = 300 })   a map size after the
+//                                                game's six and the sizes of the mods before (ee/EEModMapSizes.h), in
+//                                                every list of sizes: the set-up screen, the lobbies, the scenario
+//                                                editor's; its sides 42 to 500 tiles, its shown name the string of
+//                                                text (else the name). A simulation mod's
 //     ee.store.get("Lobby", "CDKey")             what the mod keeps for this player in its Mods\<folder>.ini, by
 //     ee.store.set("Lobby", "CDKey", text)       section and name (nil when there is none)             [this machine]
 //     local s = ee.machine.serials()             this machine's hardware serial numbers as the system reports them:
@@ -254,8 +262,8 @@
 //
 // What changes the game's tables or its strings is taken only while the mod's scripts first run, and from a handler
 // is an error: a block, a field or a list entry written, thing:remove(), ee.epochs.add, an epoch's after, before and
-// remove, ee.text, ee.upgrade_line, ee.include, ee.mod.use (and ee.on, ee.properties' declaration, as above). What a
-// handler may call is in ee/EEModEvents.h.
+// remove, ee.text, ee.upgrade_line, ee.map_size, ee.camera_shape, ee.include, ee.mod.use (and ee.on, ee.properties'
+// declaration, as above). What a handler may call is in ee/EEModEvents.h.
 //
 // A script gets Lua's base, string, table, math and utf8 libraries, without what reaches the machine or is not the
 // same on every machine: no io, os, package or debug, no dofile / loadfile / load, no math.random. A global that
@@ -289,6 +297,7 @@
 #include "lle/GETextureLayers.h"
 #include "ee/EEModEvents.h"
 #include "ee/EEModManager.h"
+#include "ee/EEModMapSizes.h"
 #include "ee/EEModPlayers.h"
 #include "ee/EEModProperties.h"
 #include "ee/EEModUI.h"
@@ -1915,6 +1924,25 @@ static int EEModScript_ModsActive(lua_State* inState)
     return 1;
 }
 
+// ee.game.kind: the kind of the game being played, "random_map", "scenario" or "campaign" (EEModGetGameKind: a saved
+// game the kind it was saved as), from a handler; ee.game has nothing else, and nothing is written into it
+static int EEModScript_GameIndex(lua_State* inState)
+{
+    const char* theField = luaL_checkstring(inState, 2);
+    if (strcmp(theField, "kind") != 0)
+        return luaL_error(inState, "ee.game has no %s (ee.game.kind)", theField);
+    if (EEModScriptIsFirstRun())
+        return luaL_error(inState, "ee.game.kind while the mod's scripts first run: only from a handler (no game runs "
+                          "yet)");
+    lua_pushstring(inState, EEModGetGameKind());
+    return 1;
+}
+
+static int EEModScript_GameWritten(lua_State* inState)
+{
+    return luaL_error(inState, "ee.game is the game's to say: nothing is written into it");
+}
+
 // ee.mod.use("AoC"): a folder of the mod that holds content of its own (Data, Config) is used on top of the mod's
 static int EEModScript_ModUse(lua_State* inState)
 {
@@ -2981,28 +3009,24 @@ static int EEModScript_UIEditorControl(lua_State* inState)
     return 0;
 }
 
-// ee.ui.editor_map_size("Name", { text = "key", width = 300, height = 300 }): a random map size after the game's six
-// in the map tab's list, which the game's generator makes width x height tiles (sides of 42 to 220)
-static int EEModScript_UIEditorMapSize(lua_State* inState)
+// ee.map_size("Enormous", { text = "map_size_enormous", width = 300, height = 300 }): a map size after the game's
+// six and the mods' before it (ee/EEModMapSizes.h), in every list of sizes, which the game's generator makes width x
+// height tiles (sides of 42 to 500; text: its shown name's string key, else the name). A simulation mod's, while its
+// scripts first run
+static int EEModScript_MapSize(lua_State* inState)
 {
-    static const char* const kWhat = "ee.ui.editor_map_size";
+    static const char* const kWhat = "ee.map_size";
     const char* theName = luaL_checkstring(inState, 1);
     luaL_checktype(inState, 2, LUA_TTABLE);
     EEModCheckFirstRun(inState, kWhat);
-    EEModUIEditorMapSize theSize;
-    theSize.mModID = sRunningMod->mID;
-    theSize.mName = theName;
-    theSize.mText = EEModUIEditorString(inState, 2, "text", kWhat, theName);
-    const float theWidth = EEModUIEditorNumber(inState, 2, "width", 0.0f, kWhat, theName);
-    const float theHeight = EEModUIEditorNumber(inState, 2, "height", 0.0f, kWhat, theName);
-    if (theWidth < 42.0f || theWidth > 220.0f || theHeight < 42.0f || theHeight > 220.0f)
-        return luaL_error(inState, "%s(\"%s\"): width and height are 42 to 220 tiles (the game's generator)", kWhat,
-                          theName);
-    theSize.mWidth = (long)theWidth;
-    theSize.mHeight = (long)theHeight;
-    std::string theError;
-    if (!EEModUIAddEditorMapSize(theSize, theError))
-        return luaL_error(inState, "%s(\"%s\"): %s", kWhat, theName, theError.c_str());
+    const std::string theText = EEModUIEditorString(inState, 2, "text", kWhat, theName);
+    const long theWidth = (long)EEModUIEditorNumber(inState, 2, "width", 0.0f, kWhat, theName);
+    const long theHeight = (long)EEModUIEditorNumber(inState, 2, "height", 0.0f, kWhat, theName);
+    std::string theWhy;
+    if (!EEModAddMapSize(*sRunningMod, theName, theText, theWidth, theHeight, true, theWhy))
+        return luaL_error(inState, "%s(\"%s\"): %s", kWhat, theName, theWhy.c_str());
+    gModManager.Log("%s: adds the map size %s, %ld x %ld tiles", sRunningMod->mFolder.c_str(), theName, theWidth,
+                    theHeight);
     return 0;
 }
 
@@ -3079,7 +3103,6 @@ static const luaL_Reg kUIFunctions[] = {
     {"player", EEModScript_UIPlayer},
     {"editor_row", EEModScript_UIEditorRow},
     {"editor_control", EEModScript_UIEditorControl},
-    {"editor_map_size", EEModScript_UIEditorMapSize},
     {"editor_key", EEModScript_UIEditorKey},
     {"refill", EEModScript_UIRefill},
     {"create_map", EEModScript_UICreateMap},
@@ -5059,6 +5082,14 @@ static lua_State* EEModNewState(const EEMod& inMod)
     lua_pushcfunction(theState, EEModScript_ModsActive);
     lua_setfield(theState, -2, "active");
     lua_setfield(theState, -2, "mods");
+    lua_newtable(theState);
+    lua_newtable(theState);
+    lua_pushcfunction(theState, EEModScript_GameIndex);
+    lua_setfield(theState, -2, "__index");
+    lua_pushcfunction(theState, EEModScript_GameWritten);
+    lua_setfield(theState, -2, "__newindex");
+    lua_setmetatable(theState, -2);
+    lua_setfield(theState, -2, "game");
     lua_pushcfunction(theState, EEModScript_On);
     lua_setfield(theState, -2, "on");
     lua_pushcfunction(theState, EEModScript_Command);
@@ -5116,6 +5147,8 @@ static lua_State* EEModNewState(const EEMod& inMod)
     lua_setfield(theState, -2, "retexture");
     lua_pushcfunction(theState, EEModScript_UpgradeLine);
     lua_setfield(theState, -2, "upgrade_line");
+    lua_pushcfunction(theState, EEModScript_MapSize);
+    lua_setfield(theState, -2, "map_size");
     lua_newtable(theState);
     lua_pushcfunction(theState, EEModScript_CivBuilderCategory);
     lua_setfield(theState, -2, "category");
@@ -5191,6 +5224,7 @@ void EEModCloseScripts()
     EEModUIClearHandlers();   // (ee.ui's handlers are functions of the states)
     EEModDropScriptProperties();   // (the saved properties the scripts declared, with their values)
     EEModDropScriptCivilizations();   // (the civilization tags and traits the scripts declared)
+    EEModDropScriptMapSizes();   // (the map sizes the scripts added)
     EEModDropUpgradeLines();   // (whose lines the mods made)
 }
 

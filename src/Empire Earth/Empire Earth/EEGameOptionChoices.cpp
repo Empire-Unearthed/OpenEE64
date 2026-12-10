@@ -14,11 +14,28 @@
 #include "ee/EETechTreeTechID.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EEGameOptionChoices.h"
+#include "ee/EEModEvents.h"     // DEVIATION (mods): the mods' events
+#include "ee/EEModMapSizes.h"   // DEVIATION: the mods' map sizes
 
 // the world values of the unit limit's range (its least and most) and of the most wonders for victory
 static const long kWorldUnitLimit = 26;
 static const long kWorldMostWonders = 77;
 static const long kUnitLimitStep = 50;
+
+// -> the unit limit the list offers after inLimit (at most world value #26's most): 50 more, or the step the mods give
+static long EENextUnitLimit(long inLimit)
+{
+    long theStep = kUnitLimitStep;
+    // DEVIATION: the hook unit_limit_step (ee/EEModEvents.h). A step past the most ends the list (inLimit and a mod's
+    // step could add up past what a long holds)
+    if (gModHandlers[kModEventUnitLimitStep] != NULL) {
+        theStep = EEModAskUnitLimitStep(inLimit, theStep);
+        long theMost = gWorldTable.GetLongValue2(kWorldUnitLimit);
+        if (theStep > theMost - inLimit)
+            return theMost + 1;
+    }
+    return inLimit + theStep;
+}
 
 // -> whether a game variant row may be chosen
 static bool EEIsChoosableVariant(unsigned long inRow)
@@ -31,6 +48,8 @@ unsigned long EEGetGameOptionChoiceCount(EEGameOptionChoice inChoice)
     switch (inChoice) {
     case kEEChoiceMapType:
         return EERMGetNumberOfGenerators();
+    case kEEChoiceMapSize:
+        return kGameMapSizeCount + EEModGetMapSizeCount();
     case kEEChoiceResources:
         return EEGetNumberOfResourceLevels();
     case kEEChoiceEpochStart:
@@ -38,9 +57,12 @@ unsigned long EEGetGameOptionChoiceCount(EEGameOptionChoice inChoice)
     case kEEChoiceEpochEnd:
         return gEpochChoiceCount;
     case kEEChoiceUnitLimit: {
-        long theLeast = gWorldTable.GetLongValue(kWorldUnitLimit);
+        unsigned long theCount = 0;
         long theMost = gWorldTable.GetLongValue2(kWorldUnitLimit);
-        return theMost < theLeast ? 0 : (theMost - theLeast) / kUnitLimitStep + 1;
+        for (long theLimit = gWorldTable.GetLongValue(kWorldUnitLimit); theLimit <= theMost;
+             theLimit = EENextUnitLimit(theLimit))
+            theCount++;
+        return theCount;
     }
     case kEEChoiceWonders:
         return gWorldTable.GetLongValue(kWorldMostWonders) + 1;
@@ -60,8 +82,12 @@ long EEGetGameOptionChoiceValue(EEGameOptionChoice inChoice, unsigned long inEnt
     if (inEntry >= EEGetGameOptionChoiceCount(inChoice))
         return 0;
     switch (inChoice) {
-    case kEEChoiceUnitLimit:
-        return gWorldTable.GetLongValue(kWorldUnitLimit) + (long)inEntry * kUnitLimitStep;
+    case kEEChoiceUnitLimit: {
+        long theLimit = gWorldTable.GetLongValue(kWorldUnitLimit);
+        for (unsigned long i = 0; i < inEntry; i++)
+            theLimit = EENextUnitLimit(theLimit);
+        return theLimit;
+    }
     case kEEChoiceVariant: {
         unsigned long theCount = 0;
         for (unsigned long i = 0; i < EEGetNumberOfGameVariants(); i++)
@@ -92,6 +118,12 @@ void EEGetGameOptionChoiceText(EEGameOptionChoice inChoice, long inValue, UWideS
     case kEEChoiceMapType:
         if (inValue >= 0 && (unsigned long)inValue < EERMGetNumberOfGenerators())
             outText = EERMGetGeneratorDisplayName((unsigned long)inValue);
+        break;
+    case kEEChoiceMapSize:
+        if (inValue >= 0 && inValue < kGameMapSizeCount)
+            gResource->GetString(IDS_MAP_SIZE_FIRST + inValue, outText);
+        else
+            EEModGetMapSizeName(inValue, outText);
         break;
     case kEEChoiceResources:
         if (inValue >= 0 && (unsigned long)inValue < EEGetNumberOfResourceLevels())

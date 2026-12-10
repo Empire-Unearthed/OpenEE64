@@ -256,11 +256,12 @@ void EELobbyFillMapTypeCombo(ComboBox* inCombo)
 }
 
 // DEVIATION (new, one list with the game's set-up screen): the choices of the lobby's game options that a mod's tables
-// may change (ee/wonapi/EELobbyGameCode.h). The original offered the map types alike; the others came from fixed lists
-// in the layout (GameOptionsCtrl.cfg) and the code (the unit limit's 50..1200)
+// may change, and the map sizes the mods add (ee/wonapi/EELobbyGameCode.h). The original offered the map types alike;
+// the others came from fixed lists in the layout (GameOptionsCtrl.cfg) and the code (the unit limit's 50..1200)
 static bool EELobbyGetOptionChoice(int inOption, EEGameOptionChoice& outChoice)
 {
     switch (inOption) {
+    case 1: outChoice = kEEChoiceMapSize; return true;
     case 2: outChoice = kEEChoiceMapType; return true;
     case 3: outChoice = kEEChoiceResources; return true;
     case 4: outChoice = kEEChoiceEpochStart; return true;

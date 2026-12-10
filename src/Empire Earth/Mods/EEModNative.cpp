@@ -13,6 +13,7 @@
 
 #include "ee/EEModCivilizations.h"
 #include "ee/EEModManager.h"
+#include "ee/EEModMapSizes.h"
 #include "ee/EEModNative.h"
 #include "ee/EEModOverride.h"
 #include "ee/EEModProperties.h"
@@ -291,11 +292,31 @@ static bool EEModHostReadSyncedFile(const EEMod& inMod, unsigned long inIndex, v
     return theIsThere;
 }
 
+static bool EEModHostAddMapSize(const EEMod& inMod, const char* inName, const char* inText, long inWidth,
+                                long inHeight)
+{
+    std::string theWhat = std::string("the map size ") + (inName != NULL ? inName : "");
+    if (!EEModHostMayRegister(inMod, theWhat) || !EEModHostIsStarting(inMod, theWhat))
+        return false;
+    std::string theWhy;
+    if (inName == NULL)
+        theWhy = "a size has a name";
+    else
+        EEModAddMapSize(inMod, inName, inText != NULL ? inText : "", inWidth, inHeight, false, theWhy);
+    if (!theWhy.empty()) {
+        gModManager.Log("%s: its native module asked for %s: refused, %s", inMod.mFolder.c_str(), theWhat.c_str(),
+                        theWhy.c_str());
+        return false;
+    }
+    gModManager.Log("%s: its native module adds %s, %ld x %ld tiles", inMod.mFolder.c_str(), theWhat.c_str(), inWidth,
+                    inHeight);
+    return true;
+}
 static const EEModHost kModHost = {EEModHostOn, EEModHostLog, EEModHostGetSetting, EEModHostRegisterClass,
                                    EEModHostDeclareProperty, EEModHostGetProperty, EEModHostSetProperty,
                                    EEModHostRegisterSaveLayout, EEModHostFindString, EEModHostAddCivilizationCategory,
                                    EEModHostKeepSavedState, EEModHostCountSyncedFiles, EEModHostGetSyncedFileName,
-                                   EEModHostReadSyncedFile};
+                                   EEModHostReadSyncedFile, EEModHostAddMapSize};
 
 // TEST ONLY: the native probe's partners handed to its module, and the override probe's calls of the marked
 // functions once the modules started (EETestFixture.cpp)
