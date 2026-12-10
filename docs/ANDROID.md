@@ -65,7 +65,9 @@ Everything else is `#ifdef __ANDROID__`, or Android-only files.
   the isometric zoom, which looks down 35 degrees at every zoom (F2 changes it, as on desktop).
 * **3D effects** (`EEGraphicsEffects.cpp`, `EEPreferences.cpp`). Their config.ini defaults are 0 on Android:
   Anti Aliasing, Ambient Occlusion, Pixel Lighting, Fire Light, Shadow Quality. They lost the GPU device on a
-  Mali-G76 as a game's first frames were drawn. config.ini lists them, and a player can turn each on.
+  Mali-G76 as a game's first frames were drawn. config.ini lists them, and a player can turn each on. Water
+  Reflections is on, as everywhere: the frame's terrain and models drawn again into a picture of half the view's size
+  each way, only while water is in view. It has not been run on a phone yet; 0 turns it off.
 * **Surface lifetime** (`GX.cpp`). Android destroys and recreates the `ANativeWindow` when the app goes to the
   background and on restarts, so the surface is looked up again on every present.
   - It is made again when the window changed, or when getting a frame fails.

@@ -11,6 +11,7 @@
 #include <float.h>
 
 #include "dx7/DX7Rasterizer.h"
+#include "dx7/DX7Ground.h"   // DEVIATION: the terrain the water mirrors (SetEffect)
 #include "dx7/DX7PolygonArray.h"
 #include "dx7/DX7StandardVertexArray.h"
 #include "dx7/DX7Surface.h"
@@ -853,6 +854,7 @@ static unsigned long DX7GXEffect(unsigned long inCap)
     case kGECapShadowReceiver: return GXEFFECT_RECEIVER;
     case kGECapShadowCaster: return GXEFFECT_CASTER;
     case kGECapGroundDecal: return GXEFFECT_DECAL;
+    case kGECapWaterReflections: return GXEFFECT_WATERREFLECTIONS;
     default: return 0;
     }
 }
@@ -866,11 +868,14 @@ unsigned long DX7Rasterizer::GetCaps(unsigned long inCap, unsigned long inScreen
 
 // DEVIATION: not in the original (GERasterizer.h kGECap*). Switches one of GX's effects, which are the process's,
 // whatever the screen. The value goes as it is: kGEAntiAlias* are GX's GXAA. kGECapShadowCaster is kept here too: the
-// models' draw leaves out its view test while it is on (DrawModelHierarchy)
+// models' draw leaves out its view test while it is on (DrawModelHierarchy); and kGECapWaterReflections by the
+// terrain, which draws what the water mirrors from out of the view (DX7Ground::SetReflecting)
 void DX7Rasterizer::SetEffect(unsigned long inEffect, unsigned long inValue, unsigned long inScreen)
 {
     if (inEffect == kGECapShadowCaster)
         this->mCasterOnly = inValue != 0;
+    if (inEffect == kGECapWaterReflections)
+        DX7Ground::SetReflecting(inValue != 0);
     GXSetEffect(DX7GXEffect(inEffect), inValue);
 }
 

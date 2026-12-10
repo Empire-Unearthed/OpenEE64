@@ -53,6 +53,7 @@
 #include "ee/EEGraphicObject.h"
 #include "ee/EERenderLists.h"
 #include "ee/EERenderObject.h"
+#include "ee/EEGraphicsEffects.h"   // DEVIATION: EEReflectsWater (FillShadowCasters)
 #include "ee/EEEffect.h"
 #include "ee/EEUnitPicker.h"
 #include "ee/EEGhostUnit.h"
@@ -1591,19 +1592,45 @@ bool EEDrawsSunShadows()
 // how far from the view, in tiles towards the sun, what casts a shadow into it may stand (FillShadowCasters): a shadow
 // is at most about 1.7 times as long as its caster is tall, as the sun's light is laid no lower than 30 degrees
 static const long kShadowCasterReach = 24;
+// and how far, in tiles ahead of the camera, what the water mirrors into it may stand: a mirror image stands as tall
+// below what it mirrors, and the view looks down on it
+static const long kReflectionReach = 8;
+
+// a box of tiles stretched by inReach tiles the way inTowards goes on the map (none: as it is)
+static void StretchTiles(long& ioLeft, long& ioTop, long& ioRight, long& ioBottom, GEVector inTowards, long inReach)
+{
+    inTowards.SetZ(0.0f);
+    if (inTowards.GetX() == 0.0f && inTowards.GetY() == 0.0f)
+        return;
+    inTowards.Normalize();
+    long theAcross = UMCeil((float)UMAbs(inTowards.GetX()) * inReach);
+    long theAlong = UMCeil((float)UMAbs(inTowards.GetY()) * inReach);
+    if (inTowards.GetX() < 0.0f)
+        ioLeft -= theAcross;
+    else
+        ioRight += theAcross;
+    if (inTowards.GetY() < 0.0f)
+        ioTop -= theAlong;
+    else
+        ioBottom += theAlong;
+}
 
 // DEVIATION: not in the original. Files the units and map objects out of the view whose sun shadows may fall into it,
 // to be drawn into the shadows only (EERenderLists' mCasterUnits and mCasterObjects: EEROUnits::RenderScene): those
 // on the view's tiles and on the tiles around them up to kShadowCasterReach towards the sun that IsUnitDrawn takes but
 // for the view's own test, and that are not drawn already (in the picker). A cloaked unit and one rotting away cast
 // none: they are seen through. Without them a tower just out of the view took its shadow on the ground in view with
-// it. (FillRenderLists, with the picker's lock held)
+// it. While the water mirrors the world (EEReflectsWater), those the rasterizer is given go into its reflection too,
+// and the others on the tiles up to kReflectionReach ahead of the camera (on the view's own too, without the sun
+// shadows) are filed apart, to be drawn into the reflection only (mMirrorUnits and mMirrorObjects): a ship's mirror
+// image is in the view before the ship.
+// (FillRenderLists, with the picker's lock held)
 void EERenderObject::FillShadowCasters(const EERenderFrameInfo& inInfo)
 {
     EEMap* theMap = gWorld.mMap;
     EEPlayer* thePlayer = gWorld.GetCurrentPlayer();
     GETerrainMesh& theMesh = theMap->mTerrainMesh;
-    // the view's tiles' bounds, stretched towards the sun (gU4E9210 is the way its light goes)
+    // the view's tiles' bounds
     long theLeft = theMap->GetSize(), theRight = -1, theTop = theMap->GetSize(), theBottom = -1;
     for (unsigned long theRow = 0; theRow < theMesh.GetNumVisibleTileRows(); theRow++) {
         long theY;
@@ -1621,20 +1648,22 @@ void EERenderObject::FillShadowCasters(const EERenderFrameInfo& inInfo)
     }
     if (theRight < theLeft)
         return;
-    GEVector theTowards(-gU4E9210.GetX(), -gU4E9210.GetY(), 0.0f);
-    if (theTowards.GetX() != 0.0f || theTowards.GetY() != 0.0f) {
-        theTowards.Normalize();
-        long theAcross = UMCeil((float)UMAbs(theTowards.GetX()) * kShadowCasterReach);
-        long theAlong = UMCeil((float)UMAbs(theTowards.GetY()) * kShadowCasterReach);
-        if (theTowards.GetX() < 0.0f)
-            theLeft -= theAcross;
-        else
-            theRight += theAcross;
-        if (theTowards.GetY() < 0.0f)
-            theTop -= theAlong;
-        else
-            theBottom += theAlong;
+    // stretched towards the sun (gU4E9210 is the way its light goes) for the casters, and ahead of the camera for
+    // the mirror images
+    bool theShadows = EEDrawsSunShadows();
+    long theCasterLeft = theLeft, theCasterTop = theTop, theCasterRight = theRight, theCasterBottom = theBottom;
+    if (theShadows)
+        StretchTiles(theCasterLeft, theCasterTop, theCasterRight, theCasterBottom,
+                     GEVector(-gU4E9210.GetX(), -gU4E9210.GetY(), 0.0f), kShadowCasterReach);
+    if (EEReflectsWater()) {
+        GEVector theAhead;
+        gWorld.mTransformation.Apply(GEVector(0.0f, 1.0f, 0.0f), theAhead);
+        StretchTiles(theLeft, theTop, theRight, theBottom, theAhead, kReflectionReach);
     }
+    theLeft = theLeft < theCasterLeft ? theLeft : theCasterLeft;
+    theTop = theTop < theCasterTop ? theTop : theCasterTop;
+    theRight = theRight > theCasterRight ? theRight : theCasterRight;
+    theBottom = theBottom > theCasterBottom ? theBottom : theCasterBottom;
     if (theLeft < 0)
         theLeft = 0;
     if (theTop < 0)
@@ -1655,6 +1684,11 @@ void EERenderObject::FillShadowCasters(const EERenderFrameInfo& inInfo)
             EETile* theTile = theMap->GetTile(theX, theY);
             if (theTile->mUnits == NULL || (!theTile->IsVisibleTo(thePlayer) && !gFreeCamera))
                 continue;
+            EERenderLists& theLists = EERenderLists::sInstance;
+            bool theCaster = theShadows && theX >= theCasterLeft && theX <= theCasterRight && theY >= theCasterTop &&
+                             theY <= theCasterBottom;
+            EERenderUnitMap& theUnits = theCaster ? theLists.mCasterUnits : theLists.mMirrorUnits;
+            EERenderShadowMap& theObjects = theCaster ? theLists.mCasterObjects : theLists.mMirrorObjects;
             for (RTSTileUnitNode* theNode = theTile->mUnits; theNode != NULL; theNode = theNode->mNext) {
                 EEUnit* theUnit = theNode->mUnit;
                 if (theUnit->mComplexUnit != NULL) {
@@ -1669,16 +1703,15 @@ void EERenderObject::FillShadowCasters(const EERenderFrameInfo& inInfo)
                                               || (theComplex->mIsCloakable && !gFreeCamera));
                     if (!theSeenThrough && !gUnitPicker.Contains(theUnit)
                         && this->IsUnitDrawn(theUnit, theTile, theCounted, false)) {
-                        EERenderLists& theLists = EERenderLists::sInstance;
                         if (!theUnit->GetUnitClass()->mIsTree) {
                             EERenderUnit* theRenderUnit = &theLists.mRenderUnits[theLists.mRenderUnitCount];
                             theRenderUnit->mOpacity = 1.0f;
-                            this->FillUnit(theUnit, theRenderUnit, theLists.mCasterUnits, theInfo);
+                            this->FillUnit(theUnit, theRenderUnit, theUnits, theInfo);
                             theLists.mRenderUnitCount++;
                         } else {
                             EERenderShadow* theObject = &theLists.mRenderShadows[theLists.mRenderShadowCount];
                             theObject->mOpacity = 1.0f;
-                            this->FillObject(theUnit, theObject, theLists.mCasterObjects, theInfo);
+                            this->FillObject(theUnit, theObject, theObjects, theInfo);
                             theLists.mRenderShadowCount++;
                         }
                     }
@@ -1731,6 +1764,8 @@ void EERenderObject::FillRenderLists()
         EERenderLists::sInstance.mSelectedUnits.clear();
         EERenderLists::sInstance.mCasterUnits.clear();   // DEVIATION (FillShadowCasters)
         EERenderLists::sInstance.mCasterObjects.clear();
+        EERenderLists::sInstance.mMirrorUnits.clear();
+        EERenderLists::sInstance.mMirrorObjects.clear();
         EERenderLists::sInstance.GrowFullPools(theUnitsFull, theShadowsFull);
         UnloadGhostRecords();
         gU529044 = NULL;
@@ -1857,8 +1892,8 @@ void EERenderObject::FillRenderLists()
                 }
             }
         }
-        // DEVIATION: what is out of the view but casts the sun's shadows into it, for the shadows only
-        if (EEDrawsSunShadows())
+        // DEVIATION: what is out of the view but casts the sun's shadows or its mirror image into it, for those only
+        if (EEDrawsSunShadows() || EEReflectsWater())
             this->FillShadowCasters(theInfo);
         gUnitPicker.GetLock()->Leave();
         this->FillGhostRecords();

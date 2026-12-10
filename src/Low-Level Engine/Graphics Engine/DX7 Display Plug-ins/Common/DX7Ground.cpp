@@ -18,6 +18,8 @@ static const long kChunkTiles = 32;
 static const float kSkirtDepth = 1024.0f;
 // a water vertex lies this far above or below its level at most (the ripple; its bounds are widened by it)
 static const float kWaveRoom = 4.0f;
+// the water mirrors the world (SetReflecting)
+static bool sReflecting = false;
 
 DX7Ground::DX7Ground()
     : mDirect3D(NULL), mMesh(NULL), mChunksWide(0), mChunksHigh(0), mPointsWide(0), mVisibilityWidth(0),
@@ -620,10 +622,22 @@ static void ViewProjection(GXDevice* inDevice, float* outMatrix)
                                    V[r * 4 + 3] * P[12 + c];
 }
 
-// draws the layers of the terrain (or the water), each with its texture: the rooms of the chunks in view, those side
-// by side in one draw; returns the triangles drawn
+// whether terrain within the bounds, out of view, has its mirror image in it: what of it is over the water's level
+// (z 0), mirrored about it
+static bool IsMirrorInView(const float* inViewProjection, const float* inMinimum, const float* inMaximum)
+{
+    if (inMaximum[2] <= 0.0f || IsInView(inViewProjection, inMinimum, inMaximum))
+        return false;
+    float theMinimum[3] = {inMinimum[0], inMinimum[1], -inMaximum[2]};
+    float theMaximum[3] = {inMaximum[0], inMaximum[1], -(std::max)(inMinimum[2], 0.0f)};
+    return IsInView(inViewProjection, theMinimum, theMaximum);
+}
+
+// draws the layers of the terrain (or the water), each with its texture: the rooms of the chunks in view (inMirrored:
+// of the terrain's chunks out of view whose mirror images are in it), those side by side in one draw; returns the
+// triangles drawn
 unsigned long DX7Ground::DrawLayers(DX7Rasterizer& inRasterizer, GXDevice* inDevice, GETerrainMesh& inMesh,
-                                    unsigned long inScreen, bool inWater)
+                                    unsigned long inScreen, bool inWater, bool inMirrored)
 {
     float theViewProjection[16];
     ViewProjection(inDevice, theViewProjection);
@@ -631,10 +645,14 @@ unsigned long DX7Ground::DrawLayers(DX7Rasterizer& inRasterizer, GXDevice* inDev
     sSeen.resize(this->mChunks.size());
     for (size_t c = 0; c < this->mChunks.size(); c++) {
         const Chunk& theChunk = this->mChunks[c];
-        sSeen[c] = inWater ? theChunk.mHasWater &&
-                                 IsInView(theViewProjection, theChunk.mWaterMinimum, theChunk.mWaterMaximum)
-                           : theChunk.mHasTerrain &&
-                                 IsInView(theViewProjection, theChunk.mTerrainMinimum, theChunk.mTerrainMaximum);
+        if (inMirrored)
+            sSeen[c] = theChunk.mHasTerrain &&
+                       IsMirrorInView(theViewProjection, theChunk.mTerrainMinimum, theChunk.mTerrainMaximum);
+        else
+            sSeen[c] = inWater ? theChunk.mHasWater &&
+                                     IsInView(theViewProjection, theChunk.mWaterMinimum, theChunk.mWaterMaximum)
+                               : theChunk.mHasTerrain &&
+                                     IsInView(theViewProjection, theChunk.mTerrainMinimum, theChunk.mTerrainMaximum);
     }
     std::vector<GETerrainMesh::GETMMaterial>& theWater = inMesh.GetWaterMaterialList();
     unsigned long theTriangles = 0;
@@ -700,7 +718,20 @@ unsigned long DX7Ground::DrawTerrain(DX7Rasterizer& inRasterizer, GXDirectDraw* 
             PlatSleep(0);
         theTriangles += this->mSkirt.mCount / 3;
     }
-    theTriangles += this->DrawLayers(inRasterizer, inDevice, inMesh, inScreen, false);
+    theTriangles += this->DrawLayers(inRasterizer, inDevice, inMesh, inScreen, false, false);
+    // the terrain the water mirrors from out of the view, while water is in view (the hills beyond the view's far
+    // edge are what a lake near it shows)
+    bool theWaterSeen = false;
+    for (size_t c = 0; sReflecting && !theWaterSeen && c < this->mChunks.size(); c++) {
+        const Chunk& theChunk = this->mChunks[c];
+        theWaterSeen =
+            theChunk.mHasWater && IsInView(theViewProjection, theChunk.mWaterMinimum, theChunk.mWaterMaximum);
+    }
+    if (theWaterSeen) {
+        GXSetEffect(GXEFFECT_CASTER, 2);
+        this->DrawLayers(inRasterizer, inDevice, inMesh, inScreen, false, true);
+        GXSetEffect(GXEFFECT_CASTER, 0);
+    }
     this->SetState(inDevice, inMesh, GXGROUND_NONE);
     return theTriangles;
 }
@@ -713,7 +744,12 @@ unsigned long DX7Ground::DrawWater(DX7Rasterizer& inRasterizer, GXDevice* inDevi
     this->mWaveTime = inWaveTime;
     this->mWaveWater = inWaveWater;
     this->mWaveSeabed = inWaveSeabed;
-    unsigned long theTriangles = this->DrawLayers(inRasterizer, inDevice, inMesh, inScreen, true);
+    unsigned long theTriangles = this->DrawLayers(inRasterizer, inDevice, inMesh, inScreen, true, false);
     this->SetState(inDevice, inMesh, GXGROUND_NONE);
     return theTriangles;
+}
+
+void DX7Ground::SetReflecting(bool inOn)
+{
+    sReflecting = inOn;
 }

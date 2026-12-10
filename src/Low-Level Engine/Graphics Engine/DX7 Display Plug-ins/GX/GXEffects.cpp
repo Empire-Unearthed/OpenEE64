@@ -32,7 +32,7 @@ const GXEffects& GXGetEffects()
 
 bool GXEffectSupported(unsigned long inEffect)
 {
-    return inEffect >= GXEFFECT_ANTIALIAS && inEffect <= GXEFFECT_DECAL;
+    return inEffect >= GXEFFECT_ANTIALIAS && inEffect <= GXEFFECT_WATERREFLECTIONS;
 }
 
 GXRESULT GXSetEffect(unsigned long inEffect, unsigned long inValue)
@@ -47,6 +47,8 @@ GXRESULT GXSetEffect(unsigned long inEffect, unsigned long inValue)
     GXFlushParts();   // (the parts waiting are drawn with the effects as they were)
     if (inEffect == GXEFFECT_SHADE) {   // (what is drawn is darkened and lit now: the scene goes on)
         GXSceneShade(inValue);
+        if (inValue == GXSHADE_WORLD)
+            GXDrawReflection();   // (the world is whole: the water's reflection is drawn of it, in the same break)
         return GX_OK;
     }
     if (inEffect == GXEFFECT_RECEIVER) {   // (the next draws')
@@ -55,6 +57,7 @@ GXRESULT GXSetEffect(unsigned long inEffect, unsigned long inValue)
     }
     if (inEffect == GXEFFECT_CASTER) {   // (the next draws': the parts waiting are drawn first, above)
         sEffects.mCaster = inValue != 0;
+        sEffects.mCasterShadows = inValue == 1;   // (2: into the water's reflection only)
         return GX_OK;
     }
     if (inEffect == GXEFFECT_DECAL) {   // (the next draws')
@@ -63,6 +66,11 @@ GXRESULT GXSetEffect(unsigned long inEffect, unsigned long inValue)
     }
     if (inEffect == GXEFFECT_TEXTUREFILTER) {   // (the next draws' too)
         sEffects.mTextureFilter = inValue != 0;
+        GXLog("GX: effect %lu is %lu", inEffect, inValue);
+        return GX_OK;
+    }
+    if (inEffect == GXEFFECT_WATERREFLECTIONS) {   // (the next frames': the scene's draws are drawn as they were)
+        sEffects.mWaterReflections = inValue != 0;
         GXLog("GX: effect %lu is %lu", inEffect, inValue);
         return GX_OK;
     }
@@ -517,9 +525,6 @@ static const float kMoonShare = 0.75f;               // the moon's shadows: this
 static const float kOcclusionStrength = 0.6f;
 static const float kOcclusionRadius = 1.0f;          // in world units (a citizen is about 1 tall)
 static const size_t kMaxShadowPoints = 262144;
-// the shadows and the occlusion are the 3D view's: a scene whose viewport is less than this part of its target is
-// something else drawn in perspective (a portrait, a preview)
-static const unsigned long kSmallestViewPart = 5;
 
 // a draw whose vertices go into the shadow map
 struct GXCaster {
@@ -662,8 +667,8 @@ static void Release(WGPUBindGroup& ioGroup)
     ioGroup = NULL;
 }
 
-static WGPUTexture CreateTexture(unsigned long inWidth, unsigned long inHeight, WGPUTextureFormat inFormat,
-                                 unsigned long inSamples, WGPUTextureUsage inUsage, WGPUTextureView& outView)
+WGPUTexture GXCreateTexture(unsigned long inWidth, unsigned long inHeight, WGPUTextureFormat inFormat,
+                            unsigned long inSamples, WGPUTextureUsage inUsage, WGPUTextureView& outView)
 {
     WGPUTextureDescriptor theDescriptor = {};
     theDescriptor.dimension = WGPUTextureDimension_2D;
@@ -1026,8 +1031,8 @@ static bool Start()
     s.mShadowCompare = wgpuDeviceCreateSampler(GXGetCore().mDevice, &theCompare);
     if (!ShadowMaps(GXSUNSHADOWS_STANDARD))
         return false;
-    s.mNoOcclusion = CreateTexture(1, 1, WGPUTextureFormat_R8Unorm, 1, WGPUTextureUsage_TextureBinding,
-                                   s.mNoOcclusionView);
+    s.mNoOcclusion = GXCreateTexture(1, 1, WGPUTextureFormat_R8Unorm, 1, WGPUTextureUsage_TextureBinding,
+                                     s.mNoOcclusionView);
     s.mStarted = true;
     return true;
 }
@@ -1090,13 +1095,13 @@ static bool Resources(GXSurfaceData* inTarget, unsigned long inSamples)
     bool theMultisampled = inSamples > 1;
     WGPUTextureUsage theUsage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding;
     if (theMultisampled) {
-        s.mPicture = CreateTexture(theWidth, theHeight, WGPUTextureFormat_BGRA8Unorm, inSamples,
-                                   WGPUTextureUsage_RenderAttachment, s.mPictureView);
-        s.mZ = CreateTexture(theWidth, theHeight, WGPUTextureFormat_Depth32Float, inSamples, theUsage, s.mZView);
+        s.mPicture = GXCreateTexture(theWidth, theHeight, WGPUTextureFormat_BGRA8Unorm, inSamples,
+                                     WGPUTextureUsage_RenderAttachment, s.mPictureView);
+        s.mZ = GXCreateTexture(theWidth, theHeight, WGPUTextureFormat_Depth32Float, inSamples, theUsage, s.mZView);
     }
-    s.mDepth = CreateTexture(theWidth, theHeight, kGXSceneDepthFormat, inSamples, theUsage, s.mDepthView);
-    s.mNormal = CreateTexture(theWidth, theHeight, kGXSceneNormalFormat, inSamples, theUsage, s.mNormalView);
-    s.mOcclusion = CreateTexture(theWidth, theHeight, WGPUTextureFormat_R8Unorm, 1, theUsage, s.mOcclusionView);
+    s.mDepth = GXCreateTexture(theWidth, theHeight, kGXSceneDepthFormat, inSamples, theUsage, s.mDepthView);
+    s.mNormal = GXCreateTexture(theWidth, theHeight, kGXSceneNormalFormat, inSamples, theUsage, s.mNormalView);
+    s.mOcclusion = GXCreateTexture(theWidth, theHeight, WGPUTextureFormat_R8Unorm, 1, theUsage, s.mOcclusionView);
     if ((theMultisampled && (!s.mPicture || !s.mZ)) || !s.mDepth || !s.mNormal || !s.mOcclusion) {
         GXLog("GX: no scene textures (%lux%lu, %lu samples)", theWidth, theHeight, inSamples);
         ReleaseResources();
@@ -2151,8 +2156,8 @@ static void Smooth(GXSurfaceData* inTarget)
 {
     GXScene& s = sScene;
     if (!s.mCopy) {
-        s.mCopy = CreateTexture(s.mWidth, s.mHeight, WGPUTextureFormat_BGRA8Unorm, 1,
-                                WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst, s.mCopyView);
+        s.mCopy = GXCreateTexture(s.mWidth, s.mHeight, WGPUTextureFormat_BGRA8Unorm, 1,
+                                  WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst, s.mCopyView);
         if (!s.mCopy)
             return;
         WGPUBindGroupEntry theEntries[3] = {TextureBinding(0, s.mCopyView), {}, TextureBinding(2, s.mDepthView)};
@@ -2171,12 +2176,12 @@ static void Smooth(GXSurfaceData* inTarget)
     EndPass(thePass);
 }
 
-// whether the open scene is the 3D view (GXScene's kSmallestViewPart)
+// whether the open scene is the 3D view (kGXSmallestViewPart)
 static bool IsWholeView(GXSurfaceData* inTarget)
 {
     GXScene& s = sScene;
     unsigned long long theView = (unsigned long long)s.mViewport.dwWidth * s.mViewport.dwHeight;
-    return theView * kSmallestViewPart >= (unsigned long long)inTarget->mWidth * inTarget->mHeight;
+    return theView * kGXSmallestViewPart >= (unsigned long long)inTarget->mWidth * inTarget->mHeight;
 }
 
 // a multisampled scene's picture and Z again as its target's, after a pass on the target (the depth and the normal

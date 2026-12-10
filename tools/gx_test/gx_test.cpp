@@ -530,6 +530,205 @@ static void EffectsTest(GXDirectDraw* inDD)
     s.mBack->Release();
 }
 
+// ---- 9. the water's reflection (GXEFFECT_WATERREFLECTIONS): a lake over a seabed 1 deep, a red board standing on
+// it, a green one sunk under it, and a blue one drawn into the reflection only (GXEFFECT_CASTER 2), as the game
+// draws its terrain, its water and its models. Each frame is shown (blitted to the window): the water mirrors from
+// the frame after one that drew water
+enum { kSeabedVertex = 0, kWaterVertex = 4, kStanderVertex = 8, kSunkenVertex = 12, kMirroredVertex = 16,
+       kLakeVertices = 20 };
+
+// a lake frame: the seabed and the water shaded as the ground (GXGROUNDSTATE), the boards lit in between; the world
+// told drawn before the water (mShade), a 2D draw between the boards (mBroken), the boards drawn as a model's parts
+// (mParts: GXDevice::DrawPart, their vertices inBoards'), the camera under the water's level (mUnder)
+struct LakeFrame {
+    bool mShade, mBroken, mParts, mUnder;
+};
+
+static void DrawLake(EffectsScene& s, GXVertexBuffer* inLake, const Vertex* inBoards, const LakeFrame& inFrame)
+{
+    GXDevice* d = s.mDevice;
+    BeginFrame(s);
+    GXMATRIX theView = s.mView;
+    if (inFrame.mUnder) {
+        const float theEye[3] = {2.0f, -11.0f, -9.0f}, theAt[3] = {0.0f, 0.0f, -0.8f};
+        LookAt(theEye, theAt, theView);
+    }
+    GXMATRIX theIdentity = kIdentity;
+    d->SetTransform(GXTS_WORLD, &theIdentity);
+    d->SetTransform(GXTS_VIEW, &theView);
+    d->SetTransform(GXTS_PROJECTION, &s.mProjection);
+    d->SetRenderState(GXRS_ZENABLE, TRUE);
+    d->SetRenderState(GXRS_LIGHTING, FALSE);
+    GXGROUNDSTATE theGround = {};
+    theGround.dwMode = GXGROUND_TERRAIN;
+    theGround.dvAmbient[0] = theGround.dvAmbient[1] = theGround.dvAmbient[2] = 1.0f;
+    theGround.bAllVisible = TRUE;
+    d->SetGroundState(&theGround);
+    unsigned short theIndices[6];
+    memcpy(theIndices, kQuad, sizeof(theIndices));
+    d->DrawIndexedPrimitiveVB(GXPT_TRIANGLELIST, inLake, kSeabedVertex, 4, theIndices, 6, 0);
+    theGround.dwMode = GXGROUND_NONE;
+    d->SetGroundState(&theGround);
+    // the boards: lit by the light before them, each its material's colour
+    GXLIGHT theLight = {};
+    theLight.dltType = GXLIGHT_DIRECTIONAL;
+    theLight.dcvDiffuse.r = theLight.dcvDiffuse.g = theLight.dcvDiffuse.b = 1.0f;
+    theLight.dvDirection.y = 1.0f;
+    d->SetRenderState(GXRS_LIGHTING, TRUE);
+    d->SetRenderState(GXRS_COLORVERTEX, FALSE);
+    d->SetRenderState(GXRS_DIFFUSEMATERIALSOURCE, GXMCS_MATERIAL);
+    d->SetRenderState(GXRS_AMBIENT, 0xff000000);
+    d->SetLight(0, &theLight);
+    d->LightEnable(0, TRUE);
+    static const struct {
+        unsigned long mVertex;
+        float mColor[3];
+    } kBoards[3] = {{kStanderVertex, {1, 0, 0}}, {kSunkenVertex, {0, 1, 0}}, {kMirroredVertex, {0, 0, 1}}};
+    for (int b = 0; b < 3; b++) {
+        if (b == 2 && inFrame.mBroken)
+            DrawQuad(s, kGroundVertex, false);   // (2D: the 3D view ends and begins again)
+        d->SetTransform(GXTS_WORLD, &theIdentity);
+        d->SetTransform(GXTS_VIEW, &theView);
+        d->SetTransform(GXTS_PROJECTION, &s.mProjection);
+        d->SetRenderState(GXRS_ZENABLE, TRUE);
+        d->SetRenderState(GXRS_LIGHTING, TRUE);
+        GXMATERIAL theMaterial = {};
+        theMaterial.dcvDiffuse.r = kBoards[b].mColor[0];
+        theMaterial.dcvDiffuse.g = kBoards[b].mColor[1];
+        theMaterial.dcvDiffuse.b = kBoards[b].mColor[2];
+        theMaterial.dcvDiffuse.a = 1.0f;
+        d->SetMaterial(&theMaterial);
+        if (b == 2)
+            GXSetEffect(GXEFFECT_CASTER, 2);
+        if (inFrame.mParts) {
+            GXPART thePart = {};
+            thePart.dwFormat = GXPART_VERTEX_COLOR;
+            thePart.lpVertices = inBoards + kBoards[b].mVertex;
+            thePart.dwVertexCount = 4;
+            thePart.lpIndices = kQuad;
+            thePart.dwIndexCount = 6;
+            thePart.matWorld = theIdentity;
+            thePart.dcvDiffuse = theMaterial.dcvDiffuse;
+            d->DrawPart(&thePart);
+        } else
+            d->DrawIndexedPrimitiveVB(GXPT_TRIANGLELIST, inLake, kBoards[b].mVertex, 4, theIndices, 6, 0);
+        if (b == 2)
+            GXSetEffect(GXEFFECT_CASTER, 0);
+    }
+    if (inFrame.mShade)
+        GXSetEffect(GXEFFECT_SHADE, GXSHADE_WORLD);
+    // the water, laid over the world: its vertices' height is the seabed's under them
+    d->SetRenderState(GXRS_LIGHTING, FALSE);
+    d->SetRenderState(GXRS_ZWRITEENABLE, FALSE);
+    theGround.dwMode = GXGROUND_WATER;
+    d->SetGroundState(&theGround);
+    d->DrawIndexedPrimitiveVB(GXPT_TRIANGLELIST, inLake, kWaterVertex, 4, theIndices, 6, 0);
+    theGround.dwMode = GXGROUND_NONE;
+    d->SetGroundState(&theGround);
+    d->SetRenderState(GXRS_ZWRITEENABLE, TRUE);
+}
+
+// a lake frame read (gx_effects_<inName>.bmp) and shown
+static void ShowLake(EffectsScene& s, GXSurface* inPrimary, const char* inName, std::vector<unsigned long>& outPixels)
+{
+    ReadFrame(s, inName, outPixels);
+    RECT theScreen = {0, 0, kSceneWidth, kSceneHeight};
+    inPrimary->Blt(&theScreen, s.mBack, NULL, 0, NULL);
+}
+
+static void ReflectionTest(GXDirectDraw* inDD, GXSurface* inPrimary)
+{
+    EffectsScene s = {};
+    MakeScene(inDD, s);
+    GXVERTEXBUFFERDESC theDesc = {sizeof(theDesc), 0, GXFVF_XYZ | GXFVF_NORMAL | GXFVF_DIFFUSE | GXFVF_TEX1,
+                                  kLakeVertices};
+    GXVertexBuffer* theLake = NULL;
+    inDD->CreateVertexBuffer(&theDesc, &theLake, 0);
+    Vertex* v = NULL;
+    theLake->Lock(0, (void**)&v, NULL);
+    static Vertex sBoards[kLakeVertices];   // (a model's vertices stay where they are)
+    for (int i = 0; i < 4; i++) {
+        float x = (i & 1) ? 8.0f : -8.0f, y = (i & 2) ? 8.0f : -8.0f, t = (i & 2) ? 1.0f : 0.0f;
+        const Vertex theSeabed = {x, y, -1.0f, 0, 0, 1, 0xff504030, 0, 0};
+        const Vertex theWater = {x, y, -1.0f, 0, 0, 1, 0x802050a0, 0, 0};
+        // the boards stand across the lake at y 0, facing the camera: 2 wide, 3 tall
+        const Vertex theStander = {(i & 1) ? 1.0f : -1.0f, 0.0f, t * 3.0f, 0, -1, 0, 0xffffffff, 0, 0};
+        const Vertex theSunken = {(i & 1) ? 5.0f : 3.0f, 0.0f, t - 3.0f, 0, -1, 0, 0xffffffff, 0, 0};
+        const Vertex theMirrored = {(i & 1) ? -3.0f : -5.0f, 0.0f, t * 3.0f, 0, -1, 0, 0xffffffff, 0, 0};
+        v[kSeabedVertex + i] = theSeabed;
+        v[kWaterVertex + i] = theWater;
+        v[kStanderVertex + i] = theStander;
+        v[kSunkenVertex + i] = theSunken;
+        v[kMirroredVertex + i] = theMirrored;
+    }
+    memcpy(sBoards, v, sizeof(sBoards));
+    theLake->Unlock();
+    SetEffects(GXAA_NONE, false, false, false);
+    std::vector<unsigned long> theOff, theFirst, theOn, theShaded, theBroken, theParts, theUnder, theUnderOff;
+    const LakeFrame kPlain = {false, false, false, false}, kShaded = {true, false, false, false};
+    const LakeFrame kBroken = {false, true, false, false}, kParts = {false, false, true, false};
+    const LakeFrame kUnder = {false, false, false, true};
+    GXSetEffect(GXEFFECT_WATERREFLECTIONS, 0);
+    DrawLake(s, theLake, sBoards, kPlain);
+    ShowLake(s, inPrimary, "water_off", theOff);
+    GXSetEffect(GXEFFECT_WATERREFLECTIONS, 1);
+    DrawLake(s, theLake, sBoards, kPlain);
+    ShowLake(s, inPrimary, "water_first", theFirst);
+    DrawLake(s, theLake, sBoards, kPlain);
+    ShowLake(s, inPrimary, "water_on", theOn);
+    DrawLake(s, theLake, sBoards, kShaded);
+    ShowLake(s, inPrimary, "water_shaded", theShaded);
+    DrawLake(s, theLake, sBoards, kBroken);
+    ShowLake(s, inPrimary, "water_broken", theBroken);
+    DrawLake(s, theLake, sBoards, kParts);
+    ShowLake(s, inPrimary, "water_parts", theParts);
+    DrawLake(s, theLake, sBoards, kUnder);
+    ShowLake(s, inPrimary, "water_under", theUnder);
+    GXSetEffect(GXEFFECT_WATERREFLECTIONS, 0);
+    DrawLake(s, theLake, sBoards, kUnder);
+    ShowLake(s, inPrimary, "water_under_off", theUnderOff);
+    // and in a multisampled scene with every effect, the water a receiver of the shadows as the game draws it
+    std::vector<unsigned long> theSceneOff, theSceneOn;
+    SetEffects(GXAA_MSAA4, true, true, true);
+    DrawLake(s, theLake, sBoards, kShaded);
+    ShowLake(s, inPrimary, "water_scene_off", theSceneOff);
+    GXSetEffect(GXEFFECT_WATERREFLECTIONS, 1);
+    for (int f = 0; f < 2; f++) {
+        DrawLake(s, theLake, sBoards, kShaded);
+        ShowLake(s, inPrimary, "water_scene", theSceneOn);
+    }
+    GXSetEffect(GXEFFECT_WATERREFLECTIONS, 0);
+    SetEffects(GXAA_NONE, false, false, false);
+
+    // where each board's mirror image is seen (the water before it), and the air over the sunken one
+    long theStander = PixelOf(s, 0.0f, 0.0f, -1.5f), theMirrored = PixelOf(s, -4.0f, 0.0f, -1.5f);
+    long theOverSunken = PixelOf(s, 4.0f, 0.0f, 2.5f), theBlueBoard = PixelOf(s, -4.0f, 0.0f, 1.5f);
+    Check(theFirst == theOff, "reflection: the first frame with it on is drawn as with it off", 0, 0);
+    Check(((theOn[theStander] >> 16) & 0xff) > ((theOff[theStander] >> 16) & 0xff) + 20,
+          "reflection: the water mirrors the red board standing on it", theOn[theStander], theOff[theStander]);
+    Check(Near(theOn[theOverSunken], theOff[theOverSunken], 2),
+          "reflection: what is under the water's level is not mirrored", theOn[theOverSunken], theOff[theOverSunken]);
+    Check((theOn[theMirrored] & 0xff) > (theOff[theMirrored] & 0xff) + 20,
+          "reflection: a board drawn into it only is mirrored", theOn[theMirrored], theOff[theMirrored]);
+    Check(Near(theOn[theBlueBoard], theOff[theBlueBoard], 2), "reflection: a board drawn into it only is not drawn",
+          theOn[theBlueBoard], theOff[theBlueBoard]);
+    Check(theShaded == theOn, "reflection: drawn when the world is told drawn as at the water's draw", 0, 0);
+    Check(Near(theBroken[theStander], theOn[theStander], 2) && Near(theBroken[theMirrored], theOn[theMirrored], 2),
+          "reflection: a 3D view broken by a 2D draw mirrors all of it", theBroken[theMirrored], theOn[theMirrored]);
+    Check(Near(theParts[theStander], theOn[theStander], 2) && Near(theParts[theMirrored], theOn[theMirrored], 2) &&
+          Near(theParts[theBlueBoard], theOn[theBlueBoard], 2),
+          "reflection: a model's parts are mirrored as its draws are", theParts[theMirrored], theOn[theMirrored]);
+    Check(theUnder == theUnderOff, "reflection: none with the camera under the water's level", 0, 0);
+    Check(((theSceneOn[theStander] >> 16) & 0xff) > ((theSceneOff[theStander] >> 16) & 0xff) + 20 &&
+          Near(theSceneOn[theBlueBoard], theSceneOff[theBlueBoard], 2),
+          "reflection: in a multisampled scene with the effects", theSceneOn[theStander], theSceneOff[theStander]);
+    theLake->Release();
+    s.mVertices->Release();
+    s.mDevice->Release();
+    s.mZ->Release();
+    s.mBack->Release();
+}
+
 // The swap chain's format of those a surface offers: plain, never sRGB while a plain one is there (an sRGB swap chain
 // gamma-encodes the game's colours a second time)
 static void TestSwapFormat()
@@ -744,6 +943,7 @@ int main(int argc, char** argv)
         Check(false, "DrawText (CPU)", 0, 0);
 
     EffectsTest(theDD);   // 8 (before 7: it presents nothing)
+    ReflectionTest(theDD, thePrimary);   // 9 (before 7: its frames are not read between presents on a thread)
 
     // 7. present to the window: draw, read back, present (the harness reads each frame back before it is
     // presented), on a second thread as the game's graphics thread does, while this thread pumps the events

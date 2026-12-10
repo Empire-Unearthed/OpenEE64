@@ -580,6 +580,23 @@ bool GXCore::Start()
     thePartGroupDescriptor.entryCount = 2;
     thePartGroupDescriptor.entries = thePartGroup;
     this->mPartGroup = wgpuDeviceCreateBindGroup(this->mDevice, &thePartGroupDescriptor);
+    // the water's, when it shows its reflection (GXDevice.cpp): the picture and its sampler, at bindings of their own
+    // (the shader declares the parts' group 1 too)
+    WGPUBindGroupLayoutEntry theWaterEntries[2] = {};
+    theWaterEntries[0].binding = 2;
+    theWaterEntries[0].visibility = WGPUShaderStage_Fragment;
+    theWaterEntries[0].texture.sampleType = WGPUTextureSampleType_Float;
+    theWaterEntries[0].texture.viewDimension = WGPUTextureViewDimension_2D;
+    theWaterEntries[1].binding = 3;
+    theWaterEntries[1].visibility = WGPUShaderStage_Fragment;
+    theWaterEntries[1].sampler.type = WGPUSamplerBindingType_Filtering;
+    WGPUBindGroupLayoutDescriptor theWaterLayout = {};
+    theWaterLayout.entryCount = 2;
+    theWaterLayout.entries = theWaterEntries;
+    this->mWaterLayout = wgpuDeviceCreateBindGroupLayout(this->mDevice, &theWaterLayout);
+    WGPUBindGroupLayout theWaterLayouts[2] = {this->mLayout, this->mWaterLayout};
+    thePipelineLayout.bindGroupLayouts = theWaterLayouts;
+    this->mWaterPipelineLayout = wgpuDeviceCreatePipelineLayout(this->mDevice, &thePipelineLayout);
 
     std::string theSmooth(kGXFixedFunctionShader), theFlat(kGXFixedFunctionShader);
     for (size_t p; (p = theSmooth.find("INTERP")) != std::string::npos;)
@@ -742,6 +759,30 @@ void GXCore::BeginPass(GXSurfaceData* inTarget, GXSurfaceData* inDepth)
     this->mPassesBegun++;
     this->ForgetPassState();
     inTarget->mUsedSerial = this->mSerial;
+}
+
+void GXCore::BeginOwnPass(WGPUTextureView inColor, WGPUTextureView inDepth, bool inClear)
+{
+    this->EndPass();
+    if (!this->mEncoder)
+        this->mEncoder = wgpuDeviceCreateCommandEncoder(this->mDevice, NULL);
+    WGPURenderPassColorAttachment theColor = {};
+    theColor.view = inColor;
+    theColor.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
+    theColor.loadOp = inClear ? WGPULoadOp_Clear : WGPULoadOp_Load;
+    theColor.storeOp = WGPUStoreOp_Store;
+    WGPURenderPassDepthStencilAttachment theDepth = {};
+    theDepth.view = inDepth;
+    theDepth.depthLoadOp = inClear ? WGPULoadOp_Clear : WGPULoadOp_Load;
+    theDepth.depthStoreOp = WGPUStoreOp_Store;
+    theDepth.depthClearValue = 1.0f;
+    WGPURenderPassDescriptor thePass = {};
+    thePass.colorAttachmentCount = 1;
+    thePass.colorAttachments = &theColor;
+    thePass.depthStencilAttachment = &theDepth;
+    this->mPass = wgpuCommandEncoderBeginRenderPass(this->mEncoder, &thePass);
+    this->mPassesBegun++;
+    this->ForgetPassState();
 }
 
 void GXCore::Submit()
@@ -1468,13 +1509,12 @@ static void ReleaseSwapChain(GXSurfaceData* inData)
     inData->mSwapFormat = WGPUTextureFormat_Undefined;   // (a new surface may offer other formats)
 }
 
-static unsigned long long sTextFrame = 0;   // the frames shown (the kept texts' age: GXSurface::DrawText)
-
 void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
 {
     GXCore& theCore = GXGetCore();
     GXSceneEnd();   // a frame shown is a frame done
-    sTextFrame++;
+    GXReflectionFrameShown();
+    theCore.mFramesShown++;
     if (!this->mWindow || !inSource)
         return;
     if (sTestPresentHook)
@@ -2133,7 +2173,7 @@ struct GXKeptText {
 static std::unordered_map<std::string, GXKeptText> sKeptTexts;
 static const size_t kMaximumKeptTexts = 2048;
 static const unsigned long long kKeptTextFrames = 60;   // the frames a text no frame drew is kept for
-// (sTextFrame: the frames shown, counted by Present)
+// (the frames: GXCore::mFramesShown, counted by Present)
 
 static void ReleaseText(GXSurfaceData* inText)
 {
@@ -2180,7 +2220,7 @@ GXRESULT GXSurface::DrawText(const RECT& inBounds, TextCallback inDraw, void* in
         theKey.append(inKey, inKeyLength);
         std::unordered_map<std::string, GXKeptText>::iterator theKept = sKeptTexts.find(theKey);
         if (theKept != sKeptTexts.end()) {
-            theKept->second.mUsedFrame = sTextFrame;
+            theKept->second.mUsedFrame = GXGetCore().mFramesShown;
             if (theKept->second.mText != NULL)
                 GXBlit(theTarget, theShow, theKept->second.mText, &theSource, kGXBlitPremultiplied, NULL, 0.0f, false);
             return GX_OK;
@@ -2199,14 +2239,14 @@ GXRESULT GXSurface::DrawText(const RECT& inBounds, TextCallback inDraw, void* in
             theAny = theBits[i] != 0;
         if (!theKey.empty() && sKeptTexts.size() >= kMaximumKeptTexts)
             for (std::unordered_map<std::string, GXKeptText>::iterator i = sKeptTexts.begin(); i != sKeptTexts.end();)
-                if (i->second.mUsedFrame + kKeptTextFrames < sTextFrame) {
+                if (i->second.mUsedFrame + kKeptTextFrames < GXGetCore().mFramesShown) {
                     ReleaseText(i->second.mText);
                     i = sKeptTexts.erase(i);
                 } else
                     ++i;
         if (!theAny) {
             if (!theKey.empty()) {
-                GXKeptText theNone = {NULL, sTextFrame};
+                GXKeptText theNone = {NULL, GXGetCore().mFramesShown};
                 sKeptTexts[theKey] = theNone;
             }
             return GX_OK;
@@ -2225,7 +2265,7 @@ GXRESULT GXSurface::DrawText(const RECT& inBounds, TextCallback inDraw, void* in
         GXBlit(theTarget, theShow, theText, &theSource, kGXBlitPremultiplied, NULL, 0.0f, false);
         theText->mMemory = NULL;
         if (!theKey.empty()) {
-            GXKeptText theKept = {theText, sTextFrame};
+            GXKeptText theKept = {theText, GXGetCore().mFramesShown};
             sKeptTexts[theKey] = theKept;
         } else
             ReleaseText(theText);

@@ -497,11 +497,16 @@ enum GXEFFECT {
     GXEFFECT_SHADE = 8,
     GXEFFECT_RECEIVER = 9,
     // not an effect either, and off at first: on, what is drawn only casts the sun shadows (GXEFFECT_SUNSHADOWS)
-    // and is not drawn: a model out of the view whose shadow falls into it
+    // and is not drawn: a model out of the view whose shadow falls into it. It goes into the water's reflection
+    // (GXEFFECT_WATERREFLECTIONS) too; at 2 it goes there only: a model or the ground out of the view whose mirror
+    // image falls into it
     GXEFFECT_CASTER = 10,
     // not an effect either, and off at first: on, what is drawn lies on the ground (a farm's field and its crop). It
     // takes the sun shadows and the occlusion as the ground does, facing up, and casts no shadow
     GXEFFECT_DECAL = 11,
+    // the water mirrors the world over it: the ground (GXGROUND_TERRAIN) and what the 3D view draws lit and writing Z
+    // (a unit, a building, a tree), mirrored about the water's level, rippled by its waves and faded from the shore
+    GXEFFECT_WATERREFLECTIONS = 12,
 };
 // GXEFFECT_SHADE's values
 enum { GXSHADE_WORLD = 1, GXSHADE_RECEIVERS = 2 };

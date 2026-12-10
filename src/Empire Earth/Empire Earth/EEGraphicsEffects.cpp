@@ -23,7 +23,9 @@ static const char kGraphicsSection[] = "Graphics";
 // normal), so the game ran at half a 60 Hz display's rate or below; with FXAA every effect holds the full rate. A
 // player who chooses MSAA 4x keeps it
 // DEVIATION (Android): the effects below are off by default. On a Mali-G76 (Redmi Note 8 Pro) turning them on lost
-// the GPU device as a game's first frames were drawn; a player can still turn each on in config.ini
+// the GPU device as a game's first frames were drawn; a player can still turn each on in config.ini. The water's
+// reflection is on everywhere: the frame's terrain and models drawn again into a picture of half the view's size each
+// way, only while water is in view
 #ifdef __APPLE__
 static const long kDefaultAntiAliasing = kGEAntiAliasFXAA;
 static const long kDefaultEffect = 1;
@@ -44,18 +46,29 @@ static const struct {
     {"Pixel Lighting", kGECapPixelLighting, kDefaultEffect},
     {"Fire Light", kGECapFireLight, kDefaultEffect},
     {"Texture Filtering", kGECapTextureFiltering, 1},
+    {"Water Reflections", kGECapWaterReflections, 1},
 };
+static bool sReflectsWater = false;   // (EEReflectsWater)
 
 void EEApplyGraphicsEffects(unsigned long inScreen)
 {
     UConfig theConfig;
+    sReflectsWater = false;
     for (size_t i = 0; i < sizeof(kSwitches) / sizeof(kSwitches[0]); i++) {
         long theValue = 0;
         if (theConfig.GetValue(kGraphicsSection, kSwitches[i].mName, theValue) != kErrorOK) {
             theValue = kSwitches[i].mDefault;   // missing: the default, written so that the file lists it
             theConfig.SetValue(kGraphicsSection, kSwitches[i].mName, theValue);
         }
-        if (gRasterizer->GetCaps(kSwitches[i].mEffect, inScreen) != 0)
-            gRasterizer->SetEffect(kSwitches[i].mEffect, theValue > 0 ? theValue : 0, inScreen);
+        if (gRasterizer->GetCaps(kSwitches[i].mEffect, inScreen) == 0)
+            continue;
+        gRasterizer->SetEffect(kSwitches[i].mEffect, theValue > 0 ? theValue : 0, inScreen);
+        if (kSwitches[i].mEffect == kGECapWaterReflections)
+            sReflectsWater = theValue > 0;
     }
+}
+
+bool EEReflectsWater()
+{
+    return sReflectsWater;
 }

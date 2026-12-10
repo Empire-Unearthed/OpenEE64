@@ -1316,6 +1316,13 @@ void EEROUnits::RenderScene()
         this->DrawUnitModels(EERenderLists::sInstance.mCasterUnits);
         gRasterizer->SetEffect(kGECapShadowCaster, 0, theScreen);
     }
+    // DEVIATION: those further out whose mirror images fall into the view's water, into the water's reflection only
+    if (!EERenderLists::sInstance.mMirrorUnits.empty() || !EERenderLists::sInstance.mMirrorObjects.empty()) {
+        gRasterizer->SetEffect(kGECapShadowCaster, 2, theScreen);
+        this->DrawObjectModels(EERenderLists::sInstance.mMirrorObjects);
+        this->DrawUnitModels(EERenderLists::sInstance.mMirrorUnits);
+        gRasterizer->SetEffect(kGECapShadowCaster, 0, theScreen);
+    }
     // DEVIATION: the world is drawn: the rasterizer's shadows, occlusion and lights fall on it now, and not on what
     // is laid over it next (the ghosts, the bars, the effects' pass 5, the water) (lle/GERasterizer.h kGECapShade)
     gRasterizer->SetEffect(kGECapShade, kGEShadeWorld, theScreen);

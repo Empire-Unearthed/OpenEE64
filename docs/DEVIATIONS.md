@@ -820,13 +820,14 @@ is not listed (it goes back to the original's behaviour).
   and answered 0; the game's antialiasing setting is forced off and the T&L rasterizer's render state did nothing.
 - **What we do:** a rasterizer may draw effects besides the original's picture. The game asks `GetCaps` for each
   (`kGECapAntiAliasing`, `kGECapAmbientOcclusion`, `kGECapPixelLighting`, `kGECapSunShadows`, `kGECapFireLight`,
-  `kGECapTextureFiltering`) and
+  `kGECapTextureFiltering`, `kGECapWaterReflections`) and
   switches it with the
   new last virtual `SetEffect`; a rasterizer that has none keeps `GERasterizer`'s, which ignores it. The switches are
   config.ini's `[Graphics]` (`Anti Aliasing` 0 off, 1 FXAA, 2 MSAA 4x; `Ambient Occlusion`,
-  `Pixel Lighting` and `Fire Light` 0 or 1; `Texture Filtering` 1 as each texture asks, the original's picture, 0
-  every texture point sampled, the menus' and the units' alike; a missing one written at its best) and its `Shadow Quality`
-  2 (above). The DX7 rasterizer has all six, drawn by GX: a 3D view multisampled or smoothed along its edges, the
+  `Pixel Lighting`, `Fire Light` and `Water Reflections` 0 or 1; `Texture Filtering` 1 as each texture asks, the
+  original's picture, 0 every texture point sampled, the menus' and the units' alike; a missing one written at its
+  best) and its `Shadow Quality`
+  2 (above). The DX7 rasterizer has all seven, drawn by GX: a 3D view multisampled or smoothed along its edges, the
   ground darkened softly around what stands on it, lit models lit per pixel with a sun highlight, shadow-mapped
   shadows of the lit models from the game's light of the hour (the sun's, the moon's at night: `SetSunLight` hands
   over the light `Fn10C036` picks and the ambient light, as bright as the terrain is lit with them; a shadow takes
@@ -840,17 +841,24 @@ is not listed (it goes back to the original's behaviour).
   before the ghosts, the bars and the effects' pass 5, which are then drawn over the darkened picture in the order they
   always were. `EEROWater::RenderScene` draws the water with `kGECapShadowReceiver` at 1 and sets `kGECapShade` to
   `kGEShadeReceivers` after it: the water's surface takes the shadows by its alpha (the ground beneath it has them as
-  the world's).
+  the world's). The water mirrors the world over it: the terrain and the lit models, mirrored about the water's level
+  into a picture of half the view's size each way, drawn when the world is (`kGEShadeWorld`), rippled by GX's own
+  waves and fading to nothing at the shore; `DX7Rasterizer::SetEffect` tells the terrain kept on the GPU
+  (`DX7Ground::SetReflecting`) to draw its chunks out of the view whose mirror images are in it, into the reflection
+  only.
 - **Consequences:** none in play: they change only the picture, and they are on unless switched off. Off, the picture is the
   original's.
 - **Off switch:** the `[Graphics]` values at 0 (their defaults are on) and `Shadow Quality` at 1 (its default is 2).
 
 ## The sun shadows of what is out of the view
 
-- **Code:** `EERenderObject::FillShadowCasters` and `EEDrawsSunShadows` (new), `IsUnitDrawn`'s `inViewTest`, the
+- **Code:** `EERenderObject::FillShadowCasters`, `StretchTiles` and `EEDrawsSunShadows` (new), `IsUnitDrawn`'s
+  `inViewTest`, the
   `mCasterOnly` of `FillUnit` and `FillObject` and its field in `EERenderFrameInfo`, `FillRenderLists` (the casters
   filed after the view's own) (`src/Empire Earth/Graphics Thread/EERenderObject.cpp`); `EERenderLists`'
-  `mCasterUnits` and `mCasterObjects` (`include/ee/EERenderLists.h`); `EEROUnits::RenderScene` (they are drawn there);
+  `mCasterUnits`, `mCasterObjects`, `mMirrorUnits` and `mMirrorObjects` (`include/ee/EERenderLists.h`);
+  `EEReflectsWater` (`src/Empire Earth/Empire Earth/EEGraphicsEffects.cpp`); `EEROUnits::RenderScene` (they are
+  drawn there);
   `GERasterizer`'s `kGECapShadowCaster`, `DX7Rasterizer::SetEffect` and `DrawModelHierarchy` (a caster only is not
   left out by the models' own view test), and GX's `GXEFFECT_CASTER`.
 - **The original's behaviour:** only the units and map objects in the view are drawn (`IsUnitDrawn`: the tiles under
@@ -863,9 +871,13 @@ is not listed (it goes back to the original's behaviour).
   cast none (seen through, they are drawn faded). They are filled as a drawn unit is, but are not picked or selected, do
   not show a range circle and give no ground shadow, and do not count for the battle music or the ambient sounds; the
   rasterizer is told (`kGECapShadowCaster` at 1) that what it is given next only casts shadows. Before, a tower just
-  out of the view took its shadow on the ground in view with it.
+  out of the view took its shadow on the ground in view with it. While the water mirrors the world (`[Graphics]`
+  `Water Reflections`), what the rasterizer is given so goes into the reflection too, and the units and map objects
+  on the tiles up to 8 tiles ahead of the camera that only the reflection reaches (and those on the view's own tiles,
+  without the sun shadows) are filed apart and drawn with `kGECapShadowCaster` at 2: into the reflection only, a
+  ship's mirror image in the view before the ship.
 - **Consequences:** none in play: they change only the picture.
-- **Off switch:** `Shadow Quality` at 1 (no sun shadows: nothing is filed).
+- **Off switch:** `Shadow Quality` at 1 and `Water Reflections` at 0 (nothing is filed).
 
 ## Mods
 
@@ -10054,8 +10066,10 @@ nothing else and are gone.
   macOS entry above changes the anti-aliasing the same way).
 - **What we do:** on Android the defaults of `[Graphics]` Anti Aliasing, Ambient Occlusion, Pixel Lighting, Fire Light
   and Shadow Quality are 0, because turning them on lost the GPU device on a Mali-G76 as a game's first frames were
-  drawn. `[Game]` `ZoomStyle` defaults to 2, the isometric zoom, which looks down 35 degrees at every zoom (see "The
-  isometric zoom looks down 35 degrees"). config.ini lists these values, and a player can change each.
+  drawn. Water Reflections is on there too: the frame's terrain and models are drawn again into a picture of half the
+  view's size each way, only while water is in view. `[Game]` `ZoomStyle` defaults to 2, the isometric zoom, which
+  looks down 35 degrees at every zoom (see "The isometric zoom looks down 35 degrees"). config.ini lists these values,
+  and a player can change each.
 - **Off switch:** the settings themselves.
 
 ## The online lobby offers the game options' choices as the game's set-up screen does

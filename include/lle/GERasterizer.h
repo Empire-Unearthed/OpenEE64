@@ -149,11 +149,13 @@ enum {
     kGECapShade = 0x107,
     kGECapShadowReceiver = 0x108,
     // what is drawn next only casts the sun's shadows (1) and is not drawn: a model out of the view whose shadow falls
-    // into it (0 again after it, as it starts)
+    // into it; it goes into the water's reflection too, and at 2 only there: a model out of the view whose mirror
+    // image falls into it (0 again after it, as it starts)
     kGECapShadowCaster = 0x109,
     // what is drawn next lies on the ground (1: a farm's field and its crop): it takes the sun's shadows as the ground
     // does and casts none (0 again after it, as it starts)
     kGECapGroundDecal = 0x10A,
+    kGECapWaterReflections = 0x10B,         // the water mirrors the ground and the models over it
 };
 // kGECapShade's values
 enum {

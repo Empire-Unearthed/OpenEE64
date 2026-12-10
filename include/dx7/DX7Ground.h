@@ -37,6 +37,9 @@ public:
                               float inWaveSeabed);
     unsigned long DrawWater(DX7Rasterizer& inRasterizer, GXDevice* inDevice, GETerrainMesh& inMesh,
                             unsigned long inScreen, float inWaveTime, float inWaveWater, float inWaveSeabed);
+    // Whether the water mirrors the world (kGECapWaterReflections, the process's as GX's effects are): while water is
+    // in view, the terrain out of it whose mirror image is in it is drawn into the reflection only (GXEFFECT_CASTER 2)
+    static void SetReflecting(bool inOn);
 
 private:
     // What a layer draws, in the order the original draws its materials: its group (0 a space map's cliff faces, drawn
@@ -96,7 +99,7 @@ private:
     void UpdateVisibility(GXDevice* inDevice, GETerrainMesh& inMesh);
     void SetState(GXDevice* inDevice, GETerrainMesh& inMesh, unsigned long inMode);
     unsigned long DrawLayers(DX7Rasterizer& inRasterizer, GXDevice* inDevice, GETerrainMesh& inMesh,
-                             unsigned long inScreen, bool inWater);
+                             unsigned long inScreen, bool inWater, bool inMirrored);
 
     GXDirectDraw* mDirect3D;                // what makes the vertex buffers (the screen's Direct3D)
     GETerrainMesh* mMesh;                   // the mesh the chunks were built from

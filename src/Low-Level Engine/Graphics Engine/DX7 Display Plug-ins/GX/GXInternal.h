@@ -101,6 +101,7 @@ struct GXCore {
     WGPUBuffer mPassVertexBuffer = NULL;        // slot 0, bound whole (SetVertexBuffer)
     unsigned long long mSerial = 1;     // the open encoder's number (resources record the serial that used them)
     unsigned long mPassesBegun = 0;     // render passes begun, all of GX's (the draw statistics: GXDevice.cpp)
+    unsigned long long mFramesShown = 0;   // the frames shown (GXSurfaceData::Present)
 
     // rings written with wgpuQueueWriteBuffer: offsets restart after each submit. What the draws put in them is
     // kept in memory and written in one piece before the commands that read it are submitted (Submit): a write of
@@ -140,6 +141,9 @@ struct GXCore {
     WGPUBindGroupLayout mPartLayout = NULL;      // the parts' pipelines' group 1: the vertices and the instances
     WGPUPipelineLayout mPartPipelineLayout = NULL;
     WGPUBindGroup mPartGroup = NULL;
+    // the water's pipelines' group 1 when it shows its reflection (GXDevice.cpp): the picture and its sampler
+    WGPUBindGroupLayout mWaterLayout = NULL;
+    WGPUPipelineLayout mWaterPipelineLayout = NULL;
 
     bool Start();
     void EndPass();
@@ -158,6 +162,9 @@ struct GXCore {
     void ReleaseBuffer(WGPUBuffer inBuffer);
     // opens (or keeps) a render pass on inTarget with inDepth (may be NULL)
     void BeginPass(GXSurfaceData* inTarget, GXSurfaceData* inDepth);
+    // opens a render pass on textures of GX's own, not a surface's (the water's reflection: GXDevice.cpp), cleared
+    // (colour 0, Z 1) or loaded; a BeginPass after it opens its surface's pass again
+    void BeginOwnPass(WGPUTextureView inColor, WGPUTextureView inDepth, bool inClear);
     void Submit();
     void Wait();
     WGPUSampler Sampler(unsigned long inKey);   // see GXSamplerKey
@@ -218,6 +225,8 @@ struct GXSurfaceData {
     std::map<unsigned long, WGPUBindGroup> mGroups;
     bool mGlowKnown = false;             // top: mGlow is its texels' (until they change)
     float mGlow[3] = {};                 // the mean colour of its texels (GXEffects.cpp: the light of a fire)
+    // top: the water's reflection holds it until this frame is shown (GXCore::mFramesShown + 1; GXDevice.cpp)
+    unsigned long long mMirrorFrame = 0;
 
     // attachments
     std::vector<GXSurface*> mAttached;   // flip chain / mip chain (owned references) and AddAttachedSurface
@@ -268,10 +277,24 @@ struct GXEffects {
     bool mLightSource = true;          // (GXEFFECT_LIGHTSOURCE)
     bool mTextureFilter = true;        // (GXEFFECT_TEXTUREFILTER)
     bool mReceiver = false;            // (GXEFFECT_RECEIVER)
-    bool mCaster = false;              // (GXEFFECT_CASTER)
+    bool mCaster = false;              // (GXEFFECT_CASTER: not drawn)
+    bool mCasterShadows = false;       // (and it casts the sun shadows: 1, not 2)
     bool mDecal = false;               // (GXEFFECT_DECAL)
+    bool mWaterReflections = false;    // (GXEFFECT_WATERREFLECTIONS)
 };
 const GXEffects& GXGetEffects();
+
+// a texture of one mip level and its view (GXEffects.cpp); NULL when it cannot be made
+WGPUTexture GXCreateTexture(unsigned long inWidth, unsigned long inHeight, WGPUTextureFormat inFormat,
+                            unsigned long inSamples, WGPUTextureUsage inUsage, WGPUTextureView& outView);
+// the shadows, the occlusion and the water's reflection are the 3D view's: a viewport less than this part of its
+// target is something else drawn in perspective (a portrait, a preview)
+static const unsigned long kGXSmallestViewPart = 5;
+
+// The water's reflection (GXDevice.cpp, GXEFFECT_WATERREFLECTIONS): the world is drawn (GXSHADE_WORLD), and the
+// reflection is drawn of it; and the frame is shown (GXSurfaceData::Present), which ends its record
+void GXDrawReflection();
+void GXReflectionFrameShown();
 
 // The scene: the 3D view of a frame, drawn with what the effects need besides the picture. It opens at the first
 // perspective draw into a target with a Z buffer while an effect but the pixel lighting is on, and stays

@@ -193,6 +193,10 @@ struct EERenderLists {
     // (EERenderObject::FillShadowCasters), drawn into the shadows only (EEROUnits::RenderScene)
     EERenderUnitMap mCasterUnits;
     EERenderShadowMap mCasterObjects;
+    // DEVIATION: not in the original. Those further out whose mirror images fall into the view's water (the same),
+    // drawn into the water's reflection only
+    EERenderUnitMap mMirrorUnits;
+    EERenderShadowMap mMirrorObjects;
 };
 
 // EERenderObject::FillRenderLists's frame state, passed to its per-unit helpers (a local at [ebp-0x3c]) (provisional
