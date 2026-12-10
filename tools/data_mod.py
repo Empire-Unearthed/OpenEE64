@@ -2971,6 +2971,19 @@ NOT_MODELED = {
     'EEModScript_CivilizationTagRetexture': 'a data file lays no texture layer and retextures nothing (drawing only)',
     'EEModScript_TextureLayer': 'a data file lays no texture layer and retextures nothing (drawing only)',
     'EEModScript_Retexture': 'a data file lays no texture layer and retextures nothing (drawing only)',
+    'EEModScript_GameIndex': 'a data file asks nothing of the game (ee.game)',
+    'EEModScript_GameWritten': 'a data file asks nothing of the game (ee.game)',
+    'EEModScript_CameraShape': 'a data file gives the camera no shape (drawing only)',
+    'EEModScript_EditorActionsIndex': 'a data file has no handler (the editor\'s actions are named to one)',
+    'EEModScript_EditorActionsWritten': 'a data file has no handler (the editor\'s actions are named to one)',
+    'EEModScript_UIEditorControl': 'a data file makes no screen (ee.ui)',
+    'EEModScript_UIEditorKey': 'a data file makes no screen (ee.ui)',
+    'EEModScript_UIEditorPlace': 'a data file makes no screen (ee.ui)',
+    'EEModScript_UIEditorRow': 'a data file makes no screen (ee.ui)',
+    'EEModScript_UIScrollCamera': 'a data file makes no screen (ee.ui)',
+    'EEModUIEditorNumber': 'a data file makes no screen (ee.ui)',
+    'EEModUIEditorString': 'a data file makes no screen (ee.ui)',
+    'EEModUIEditorTab': 'a data file makes no screen (ee.ui)',
 }
 
 
