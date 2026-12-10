@@ -77,6 +77,7 @@
 #include "ee/EEServer.h"
 #include "ee/EEWonNet.h"
 #include "ee/EEGameOptions.h"
+#include "ee/EEGameOptionChoices.h"   // DEVIATION: one list of choices with the online lobby
 #include "ee/RTSWorld.h"
 #include "ee/EEWorld.h"
 #include "ee/EEGamePreferences.h"
@@ -1798,8 +1799,11 @@ void LobbyShowGameOptions(const EEGameOptions& inOptions, const EEGameOptionsPla
         theForm->GetControl(kLobbyEpochEndCombo)->SetDisplayMode(kDisplayModeHidden);
         theForm->GetControl(kLobbyEpochEndLabel2)->SetDisplayMode(kDisplayModeShown);
     }
-    static_cast<UIComboBox*>(theForm->GetControl(kLobbyWorldUnitLimitCombo))->SetCurrentSelection(
-        (inOptions.GetUnitLimit() - gWorldTable.GetLongValue(26)) / 50);
+    // DEVIATION (one list with the online lobby): the entry of ee/EEGameOptionChoices.h's list, as for the variant
+    // below (the original: (limit - least) / 50, the same entry)
+    if (!EEFindGameOptionChoice(kEEChoiceUnitLimit, inOptions.GetUnitLimit(), theSelection))
+        theSelection = (inOptions.GetUnitLimit() - gWorldTable.GetLongValue(26)) / 50;
+    static_cast<UIComboBox*>(theForm->GetControl(kLobbyWorldUnitLimitCombo))->SetCurrentSelection(theSelection);
     sprintf(theText, "%ld", inOptions.GetUnitLimit());
     static_cast<UITextLabel*>(theForm->GetControl(kLobbyWorldPopLimitLabel2))->SetText(theText);
     if (inOptions.GetLoadType() == 0 && theServer && !theReady) {
@@ -1822,14 +1826,13 @@ void LobbyShowGameOptions(const EEGameOptions& inOptions, const EEGameOptionsPla
         theForm->GetControl(kLobbyWondersVictoryCombo)->SetDisplayMode(kDisplayModeHidden);
         theForm->GetControl(kLobbyWondersVictoryLabel2)->SetDisplayMode(kDisplayModeShown);
     }
+    // DEVIATION (one list with the online lobby): the variant's entry in ee/EEGameOptionChoices.h's list (the
+    // original counted the choosable rows before it, the same entry; 0 for a variant that may not be chosen)
     unsigned long theVariant;
-    theVariant = 0;
-    if (EEGetGameVariantAt(inOptions.GetVariant())->mSelectable == true)
-        for (theSelection = 0; theSelection < inOptions.GetVariant(); theSelection++)
-            if (EEGetGameVariantAt(theSelection)->mSelectable == true)
-                theVariant++;
+    if (!EEFindGameOptionChoice(kEEChoiceVariant, inOptions.GetVariant(), theVariant))
+        theVariant = 0;
     static_cast<UIComboBox*>(theForm->GetControl(kLobbyGameVariantCombo))->SetCurrentSelection(theVariant);
-    gResource->GetString(EEGetGameVariantAt(inOptions.GetVariant())->mNameID, theText);
+    EEGetGameOptionChoiceText(kEEChoiceVariant, inOptions.GetVariant(), theText);
     static_cast<UITextLabel*>(theForm->GetControl(kLobbyGameVariantLabel2))->SetText(theText);
     if (inOptions.GetLoadType() == 0 && theServer && !theReady) {
         theForm->GetControl(kLobbyGameVariantCombo)->SetDisplayMode(kDisplayModeShown);
@@ -2118,6 +2121,18 @@ long EEUIELEActivateMultiPlayerServer::ProcessEvent(UIForm* inForm, UIEntity* in
 // FUNCTION: EXE 0x5df461
 // Destroys the start event and frees it when asked (scalar deleting destructor)
 
+// DEVIATION (new): appends a list of ee/EEGameOptionChoices.h to one of the lobby's boxes
+static void LobbyFillChoices(UIForm* inForm, long inControl, EEGameOptionChoice inChoice)
+{
+    UWideString theText;
+    UIComboBox* theBox = static_cast<UIComboBox*>(inForm->GetControl(inControl));
+    unsigned long theCount = EEGetGameOptionChoiceCount(inChoice);
+    for (unsigned long i = 0; i < theCount; i++) {
+        EEGetGameOptionChoiceText(inChoice, EEGetGameOptionChoiceValue(inChoice, i), theText);
+        theBox->AppendLine(theText);
+    }
+}
+
 // FUNCTION: EXE 0x5df48c
 // Fills the lobby's combo boxes (bonus, team, map size and type, resources, epochs, unit limit, wonders, variants,
 // difficulty, speed, game type) and forgets the slots' type menus
@@ -2142,36 +2157,15 @@ void LobbyOpen(UIForm* inForm)
         gResource->GetString(j, theText);
         static_cast<UIComboBox*>(inForm->GetControl(kLobbyMapSizeCombo))->AppendLine(theText);
     }
-    unsigned long theCount = EERMGetNumberOfGenerators();
-    for (j = 0; j < theCount; j++)
-        (static_cast<UIComboBox*>(inForm->GetControl(kLobbyMapTypeCombo)))->AppendLine(UWideString((const char*)EERMGetGeneratorDisplayName(j)));
-    for (j = 0; j < EEGetNumberOfResourceLevels(); j++) {
-        gResource->GetString(EEGetResourceLevel(j)->GetNameID(), theText);
-        static_cast<UIComboBox*>(inForm->GetControl(kLobbyResourcesCombo))->AppendLine(theText);
-    }
-    for (j = 0; j <= gEpochChoiceCount; j++) {
-        EETechTree::GetEpochName(j, theText);
-        static_cast<UIComboBox*>(inForm->GetControl(kLobbyEpochStartCombo))->AppendLine(theText);
-    }
-    for (j = 0; j < gEpochChoiceCount; j++) {
-        EETechTree::GetEpochName(j, theText);
-        static_cast<UIComboBox*>(inForm->GetControl(kLobbyEpochEndCombo))->AppendLine(theText);
-    }
-    for (j = gWorldTable.GetLongValue(26); j <= gWorldTable.GetLongValue2(26); j += 50) {
-        sprintf(theText, "%ld", j);
-        static_cast<UIComboBox*>(inForm->GetControl(kLobbyWorldUnitLimitCombo))->AppendLine(theText);
-    }
-    gResource->GetString(IDS_LOBBY_OFF, theText);
-    static_cast<UIComboBox*>(inForm->GetControl(kLobbyWondersVictoryCombo))->AppendLine(theText);
-    for (j = 1; j <= gWorldTable.GetLongValue(77); j++) {
-        sprintf(theText, "%ld", j);
-        static_cast<UIComboBox*>(inForm->GetControl(kLobbyWondersVictoryCombo))->AppendLine(theText);
-    }
-    for (j = 0; j < EEGetNumberOfGameVariants(); j++)
-        if (gGameVariants[j]->mSelectable == true) {
-            gResource->GetString(gGameVariants[j]->mNameID, theText);
-            static_cast<UIComboBox*>(inForm->GetControl(kLobbyGameVariantCombo))->AppendLine(theText);
-        }
+    // DEVIATION (one list with the online lobby): the map types, starting resources, epochs, unit limits, wonders and
+    // game variants are ee/EEGameOptionChoices.h's lists (the original filled each from its table here, alike)
+    LobbyFillChoices(inForm, kLobbyMapTypeCombo, kEEChoiceMapType);
+    LobbyFillChoices(inForm, kLobbyResourcesCombo, kEEChoiceResources);
+    LobbyFillChoices(inForm, kLobbyEpochStartCombo, kEEChoiceEpochStart);
+    LobbyFillChoices(inForm, kLobbyEpochEndCombo, kEEChoiceEpochEnd);
+    LobbyFillChoices(inForm, kLobbyWorldUnitLimitCombo, kEEChoiceUnitLimit);
+    LobbyFillChoices(inForm, kLobbyWondersVictoryCombo, kEEChoiceWonders);
+    LobbyFillChoices(inForm, kLobbyGameVariantCombo, kEEChoiceVariant);
     for (i = 0; i < 3; i++) {
         gResource->GetString(sDifficultyStrings[i], theText);
         static_cast<UIComboBox*>(inForm->GetControl(kLobbyDifficultyCombo))->AppendLine(theText);
@@ -2463,16 +2457,10 @@ long EEUIELEGameVariant::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
     UIComboBox* theBox = static_cast<UIComboBox*>(inEntity);
     unsigned long theSelection;
     if (theBox->GetCurrentSelection(theSelection) == kErrorOK) {
-        long theVariant = 0;
-        unsigned long theCount = 0;
+        // DEVIATION (one list with the online lobby): the entry's variant in ee/EEGameOptionChoices.h's list (the
+        // original counted the choosable rows up to it)
+        long theVariant = EEGetGameOptionChoiceValue(kEEChoiceVariant, theSelection);
         gGameOptions.mLock->WriteLock();
-        for (;; theVariant++) {
-            if (EEGameVariant::GetGameVariant(theVariant)->mSelectable != true)
-                continue;
-            if (theCount == theSelection)
-                break;
-            theCount++;
-        }
         if (theVariant != gGameOptions.mVariant) {
             NEMessage* theMessage = new EEMGameOptions(8, theVariant, UWideString(""));
             gCommunications->ProcessGuaranteedLocalUserInput(theMessage, kSlotNone);
@@ -2509,12 +2497,14 @@ long EEUIELEGameUnitLimit::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
     unsigned long theSelection;
     if (theBox->GetCurrentSelection(theSelection) != kErrorOK)
         return kErrorOK;
+    // DEVIATION (one list with the online lobby): the entry's limit in ee/EEGameOptionChoices.h's list (the original:
+    // least + 50 per entry, the same limit)
+    long theLimit = EEGetGameOptionChoiceValue(kEEChoiceUnitLimit, theSelection);
     gGameOptions.mLock->WriteLock();
-    if (theSelection != (gGameOptions.mUnitLimit - gWorldTable.GetLongValue(26)) / 50) {
-        NEMessage* theMessage = new EEMGameOptions(6, theSelection * 50 + gWorldTable.GetLongValue(26),
-                                                   UWideString(""));
+    if (theLimit != gGameOptions.mUnitLimit) {
+        NEMessage* theMessage = new EEMGameOptions(6, theLimit, UWideString(""));
         gCommunications->ProcessGuaranteedLocalUserInput(theMessage, kSlotNone);
-        gGameOptions.mUnitLimit = theSelection * 50 + gWorldTable.GetLongValue(26);
+        gGameOptions.mUnitLimit = theLimit;
     }
     gGameOptions.mLock->WriteUnlock();
     return kErrorOK;

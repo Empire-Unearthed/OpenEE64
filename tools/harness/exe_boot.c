@@ -1705,6 +1705,15 @@ int main(int argc, char **argv)
                         if(!SetThreadContext(th,&c)){printf("STOP mp refusal failed\n");done=1;}
                         break;
                     }
+                    if(!allow && loopback_test && guards[g].kind==G_FILE_CREATE
+                       && !_stricmp(s,"\\Device\\Afd\\AsyncConnectHlp")) {
+                        /* TEST ONLY (the lobby exercise): refuse mswsock's helper for a connect it makes on its own
+                           (the WON lobby's first connection to its servers), so the connect fails as offline; logged */
+                        fake_return(&c,11,0xC0000022);   /* NtCreateFile -> STATUS_ACCESS_DENIED */
+                        printf("TEST refused NtCreateFile %s (a connect's helper, from %s): STATUS_ACCESS_DENIED\n",s,m);
+                        if(!SetThreadContext(th,&c)){printf("STOP connect helper refusal failed\n");done=1;}
+                        break;
+                    }
                     if(!allow && guards[g].kind==G_FILE_CREATE && disp==2 && !(arg2 & WRITEISH) && !strncmp(s,"\\??\\",4)
                        && GetFileAttributesA(s+4)!=INVALID_FILE_ATTRIBUTES) {
                         /* a desktop with a display driver: FILE_CREATE of a path that exists (the signature check's

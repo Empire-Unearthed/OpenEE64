@@ -21,6 +21,7 @@
 #include "ee/EEPSaveGameHeader.h"
 #include "ee/EESaveGameFiles.h"
 #include "ee/EERandomMapGenerators.h"
+#include "ee/EEGameOptionChoices.h"   // DEVIATION: the game options' choices, the game's set-up screen's
 #include "ee/EEWonNet.h"
 #include "ee/wonapi/WONLobbyResource.h"
 #include "ee/wonapi/WONLobbyGUI.h"
@@ -248,14 +249,99 @@ GUIString& EELobbyGetMapTypeName(int inMapType)
 
 // FUNCTION: EXE 0x69876a
 // Fills a combo box with the display names of every random map type
+// DEVIATION (one list with the game's set-up screen): EELobbyFillOptionCombo's map types, the same names
 void EELobbyFillMapTypeCombo(ComboBox* inCombo)
 {
-    inCombo->Clear(true);
-    int theCount = EERMGetNumberOfGenerators();
-    for (int i = 0; i < theCount; i++) {
-        GUIString theName = EELobbyToGUIString(EERMGetGeneratorDisplayName(i));
-        inCombo->AddString(theName);
+    EELobbyFillOptionCombo(inCombo, 2);
+}
+
+// DEVIATION (new, one list with the game's set-up screen): the choices of the lobby's game options that a mod's tables
+// may change (ee/wonapi/EELobbyGameCode.h). The original offered the map types alike; the others came from fixed lists
+// in the layout (GameOptionsCtrl.cfg) and the code (the unit limit's 50..1200)
+static bool EELobbyGetOptionChoice(int inOption, EEGameOptionChoice& outChoice)
+{
+    switch (inOption) {
+    case 2: outChoice = kEEChoiceMapType; return true;
+    case 3: outChoice = kEEChoiceResources; return true;
+    case 4: outChoice = kEEChoiceEpochStart; return true;
+    case 5: outChoice = kEEChoiceEpochEnd; return true;
+    case 6: outChoice = kEEChoiceVariant; return true;
+    case 9: outChoice = kEEChoiceUnitLimit; return true;
+    case 10: outChoice = kEEChoiceWonders; return true;
     }
+    return false;
+}
+
+// the lobby's value of an EEGameOptions value and back: the variant counts from the row after the first (scenarios)
+static long EELobbyToOptionValue(int inOption, long inGameValue)
+{
+    return inOption == 6 ? inGameValue - 1 : inGameValue;
+}
+
+static long EELobbyToGameValue(int inOption, long inOptionValue)
+{
+    return inOption == 6 ? inOptionValue + 1 : inOptionValue;
+}
+
+bool EELobbyHasOptionChoices(int inOption)
+{
+    EEGameOptionChoice theChoice;
+    return EELobbyGetOptionChoice(inOption, theChoice);
+}
+
+void EELobbyFillOptionCombo(ComboBox* inCombo, int inOption)
+{
+    EEGameOptionChoice theChoice;
+    if (inCombo == NULL || !EELobbyGetOptionChoice(inOption, theChoice))
+        return;
+    inCombo->Clear(true);
+    UWideString theText;
+    unsigned long theCount = EEGetGameOptionChoiceCount(theChoice);
+    for (unsigned long i = 0; i < theCount; i++) {
+        EEGetGameOptionChoiceText(theChoice, EEGetGameOptionChoiceValue(theChoice, i), theText);
+        inCombo->AddString(EELobbyToGUIString(theText));
+    }
+}
+
+long EELobbyGetOptionEntryValue(int inOption, unsigned long inEntry)
+{
+    EEGameOptionChoice theChoice;
+    if (!EELobbyGetOptionChoice(inOption, theChoice))
+        return (long)inEntry;
+    return EELobbyToOptionValue(inOption, EEGetGameOptionChoiceValue(theChoice, inEntry));
+}
+
+bool EELobbyFindOptionEntry(int inOption, long inValue, unsigned long& outEntry)
+{
+    EEGameOptionChoice theChoice;
+    return EELobbyGetOptionChoice(inOption, theChoice)
+        && EEFindGameOptionChoice(theChoice, EELobbyToGameValue(inOption, inValue), outEntry);
+}
+
+// (never below the original's, so that whatever an original game sends is taken as before)
+unsigned long EELobbyGetOptionLimit(int inOption, unsigned long inOriginal)
+{
+    EEGameOptionChoice theChoice;
+    if (!EELobbyGetOptionChoice(inOption, theChoice))
+        return inOriginal;
+    unsigned long theLimit = inOriginal;
+    unsigned long theCount = EEGetGameOptionChoiceCount(theChoice);
+    for (unsigned long i = 0; i < theCount; i++) {
+        long theValue = EELobbyToOptionValue(inOption, EEGetGameOptionChoiceValue(theChoice, i));
+        if (theValue >= 0 && (unsigned long)theValue + 1 > theLimit)
+            theLimit = (unsigned long)theValue + 1;
+    }
+    return theLimit;
+}
+
+GUIString EELobbyGetOptionText(int inOption, long inValue)
+{
+    EEGameOptionChoice theChoice;
+    if (!EELobbyGetOptionChoice(inOption, theChoice))
+        return gEmptyGUIString;
+    UWideString theText;
+    EEGetGameOptionChoiceText(theChoice, EELobbyToGameValue(inOption, inValue), theText);
+    return EELobbyToGUIString(theText);
 }
 
 // FUNCTION: EXE 0x6987bd

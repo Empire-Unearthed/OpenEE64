@@ -86,7 +86,9 @@ EXTRA_UNITS = {"lle": PLATFORM_UNITS + OPEN_FORMAT_UNITS + MUSIC_UNITS + LAYOUT_
                        "Empire Earth/Calamities/EEGlobalCalamityClass.cpp",
                        "Empire Earth/User Interface Thread/EEUIAnchorRules.cpp",
                        # the rasterizer's effects from config.ini's [Graphics] (include/ee/EEGraphicsEffects.h)
-                       "Empire Earth/Empire Earth/EEGraphicsEffects.cpp"]}
+                       "Empire Earth/Empire Earth/EEGraphicsEffects.cpp",
+                       # the game options' choices of both set-up screens (include/ee/EEGameOptionChoices.h)
+                       "Empire Earth/Empire Earth/EEGameOptionChoices.cpp"]}
 
 
 def _won_extra_units():

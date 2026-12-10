@@ -60,10 +60,10 @@ GUIString EELobbyServerDetailsItem::GetWondersText()
 // Returns the name of the game's starting or ending epoch (the last option shows the name after the last epoch)
 GUIString EELobbyServerDetailsItem::GetEpochText(bool inStart)
 {
+    // DEVIATION (one list with the game's set-up screen): the epoch's name as the set-up screen gives it (the original:
+    // the layout's epoch names by number, "random epoch" for the last option)
     int theOption = inStart ? 4 : 5;
-    if (this->GetGame()->GetOption(theOption) == gEpochChoiceCount)
-        return gEELobbyGameOptionsCtrl_Epoch16;
-    return this->GetOptionText(theOption, 0, (gEpochChoiceCount + 1));
+    return EELobbyGetOptionText(theOption, this->GetGame()->GetOption(theOption));
 }
 
 // FUNCTION: EXE 0x694fd7
@@ -84,8 +84,10 @@ void EELobbyServerDetailsItem::PaintDetailsHook(Graphics& inGraphics, MultiListA
         gEELobbyGameOptionsCtrl_MapType, gEELobbyGameOptionsCtrl_Resources, gEELobbyGameOptionsCtrl_StartingEpoch,
         gEELobbyGameOptionsCtrl_EndingEpoch, gEELobbyGameOptionsCtrl_GameUnitLimit, gEELobbyGameOptionsCtrl_GameVariant };
     GUIString theValues1[8] = { this->GetOptionText(0, 0x10, 3), this->GetOptionText(1, 0x13, 6),
-        EELobbyGetMapTypeName(theGame->GetOption(2)), this->GetOptionText(3, 0x19, 5), this->GetEpochText(true),
-        this->GetEpochText(false), this->GetNumberText(9), this->GetOptionText(6, 0x1e, 2) };
+        EELobbyGetMapTypeName(theGame->GetOption(2)), EELobbyGetOptionText(3, theGame->GetOption(3)),
+        this->GetEpochText(true), this->GetEpochText(false), this->GetNumberText(9),
+        EELobbyGetOptionText(6, theGame->GetOption(6)) };   // DEVIATION: the resources and variant by the set-up
+                                                             // screen's names (the original: the layout's, 5 and 2)
     GUIString theLabels2[7] = { gEELobbyGameOptionsCtrl_DifficultyLevel, gEELobbyGameOptionsCtrl_GameSpeed,
         gEELobbyGameOptionsCtrl_RevealMap, gEELobbyGameOptionsCtrl_UseCustomCivs, gEELobbyGameOptionsCtrl_LockTeams,
         gEELobbyGameOptionsCtrl_LockSpeed, gEELobbyGameOptionsCtrl_NumberOfWonders };
@@ -180,8 +182,10 @@ void EELobbyInit()
     EELobbyAddResources(theCollection.mPtr);
     LobbyAddComponentLoader(theCollection.mPtr, EELobbyGetComponents);
 
+    // DEVIATION (one list with the game's set-up screen): the epoch filter's names are the set-up screen's, as the
+    // games' epochs show (the original: the layout's epoch names by number)
     for (int i = 0; i < (gEpochChoiceCount + 1); i++)
-        LobbyAddGameOption("Epoch", EELobbyResource_GetString(i), true);
+        LobbyAddGameOption("Epoch", EELobbyGetOptionText(4, i), true);
     EELobbyAddMapTypeOptions();
     EELobbyGetPlayerColors(gEELobbyColors, 16);
     LobbyAddGameOption("MapType", gEELobbyGameOptionsCtrl_GameType2, true);

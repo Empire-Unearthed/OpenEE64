@@ -362,14 +362,16 @@ static void EELobbyInitOptionTypes()
     sOptionLimits[0] = 3;
     sOptionLimits[1] = 6;
     sOptionLimits[2] = EELobbyGetNumMapTypes();
-    sOptionLimits[3] = 5;
+    // DEVIATION (one list with the game's set-up screen): the starting resources, variant, unit limit and wonders take
+    // any value of the set-up screen's choices (EELobbyGetOptionLimit), never less than the original's 5, 2, 1201, 7
+    sOptionLimits[3] = EELobbyGetOptionLimit(3, 5);
     sOptionLimits[4] = (gEpochChoiceCount + 1);
     sOptionLimits[5] = (gEpochChoiceCount + 1);
-    sOptionLimits[6] = 2;
+    sOptionLimits[6] = EELobbyGetOptionLimit(6, 2);
     sOptionLimits[7] = 3;
     sOptionLimits[8] = 4;
-    sOptionLimits[9] = 1201;
-    sOptionLimits[10] = 7;
+    sOptionLimits[9] = EELobbyGetOptionLimit(9, 1201);
+    sOptionLimits[10] = EELobbyGetOptionLimit(10, 7);
     sOptionLimits[11] = 2;
     sOptionLimits[12] = 2;
     sOptionLimits[13] = 2;

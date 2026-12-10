@@ -9837,3 +9837,30 @@ nothing else and are gone.
   drawn. `[Game]` `ZoomStyle` defaults to 2, the isometric zoom, which looks down 35 degrees at every zoom (see "The
   isometric zoom looks down 35 degrees"). config.ini lists these values, and a player can change each.
 - **Off switch:** the settings themselves.
+
+## The online lobby offers the game options' choices as the game's set-up screen does
+
+- **Code:** `src/Empire Earth/Empire Earth/EEGameOptionChoices.cpp` (new, `include/ee/EEGameOptionChoices.h`), read by
+  the set-up screen (`LobbyOpen`, `LobbyShowGameOptions`, `EEUIELEGameVariant`, `EEUIELEGameUnitLimit` in
+  `src/Empire Earth/UI Events/EEUIELobbyEvents.cpp`) and by the online lobby (`EELobbyGameOptionsCtrl::InitComponent`,
+  `UpdateOption`, `OptionChanged`; `EELobbyInitOptionTypes` in `EELobbyGame.cpp`; `GetEpochText`, `PaintDetailsHook`
+  and `EELobbyInit` in `EELobbyInit.cpp`; `EELobbyFillMapTypeCombo` and the new option helpers in `EELobbyMisc.cpp`).
+- **The original's behaviour:** the single player and multiplayer set-up screen fills its map types, starting
+  resources, epochs, unit limits (world value #26), wonders (#77) and game variants (those that may be chosen) from the
+  loaded tables. The online lobby fills only its map types so; its starting resources (5), epochs, game variants
+  (Tournament, Standard) and wonders (Off, 1 to 6) are fixed lists in its layout (`GameOptionsCtrl.cfg`), its unit
+  limits 50 to 1200 in its code, and each option takes no value past a fixed limit (5, 2, 1201, 7). The tables say the
+  same as those lists, so nothing showed it until a mod changed them: NeoEE's Hyperion, DeathMatch and Medium variants,
+  its two more starting resources, unit limits to 4000 and 30 wonders could be chosen on the set-up screen, never in
+  the online lobby.
+- **What we do:** one list of each, built from the tables, filled into both screens' boxes (the online lobby's replace
+  its layout's items), and the online lobby's limits raised to take every value of the lists, never below the
+  original's. Its game list's details name the epochs, starting resources and variant as the lists do, and so does
+  its epoch filter. What travels is unchanged: each option's value is what the original sends (the variant's row less
+  one, the resources' set, the limit itself, the wonders' count), so an original game reads a game of ours as before.
+  With the original's tables every list is the original's; the names of the starting resources and variants are the
+  game's own strings in place of the lobby layout's, the epochs' the game's too (under Empire Earth the lobby's epoch
+  filter had named its last choice "Space Age" where "Random Epoch" belongs).
+- **Consequences:** a mod's choices show in the online lobby. A player whose game lacks a mod's value (an original
+  game, or ours without the mod) still meets it as before this change: an original lobby leaves its box unchanged for a
+  value past its limit.

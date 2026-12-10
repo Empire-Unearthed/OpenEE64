@@ -93,15 +93,13 @@ void EELobbyGameOptionsCtrl::InitComponent(ComponentInit& inInit)
             this->mOptions[i]->mControlId = i + 1;
         }
 
-        ComboBox* theCombo = this->GetComboBox(9);
-        if (theCombo != NULL) {
-            for (int theLimit = 50; theLimit <= 1200; theLimit += 50) {
-                char theBuffer[50];
-                sprintf(theBuffer, "%d", theLimit);
-                theCombo->AddString(theBuffer);
-            }
-        }
-        EELobbyFillMapTypeCombo(this->GetComboBox(2));
+        // DEVIATION (one list with the game's set-up screen): the map type, starting resources, epochs, variant, unit
+        // limit and wonders boxes hold the set-up screen's choices (ee/EEGameOptionChoices.h), the layout's items
+        // replaced, so that a mod's show here too. The original filled the unit limits (50..1200) and the map types,
+        // and took the others' items from GameOptionsCtrl.cfg
+        for (i = 0; i < 16; i++)
+            if (EELobbyHasOptionChoices(i))
+                EELobbyFillOptionCombo(this->GetComboBox(i), i);
         this->SubscribeToBroadcast(1);
         this->GetCheckBox(15)->SetVisible(false);
     }
@@ -141,6 +139,14 @@ void EELobbyGameOptionsCtrl::UpdateOption(int inOption, EELobbyGame* inGame)
 {
     if (inGame == NULL || inOption < 0 || inOption > 16)
         return;
+    // DEVIATION (one list with the game's set-up screen): a box of the set-up screen's choices shows the value's entry
+    // (the original: the value as the entry, the unit limit's / 50 - 1; the same with the original's tables)
+    unsigned long theEntry;
+    ComboBox* theChoices = this->GetComboBox(inOption);
+    if (theChoices != NULL && EELobbyFindOptionEntry(inOption, inGame->GetOption(inOption), theEntry)) {
+        theChoices->SetSelItem(theEntry);
+        return;
+    }
     if (inOption != 9) {
         switch (sOptionTable[inOption].mType) {
         case 1: {
@@ -279,6 +285,14 @@ void EELobbyGameOptionsCtrl::OptionChanged(int inOption)
     EELobbyGame* theGame = this->GetGame();
     if (theGame == NULL)
         return;
+    // DEVIATION (one list with the game's set-up screen): a box of the set-up screen's choices sends its entry's value
+    // (the original: the entry, the unit limit's (entry + 1) * 50; the same with the original's tables)
+    if (EELobbyHasOptionChoices(inOption)) {
+        ComboBox* theCombo = this->GetComboBox(inOption);
+        if (theCombo != NULL && theCombo->mListArea->mSelItem != NULL)
+            theGame->ChangeOption(inOption, EELobbyGetOptionEntryValue(inOption, theCombo->GetSelItem()), true);
+        return;
+    }
     if (inOption != 0) {
         if (inOption != 9) {
             switch (sOptionTable[inOption].mType) {

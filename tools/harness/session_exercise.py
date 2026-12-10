@@ -325,6 +325,14 @@ def exercise(stage,evidence,mode,addresses=None,play_seconds=0,options=None):
             print('UI ACTION lobby Other Multiplayer clicked',flush=True)
             time.sleep(4)
             lobby_frame('lobby-other-multiplayer',time.time_ns()-1)
+            # EE_LOBBY_STEPS: more clicks at places of the lobby's layout, "x:y" comma separated, each captured after
+            # (lobby-step-1, ...): to reach a screen of the lobby, such as a LAN game's room, and open its lists
+            for n,step in enumerate(filter(None,os.environ.get('EE_LOBBY_STEPS','').split(',')),1):
+                x,y=(int(v) for v in step.split(':'))
+                click_lobby(hwnd,x,y)
+                print(f'UI ACTION lobby click {x},{y}',flush=True)
+                time.sleep(3)
+                lobby_frame(f'lobby-step-{n}',time.time_ns()-1)
         finally:
             (stage/'stop.request').write_text('exercise complete\n',encoding='ascii')
         return results

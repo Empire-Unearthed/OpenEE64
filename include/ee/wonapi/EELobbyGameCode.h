@@ -371,6 +371,15 @@ WONAPI::GUIString& EELobbyGetMapTypeName(int inMapType);    // 0x2986e9
 void EELobbyFillMapTypeCombo(WONAPI::ComboBox* inCombo);    // 0x29876a (fills the map types)
 void EELobbyAddMapTypeOptions();                            // 0x2987bd (the map types as "MapType" game options)
 unsigned long EELobbyGetNumMapTypes();                      // 0x298824 (jmp EERMGetNumberOfGenerators)
+// DEVIATION (new): the game options whose choices are the game's set-up screen's (ee/EEGameOptionChoices.h): map type
+// (2), starting resources (3), epochs (4, 5), variant (6), unit limit (9) and wonders (10). A lobby option's value is
+// what the original sends: EEGameOptions' value, the variant's row less one (EELobbySetGameOptions)
+bool EELobbyHasOptionChoices(int inOption);
+void EELobbyFillOptionCombo(WONAPI::ComboBox* inCombo, int inOption);   // the option's choices, in place of any
+long EELobbyGetOptionEntryValue(int inOption, unsigned long inEntry);   // -> the lobby option's value of an entry
+bool EELobbyFindOptionEntry(int inOption, long inValue, unsigned long& outEntry);   // false: no entry has it
+unsigned long EELobbyGetOptionLimit(int inOption, unsigned long inOriginal);   // above every entry's, the original's
+WONAPI::GUIString EELobbyGetOptionText(int inOption, long inValue);     // the text naming a lobby option's value
 void EELobbyGetPlayerColors(unsigned long* outColors, int inCount);  // 0x298829 (the player colours, 0x00rrggbb)
 void EELobbySetDefaultGameOptions(WONAPI::EELobbyGame* inGame);  // 0x2988d8 (the preferences' last game options)
 const WONAPI::GUIString& EELobbyFn2988E9();                 // 0x2988e9 (a function-local static GUIString)
