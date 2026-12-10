@@ -2367,12 +2367,21 @@ static int EEModUIAnswer(lua_State* inState, bool inDone, const std::string& inE
 }
 
 // ee.ui.open("Form"): the form shown over the screens open -> true
+// ee.ui.open("Form", { pause = true }): and a single-player game paused while it is open, as the civilization builder
+// pauses it (EEModUIOpen)
 static int EEModScript_UIOpen(lua_State* inState)
 {
     const char* theForm = luaL_checkstring(inState, 1);
     EEModCheckUIHandler(inState, "ee.ui.open");
+    bool thePause = false;
+    if (!lua_isnoneornil(inState, 2)) {
+        luaL_checktype(inState, 2, LUA_TTABLE);
+        lua_getfield(inState, 2, "pause");
+        thePause = lua_toboolean(inState, -1) != 0;
+        lua_pop(inState, 1);
+    }
     std::string theError;
-    return EEModUIAnswer(inState, EEModUIOpen(theForm, theError), theError, "ee.ui.open", theForm);
+    return EEModUIAnswer(inState, EEModUIOpen(theForm, thePause, theError), theError, "ee.ui.open", theForm);
 }
 
 // ee.ui.close("Form"): the form closed -> true, false when it is not the one in front

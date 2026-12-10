@@ -91,8 +91,11 @@ void EEModUIGameBegins();
 
 // ---- from a handler of ee.ui.on (each -> false with outError)
 
-// The form inForm shown over the screens open now (as the game shows its diplomacy screen)
-bool EEModUIOpen(const std::string& inForm, std::string& outError);
+// The form inForm shown over the screens open now (as the game shows its diplomacy screen). inPause: a single-player
+// game paused while it is open, as the civilization builder pauses it (EEWorld::PauseGame: nothing in a multiplayer
+// game, or when the game is paused already); the game goes on once the form is no longer open, however it was closed
+// (EEModUIRunCommandHandlers looks each pass)
+bool EEModUIOpen(const std::string& inForm, bool inPause, std::string& outError);
 // The form inForm closed, when it is the one in front (else false with no error)
 bool EEModUIClose(const std::string& inForm, std::string& outError);
 // The text of the string inKey (a key of the game's strings or a mod's new one) in the player's language, UTF-8, with

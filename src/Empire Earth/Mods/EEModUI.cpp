@@ -759,11 +759,14 @@ struct EEModUILocked {
     ~EEModUILocked() { gUIManager->UnlockUIForCopyData(); }
 };
 
+static void EEModUIEndPause();
+
 void EEModUIRunCommandHandlers()
 {
     if (gUIManager == NULL)
         return;
     EEModUILocked theLock;
+    EEModUIEndPause();
     for (size_t g = 0; g < sGroups.size(); g++) {
         EEModUIEventGroup& theGroup = sGroups[g];
         if (theGroup.mIsForm && theGroup.mTrigger == kModUIFormTick) {
@@ -937,13 +940,29 @@ static bool EEModUIFindControl(const std::string& inControl, UIControl*& outCont
     return true;
 }
 
-bool EEModUIOpen(const std::string& inForm, std::string& outError)
+// The form a mod opened with the game paused for it (EEModUIOpen's inPause), while the pause is its: NULL for none
+static UIForm* sPausingForm = NULL;
+
+// The game goes on when the form that paused it is no longer open (closed by its mod, by the game, by a new game)
+static void EEModUIEndPause()
+{
+    if (sPausingForm == NULL || gUIManager->IsFormOnStack(sPausingForm))
+        return;
+    sPausingForm = NULL;
+    gWorld.UnpauseGame();
+}
+
+bool EEModUIOpen(const std::string& inForm, bool inPause, std::string& outError)
 {
     UIForm* theForm = EEModUIFindForm(inForm, outError);
     if (theForm == NULL)
         return false;
-    if (!gUIManager->IsFormOnStack(theForm))
+    if (!gUIManager->IsFormOnStack(theForm)) {
+        // as the civilization builder: the pause is the form's only when the game was not paused already
+        if (inPause && sPausingForm == NULL && gWorld.PauseGame() == 0)
+            sPausingForm = theForm;
         gUserInterface->SwitchToForm(theForm);
+    }
     return true;
 }
 
@@ -955,6 +974,7 @@ bool EEModUIClose(const std::string& inForm, std::string& outError)
     if (gUIManager->GetCurrentForm() != theForm)
         return false;
     gUIManager->Pop();
+    EEModUIEndPause();
     return true;
 }
 
