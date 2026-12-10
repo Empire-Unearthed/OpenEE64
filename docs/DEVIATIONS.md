@@ -1969,8 +1969,8 @@ do the running mods that require it.
 - **The original's behaviour:** an upgrade bought for a player is paid from the civilization's points, recorded in
   its purchased list and applied; `AddUpgrades` stops at the first that cannot be paid.
 - **What we do:** a question: the running mods' handlers are given the player, the upgrade (a script's: its category,
-  its row of the civ_attribute table; a native module's: the upgrade itself, which `SplitAttribute` parts into its
-  category and level) and the answer so far (true), in load order. A last answer of false passes the upgrade over: it is
+  its number among the civ_attribute table's rows with an index above 0; a native module's: the upgrade itself, which
+  `SplitAttribute` parts into its category and level) and the answer so far (true), in load order. A last answer of false passes the upgrade over: it is
   not paid, recorded or applied, and `Buy` answers true so that the list goes on. A refused power is in no purchased
   list, so Art of Conquest's `HasPower` answers no for it, and a saved game applies again only what was bought.
   `EEApplyCivilizationFile` and adaptation raise the points' maximum by the cost before `Buy`; a refusal leaves it
@@ -5906,9 +5906,11 @@ the include of `ee/EEModOverride.h` are the only changes to its unit (the functi
 running its slot holds that text: one indirect jump, and the body no longer put into its callers). The kinds are chosen
 by what the game's own text writes: a function that writes anything the simulation reads is marked simulation, also
 where Age of AI's own use of it only shows something. Where Age of AI acts at one call of a function that has others, it
-tells the call by its override of the caller, which is marked too (here or in the ledger above). 83 functions
+tells the call by its override of the caller, which is marked too (here or in the ledger above). 82 functions
 (`EEGameOptions::GetMapDimensions`, opened for Age of AI's three map sizes, is no longer: the mods' sizes are a
-registry since 2026-12-10, "Map sizes past Gigantic: the mods' sizes in every list"):
+registry since 2026-12-10, "Map sizes past Gigantic: the mods' sizes in every list"; nor is
+`EECivilizationManager::ApplyUpgrade`, opened for its civilization powers off: a mod answers `can_buy_civ_attribute`
+since then):
 
 - `EEAIGPGModifierLandAttackSubGroupRoutePlanner::GetCost` (`src/Empire Earth/AI
   Thread/EEAIAStarBoundedPathGoalModifiers.cpp`, Empire Earth.exe 0x4141e8; marked ai): Age of AI takes the game's
@@ -6085,11 +6087,6 @@ registry since 2026-12-10, "Map sizes past Gigantic: the mods' sizes in every li
   `mPopulationCap` of a player it leads to the game's unit limit when that player's difficulty has pop_follow_human
   off. No general form carries it: the weights are the `gCPBehaviors` numbers shared by all computer players, with no
   value per player, and the body has no switch that leaves the humans' count out for one player.
-- `EECivilizationManager::ApplyUpgrade` (`src/Empire Earth/Civilization Builder/EECivilizationManager.cpp`, Empire
-  Earth.exe 0x669ade; marked simulation): in a game without civilization powers Age of AI returns true for an
-  attribute whose id is 38 to 60 without applying it, and leaves every other attribute to the function underneath. No
-  general form carries it: the event list has none that asks whether one upgrade applies, and the powers' levels are
-  applied by the category another mod registers (`mApplyLevel`), which this mod cannot refuse from outside.
 - `EESendGroupCommand` (`src/Empire Earth/Communications/EEClient.cpp`, Empire Earth.exe 0x4b12a2; marked simulation):
   Age of AI spreads the transports of an unload order to their own tiles, then lets the game show the order's command
   markers. No general form carries it: the event list has one for the markers (`command_marker`, since 2026-12-10)

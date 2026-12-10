@@ -78,7 +78,6 @@
 #include "ee/EEGameVariant.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EEModCivilizations.h"   // DEVIATION (AoC as a mod): the mods' categories
-#include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
 
 // The premade civilizations' sort order (RTTI EECMPremadeCivSorter, vtable 0x44bfdc: only the deleting dtor; std::sort
 // copies it by value; the comparison is inline)
@@ -449,9 +448,6 @@ std::vector<unsigned short> EECivilizationManager::GetUpgrades()
 
 // FUNCTION: EXE 0x681e4d
 // Applies an upgrade for a player to every unit class of its category's unit set; false without a level value
-// DEVIATION (Age of AI, 2026-12-05): opened for override: a mod decides which upgrades of a civilization are applied
-// (Age of AI: in a game without civilization powers reports attributes 38 to 60 as applied without applying them)
-EE_OVERRIDABLE(simulation)
 bool EECivilizationManager::ApplyUpgrade(unsigned short inUpgrade, long inPlayer)
 {
     float theValue = 0.0f;

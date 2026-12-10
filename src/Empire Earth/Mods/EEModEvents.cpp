@@ -323,8 +323,8 @@ const EEModEvent kModEvents[kModEventCount] = {
     {"can_buy_civ_attribute", "player, civ_attribute, can_buy -> can_buy",
      "A question, as a civilization's upgrade is bought for a player in a game: a new game's civilization (the "
      "player's, a computer player's, a campaign's kept one), and in Art of Conquest's game an upgrade granted by "
-     "adaptation as a town is taken (civ_attribute: the upgrade's category, its row of the civ_attribute table; "
-     "can_buy: the answer so far, true) -> false passes it over: not paid, recorded or applied, and the "
+     "adaptation as a town is taken (civ_attribute: the upgrade's category, its number among the civ_attribute "
+     "table's rows with an index above 0; can_buy: the answer so far, true) -> false passes it over: not paid, recorded or applied, and the "
      "civilization's other upgrades are bought still. A refused adaptation grants nothing, though its message says "
      "it was acquired, and it picks a refused power again at the next town (the first the other player has): "
      "refuse by category. A saved game applies again only what was bought; the scenario editor is not asked. "
