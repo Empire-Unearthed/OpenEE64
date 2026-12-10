@@ -171,6 +171,11 @@ public:
     unsigned long GetHotKeyCount(unsigned long inGroup) const { return this->mHotKeys[inGroup].size(); }
     unsigned long GetHowLongHasFormBeenOpen() { return TMGetTime() - this->mOpenTime; }
     bool GetIsKeyboardCaptured() const { return this->mKeyboardCaptured != NULL; }
+    // DEVIATION: ours. Whether an edit box has the keyboard (the arrow keys are its own then: EEUIEKeyboardScroll)
+    bool GetIsEditBoxKeyboardCaptured() const;
+    // DEVIATION: ours. The keyboard taken from the control that has it, as tabbing away from it does (its TabbedFrom:
+    // an edit box stops its caret and puts its background back); nothing when none has it
+    void ReleaseKeyboard();
     bool GetIsMouseCaptured() const { return this->mMouseCaptured != NULL; }
     bool GetUseExclusiveCoords() const { return this->mUseExclusiveCoords; }
     UIManager* GetManager() const { return this->mManager; }  // ICF-folded (0x100633b1)

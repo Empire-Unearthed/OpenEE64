@@ -1248,6 +1248,24 @@ void UIForm::SetHotKeyGroupEnabled(unsigned long inGroup, bool inEnabled)
             this->mHotKeys[inGroup][i]->mEnabled = inEnabled;
 }
 
+// DEVIATION: not in the original (UIForm.h)
+bool UIForm::GetIsEditBoxKeyboardCaptured() const
+{
+    return this->mKeyboardCaptured != NULL && this->mKeyboardCaptured->GetType() == kControlTypeEditBox;
+}
+
+// DEVIATION: not in the original (UIForm.h). TabbedFrom releases the keyboard (UIControl::ReleaseCapturedKeyboard);
+// a control whose TabbedFrom keeps it is let go of here all the same
+void UIForm::ReleaseKeyboard()
+{
+    UIControl* theControl = this->mKeyboardCaptured;
+    if (theControl == NULL)
+        return;
+    theControl->TabbedFrom();
+    if (this->mKeyboardCaptured == theControl)
+        this->SetKeyboardCaptured(NULL);
+}
+
 // FUNCTION: LLE 0x100732f0
 // Gives the keyboard to a control and fires the keyboard-captured event
 void UIForm::SetKeyboardCaptured(UIControl* inControl)

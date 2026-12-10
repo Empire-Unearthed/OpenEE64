@@ -9445,6 +9445,22 @@ nothing else and are gone.
 - **Consequences:** none in play: the camera is the player's own.
 - **Off switch:** `Grab Scroll Holds Ground = 0`, the default, for the grab itself; none for the rest.
 
+### An edit box lets go of the keyboard at a click beside it, in every form (2026-12-10)
+
+- **Code:** `UIManager::UpdateMouse` (`UIManager.cpp`); `EEUIEKeyboardScroll::ProcessEvent`
+  (`EEUIEScrollZoomEvents.cpp`); `UIForm::ReleaseKeyboard`, `UIForm::GetIsEditBoxKeyboardCaptured` (ours).
+- **The original's behaviour:** an edit box keeps the keyboard until another control takes it: after a click on the
+  map, a panel or a button the keys still go into it, and in the game the arrow keys scrolled the camera while they
+  moved the caret.
+- **What we do:** in every form (the menus, the game, the scenario editor), a press of either mouse button outside
+  the edit box that has the keyboard takes the keyboard from it as tabbing away does (its caret stops and its
+  background is put back), while no control holds the mouse (an open list closes on its own click). The box's own
+  rectangle is tested in the window as its anchor maps it. And the arrows' scroll does nothing while an edit box of
+  the form has the keyboard.
+- **Consequences:** a change without mods: the chat box, the menus' boxes and the editor's lose the keyboard on a
+  click beside them; the camera stays while the player moves the caret with the arrows.
+- **Off switch:** none.
+
 ## A full-screen background can be one whole picture
 
 - **Code:** `UIBFull` (`src/Low-Level Engine/User Interface/UIBFull.cpp`): `EEIsOnePicture`, the constructor,

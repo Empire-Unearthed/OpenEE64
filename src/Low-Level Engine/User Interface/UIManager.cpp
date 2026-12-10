@@ -1048,6 +1048,18 @@ long UIManager::UpdateMouse(const GE2DPoint& inMouseLocation)
     if (this->mFormStack.size() > 0 && (gISMouse->GetShouldUpdate() || this->mFormStack.back()->GetMouseCaptured() ||
                                    this->mForceUIUpdate == true)) {
         this->mFormStack.back()->UpdateMouseLocation(inMouseLocation);
+        // DEVIATION: a press of either button off the edit box that has the keyboard takes the keyboard from it, as
+        // tabbing away does, in every form (not while a control holds the mouse: an open list closes on its own
+        // click). In the original it kept it after a click on the map, a panel or a button, and the keys went on
+        // typing into it
+        UIForm* theForm = this->mFormStack.back();
+        UIControl* theTyping = theForm->GetKeyboardCaptured();
+        if (theTyping != NULL && theTyping->GetType() == kControlTypeEditBox && theForm->GetMouseCaptured() == NULL
+            && (UIManager::GetLMouseButton()->JustPressed() || UIManager::GetRMouseButton()->JustPressed())
+            && theForm->GetMouseOverControl() != theTyping
+            && !theTyping->GetRectangle().Contains(
+                   UIAnchor::MapToDesign(theForm, theTyping->GetMapAnchor(), inMouseLocation)))
+            theForm->ReleaseKeyboard();
         theResult = this->mFormStack.back()->UpdateMouse();
     }
     this->mCriticalSection->Leave();

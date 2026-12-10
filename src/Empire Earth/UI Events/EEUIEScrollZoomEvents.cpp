@@ -306,6 +306,12 @@ static long long HeldNow()
 long EEUIEKeyboardScroll::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
 {
     unsigned long theDirection = this->mDirection & 3;
+    // DEVIATION: nothing while an edit box has the keyboard: the arrows move its caret (the form runs its hot keys all
+    // the same, and the original scrolled the camera as the player moved through the text)
+    if (inForm != NULL && inForm->GetIsEditBoxKeyboardCaptured()) {
+        sHeldKeys[theDirection] = NULL;
+        return kErrorOK;
+    }
     UIHotKey* theHotKey = dynamic_cast<UIHotKey*>(inEntity);
     sHeldKeys[theDirection] = theHotKey != NULL ? theHotKey->GetKey() : NULL;
     sHeldSince[theDirection].store(HeldNow(), std::memory_order_relaxed);
