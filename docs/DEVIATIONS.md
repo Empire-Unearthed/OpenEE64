@@ -9932,10 +9932,34 @@ nothing else and are gone.
   Age's event re-skins the House alone: a Temple's look from the Dark Age on shows there); a look that ends in such
   an epoch stays until an epoch re-skins the class. A trait the player has once its age came (given later, a save
   or a scenario begun, the editor's test) sets the look at once, as the event would have.
+  The epoch is asked by its stable id: the age reached (`EETechTreeEpoch::Research`) and an effect's epoch
+  (`EEEvent.cpp`, `EEModApplyLookButton`) are the chain's numbers, turned into stable ids (`EEEpochStableID`;
+  2026-12-10: the numbers were passed as they were, so a mod's added age, Extended Ages' Neolithic, set the next age's
+  looks one age early).
 - **Consequences:** none without a trait that gives a look (a retail game, its replays). With one, a model's tag
   points and its size go with it (where an armed building's shots leave, the height effects show at); the footprint
   and the collision sphere are the class's own. Every machine of a game runs the same mods, so they agree.
 - **Off switch:** none.
+
+## A unit drawn with the texture the mods give it: layers laid on it, or another texture (2026-12-09)
+
+- **Code:** `EEROUnits::DrawUnitModel` (both texts: `src/Empire Earth/Graphics Thread/EEROUnits.cpp`, and Art of
+  Conquest's in its mod), with its `DEVIATION` line: the texture it hands the model is asked of the mods first
+  (`EEModUnitTexture`, `src/Empire Earth/Mods/EEModCivilizations.cpp`); `GEFindTextureFile`
+  (`GEOpenFormatsFile.cpp`): a texture name with a `|` in it is a layered texture (`GETextureLayers.cpp`).
+- **The original's behaviour:** a unit is drawn with its graphic's texture for the part shown, the same for every
+  player of every civilization (the player's colour aside).
+- **What we do:** the mods may give a unit class another texture (`retexture`) and texture layers (`texture_layers`: a
+  mask per texture, `Data\Layers\<layer>\<texture>.png`, laid by recolor, multiply, paint, scale or tone, with a
+  colour), by trait, for every player (`ee.texture_layer`, `ee.retexture`), or for one player by a handler
+  (`p:texture_layer`, saved with the game), in the ages they name. Each player's set is worked out where its looks are
+  (an age reached, its traits applied, a save loaded) and handed to the drawing; the drawing asks it per graphic, part
+  and class, and the texture made (the base's bytes with the layers laid on them, as it loads) is loaded once and kept
+  for the session.
+- **Consequences:** none without a mod that gives one (a retail game, its replays): `EEModUnitTexture` returns the
+  graphic's texture untouched. Drawing only: the simulation never asks it, so players with other masks or none still
+  play the same game.
+- **Off switch:** none (a mod's own setting, as Civilization Units' Historical Skin Color).
 
 ## A mod's synced files: the host's files every player of a game reads (2026-12-06)
 

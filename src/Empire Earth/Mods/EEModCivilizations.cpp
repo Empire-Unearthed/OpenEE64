@@ -1,10 +1,13 @@
 // EEModCivilizations: what a civilization is to the mods, its tags, and the traits they give it (new unit, not in the
 // original game; ee/EEModCivilizations.h).
 #include <windows.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
+#include <atomic>
 #include <map>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -18,6 +21,11 @@
 #include "lle/GE3DPlane.h"
 #include "lle/GETerrainMesh.h"
 #include "lle/UResourceFile.h"
+#include "lle/GESurface.h"
+#include "lle/GETextureManager.h"
+#include "lle/GETexture.h"
+#include "lle/GETextureLayers.h"
+#include "platform/PlatString.h"
 
 #include "ee/EEPlayer.h"
 #include "ee/EEUnit.h"
@@ -34,6 +42,8 @@
 #include "ee/EEModEvents.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModPlayers.h"
+#include "ee/EEModData.h"
+#include "ee/EETechTreeTechID.h"
 
 #include "EEModBlockData.h"
 #include "EEModDatabase.h"
@@ -41,6 +51,9 @@
 // (Scenario Manager/EEEvent.cpp: the effects of kind 19 and 2)
 long ConvertEventUnits(EEEventEffect* inEffect, long inPlayerIndex, long inID, EEComplexUnit* inUnit);
 long ApplyEventAttribute(EEEventEffect* inEffect, long inPlayerIndex, EEPlayer* inPlayer);
+// (Data Pre-Loading Thread/EEGraphicObject.cpp: a graphic's textures' depth and the mip levels dropped)
+extern unsigned long& gTexturePixelDepth;
+extern EE_DATA unsigned long& gTextureMipLevelsToDrop;
 
 // A trait a mod declared
 struct EEModTrait {
@@ -48,6 +61,8 @@ struct EEModTrait {
     std::string mName;
     std::vector<std::pair<long, long> > mReplacements;     // the unit classes: the old, the new
     std::vector<EEModLook> mLooks;
+    std::vector<EEModTextureLayer> mLayers;
+    std::vector<EEModRetexture> mRetextures;
     std::vector<std::string> mTags;                         // the tags that give it (EEModTagKey)
     bool mIsTagOwn;                                         // a tag's own trait (ee.civilization_tag)
 };
@@ -74,7 +89,20 @@ struct EEModPlayerCivilization {
     std::vector<std::string> mGivenTraits;                  // a handler's (p:give_trait)
     std::vector<std::pair<long, long> > mGivenReplacements; // a handler's (p:replace_unit)
     std::vector<EEModReplacedUnit> mReplaced;
+    std::vector<std::pair<long, EEModTextureLayer> > mLayerChoices;   // a handler's (p:texture_layer): kLayerLaid / Hidden
 };
+
+// A texture layer, a retexture, every player has (ee.texture_layer, ee.retexture), with the mod that declared it
+struct EEModEveryoneLayer {
+    std::string mModID;
+    EEModTextureLayer mLayer;
+};
+struct EEModEveryoneRetexture {
+    std::string mModID;
+    EEModRetexture mRetexture;
+};
+static std::vector<EEModEveryoneLayer> sLayers;
+static std::vector<EEModEveryoneRetexture> sRetextures;
 
 static std::vector<EEModTrait> sTraits;
 static std::vector<EEModPremadeTag> sPremadeTags;
@@ -265,6 +293,90 @@ bool EEModAddTraitLook(const std::string& inModID, const std::string& inName, co
     return true;
 }
 
+// Why the texture layer cannot be -> empty when it can
+static std::string EEModWhyNoTextureLayer(const EEModTextureLayer& inLayer)
+{
+    if (inLayer.mLayer.empty() || inLayer.mLayer.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                                                    "0123456789_-") != std::string::npos)
+        return "a layer is named by its folder (Data\\Layers\\<name>): letters, digits, '_' and '-'";
+    if (inLayer.mMode != kTextureLayerRecolor && inLayer.mMode != kTextureLayerMultiply &&
+        inLayer.mMode != kTextureLayerPaint && inLayer.mMode != kTextureLayerScale &&
+        inLayer.mMode != kTextureLayerTone)
+        return "a layer is laid by recolor, multiply, paint, scale or tone";
+    if ((inLayer.mMode == kTextureLayerRecolor || inLayer.mMode == kTextureLayerScale ||
+         inLayer.mMode == kTextureLayerTone) && !inLayer.mHasColor)
+        return "a layer laid by recolor, scale or tone has a colour";
+    if (inLayer.mFrom >= 0 && inLayer.mTo >= 0 && EEEpochFrom(inLayer.mTo) < EEEpochFrom(inLayer.mFrom))
+        return "a layer's to is an age before its from";
+    return std::string();
+}
+
+// Why the retexture cannot be -> empty when it can
+static std::string EEModWhyNoRetexture(const EEModRetexture& inRetexture)
+{
+    if (inRetexture.mTexture.empty() || inRetexture.mTexture.find('|') != std::string::npos)
+        return "a retexture names a texture (\"textures\\\\name\"), without a '|'";
+    if (inRetexture.mFrom >= 0 && inRetexture.mTo >= 0 && EEEpochFrom(inRetexture.mTo) < EEEpochFrom(inRetexture.mFrom))
+        return "a retexture's to is an age before its from";
+    return std::string();
+}
+
+bool EEModAddTraitTextureLayer(const std::string& inModID, const std::string& inName, const EEModTextureLayer& inLayer,
+                               std::string& outWhy)
+{
+    EEModTrait* theTrait = EEModFindTrait(inModID, inName);
+    outWhy = theTrait == NULL ? "no trait of that name" : EEModWhyNoTextureLayer(inLayer);
+    if (!outWhy.empty())
+        return false;
+    theTrait->mLayers.push_back(inLayer);
+    return true;
+}
+
+bool EEModAddTraitRetexture(const std::string& inModID, const std::string& inName, const EEModRetexture& inRetexture,
+                            std::string& outWhy)
+{
+    EEModTrait* theTrait = EEModFindTrait(inModID, inName);
+    outWhy = theTrait == NULL ? "no trait of that name" : EEModWhyNoRetexture(inRetexture);
+    if (!outWhy.empty())
+        return false;
+    theTrait->mRetextures.push_back(inRetexture);
+    return true;
+}
+
+bool EEModAddTextureLayer(const std::string& inModID, const EEModTextureLayer& inLayer, std::string& outWhy)
+{
+    outWhy = EEModWhyNoTextureLayer(inLayer);
+    if (!outWhy.empty())
+        return false;
+    EEModEveryoneLayer theLayer = {inModID, inLayer};
+    sLayers.push_back(theLayer);
+    return true;
+}
+
+bool EEModAddRetexture(const std::string& inModID, const EEModRetexture& inRetexture, std::string& outWhy)
+{
+    outWhy = EEModWhyNoRetexture(inRetexture);
+    if (!outWhy.empty())
+        return false;
+    EEModEveryoneRetexture theRetexture = {inModID, inRetexture};
+    sRetextures.push_back(theRetexture);
+    return true;
+}
+
+// Whether a mod gives a texture layer or a retexture to anyone (the players' textures are then looked at)
+static bool EEModHasTextureLooks()
+{
+    if (!sLayers.empty() || !sRetextures.empty())
+        return true;
+    for (size_t i = 0; i < sTraits.size(); i++) {
+        if (!sTraits[i].mLayers.empty() || !sTraits[i].mRetextures.empty())
+            return true;
+    }
+    return false;
+}
+
+static void EEModForgetLayeredTextures();
+
 bool EEModUsesCivilizationTags()
 {
     return !sTraits.empty() || !sPremadeTags.empty();
@@ -287,6 +399,22 @@ static void EEModDropCivilizationsOf(const std::string* inModID)
         sPremadeTags[theKept++] = sPremadeTags[i];
     }
     sPremadeTags.resize(theKept);
+    theKept = 0;
+    for (size_t i = 0; i < sLayers.size(); i++) {
+        if (inModID == NULL || sLayers[i].mModID == *inModID)
+            continue;
+        sLayers[theKept++] = sLayers[i];
+    }
+    sLayers.resize(theKept);
+    theKept = 0;
+    for (size_t i = 0; i < sRetextures.size(); i++) {
+        if (inModID == NULL || sRetextures[i].mModID == *inModID)
+            continue;
+        sRetextures[theKept++] = sRetextures[i];
+    }
+    sRetextures.resize(theKept);
+    // (the textures laid with the mods' layers go with them: the next mods' files may differ)
+    EEModForgetLayeredTextures();
 }
 
 void EEModDropCivilizations(const std::string& inModID)
@@ -552,18 +680,22 @@ static EEGraphicObject* EEModLookGraphic(const EEModLook& inLook)
 
 // Whether the look is the class's at the epoch inEpoch (a stable id): one of its ages, else between its bounds in the
 // chain of ages
-static bool EEModLookAt(const EEModLook& inLook, long inEpoch)
+static bool EEModAgesAt(long inFrom, long inTo, const std::vector<long>& inAges, long inEpoch)
 {
     const long theNumber = EEEpochNumber(inEpoch);
-    if (!inLook.mAges.empty()) {
-        for (size_t i = 0; i < inLook.mAges.size(); i++) {
-            if (EEEpochNumber(inLook.mAges[i]) == theNumber)
+    if (!inAges.empty()) {
+        for (size_t i = 0; i < inAges.size(); i++) {
+            if (EEEpochNumber(inAges[i]) == theNumber)
                 return true;
         }
         return false;
     }
-    return (inLook.mFrom < 0 || theNumber >= EEEpochFrom(inLook.mFrom)) &&
-           (inLook.mTo < 0 || theNumber <= EEEpochFrom(inLook.mTo));
+    return (inFrom < 0 || theNumber >= EEEpochFrom(inFrom)) && (inTo < 0 || theNumber <= EEEpochFrom(inTo));
+}
+
+static bool EEModLookAt(const EEModLook& inLook, long inEpoch)
+{
+    return EEModAgesAt(inLook.mFrom, inLook.mTo, inLook.mAges, inEpoch);
 }
 
 // The look the player's traits give the unit class at the epoch inEpoch, the first trait's -> NULL when none does
@@ -684,13 +816,15 @@ void EEModApplyLookButton(EEEventEffect* inEffect, long inPlayerIndex, long inID
         return;
     const long theClass = theNode->mData->mUnitClass;
     const EEModLook* theLook = EEModFindPlayerLook(inPlayer->mPlayerID, theClass,
-                                                   inPlayer->GetTechTree()->GetEpochOf(inID));
+                                                   EEEpochStableID(inPlayer->GetTechTree()->GetEpochOf(inID)));
     if (theLook != NULL && theLook->mGraphic < 0)
         EEModSetLookButton(inPlayer, theClass, theLook->mLook);
 }
 
 // The looks of the player's traits in the epoch inEpoch set, as the epoch's event would have set them
 // (SetEventUnitModel): the class's model for the player at the look's size, its units redrawn
+static void EEModPublishTextureLooks(EEPlayer* inPlayer, const EEModPlayerCivilization& inCivilization, long inEpoch);
+
 static void EEModApplyLooks(EEPlayer* inPlayer, const EEModPlayerCivilization& inCivilization, long inEpoch)
 {
     std::vector<const EEModTrait*> theTraits;
@@ -721,6 +855,7 @@ static void EEModApplyLooks(EEPlayer* inPlayer, const EEModPlayerCivilization& i
             EEModSetLookScale(inPlayer, theClass, theOldModel, theModel);
         }
     }
+    EEModPublishTextureLooks(inPlayer, inCivilization, theEpoch);
 }
 
 // The player's traits applied: each unit replaced that is not yet (inConvert: its units converted)
@@ -746,7 +881,7 @@ static void EEModApplyTraits(EEPlayer* inPlayer, bool inConvert)
 
 void EEModApplyEpochLooks(EEPlayer* inPlayer, long inEpoch)
 {
-    if (sTraits.empty() || inPlayer == NULL)
+    if ((sTraits.empty() && !EEModHasTextureLooks()) || inPlayer == NULL)
         return;
     static const EEModPlayerCivilization kNone = EEModPlayerCivilization();
     std::map<long, EEModPlayerCivilization>::const_iterator it = sPlayers.find(inPlayer->mPlayerID);
@@ -755,8 +890,12 @@ void EEModApplyEpochLooks(EEPlayer* inPlayer, long inEpoch)
 
 void EEModApplyCivilizationTraits(EEPlayer* inPlayer)
 {
-    if (sTraits.empty() && sPlayers.find(inPlayer->mPlayerID) == sPlayers.end())
+    if (sTraits.empty() && sPlayers.find(inPlayer->mPlayerID) == sPlayers.end()) {
+        // (no trait, no state: the texture looks alone, which change nothing of the game)
+        static const EEModPlayerCivilization kNone = EEModPlayerCivilization();
+        EEModPublishTextureLooks(inPlayer, kNone, EEEpochStableID(inPlayer->GetTechTree()->GetCurrentEpoch()));
         return;
+    }
     std::vector<std::string> theTags;
     EEModGetPlayerTags(inPlayer->mPlayerID, theTags);
     std::string theList;
@@ -769,8 +908,10 @@ void EEModApplyCivilizationTraits(EEPlayer* inPlayer)
 
 void EEModApplyStandingTraits()
 {
-    if (sTraits.empty() && sPlayers.empty())
+    if (sTraits.empty() && sPlayers.empty()) {
+        EEModPublishAllTextureLooks();
         return;
+    }
     for (unsigned long i = 1; i < gWorld.GetNumPlayers(); i++) {
         EEPlayer* thePlayer = gWorld.GetPlayer(i);
         if (thePlayer != NULL)
@@ -862,6 +1003,238 @@ void EEModSetPlayerFileTags(long inPlayer, const std::vector<std::string>& inTag
 }
 
 // ---- the game's events
+
+bool EEModSetPlayerTextureLayer(long inPlayer, const EEModTextureLayer& inLayer, long inChoice, std::string& outWhy)
+{
+    outWhy = EEModWhyNoCivilizationChange(inPlayer);
+    if (outWhy.empty() && inChoice == kLayerLaid)
+        outWhy = EEModWhyNoTextureLayer(inLayer);
+    if (!outWhy.empty())
+        return false;
+    std::vector<std::pair<long, EEModTextureLayer> >& theChoices = sPlayers[inPlayer].mLayerChoices;
+    for (size_t i = 0; i < theChoices.size(); i++) {
+        if (theChoices[i].second.mLayer == inLayer.mLayer) {
+            theChoices.erase(theChoices.begin() + i);
+            break;
+        }
+    }
+    if (inChoice != kLayerTraits)
+        theChoices.push_back(std::make_pair(inChoice, inLayer));
+    EEPlayer* thePlayer = EEModFindPlayer(inPlayer);
+    if (thePlayer != NULL)
+        EEModPublishTextureLooks(thePlayer, sPlayers[inPlayer],
+                                 EEEpochStableID(thePlayer->GetTechTree()->GetCurrentEpoch()));
+    return true;
+}
+
+// ---- the players' textures as they are drawn (the graphics thread asks, EEModUnitTexture)
+
+// A player's texture layers and retextures in its age, as the mods give them, and the textures drawn with them
+struct EEModPlayerTextures {
+    std::vector<EEModTextureLayer> mLayers;                 // in order: a handler's, the traits', every player's
+    std::map<long, std::string> mRetextures;                // by unit class
+    std::map<std::pair<std::pair<EEGraphicObject*, unsigned long>, long>, GETexture*> mDrawn;   // graphic, part, class
+};
+
+static std::mutex sTexturesLock;                            // the simulation publishes, the graphics thread draws
+static std::map<long, EEModPlayerTextures> sPlayerTextures;
+static std::atomic<bool> sAnyPlayerTextures(false);
+static std::map<std::string, GETexture*> sLayeredTextures;  // by name (GELayeredTextureName), for the session
+static std::map<std::string, bool> sLayerFiles;             // whether a layer has a file of a texture
+
+static void EEModForgetLayeredTextures()
+{
+    std::lock_guard<std::mutex> theLock(sTexturesLock);
+    sPlayerTextures.clear();
+    sAnyPlayerTextures = false;
+    for (std::map<std::string, GETexture*>::iterator it = sLayeredTextures.begin(); it != sLayeredTextures.end(); ++it) {
+        if (it->second != NULL)
+            it->second->Dereference();
+    }
+    sLayeredTextures.clear();
+    sLayerFiles.clear();
+}
+
+// The player's texture layers and retextures in the epoch inEpoch (a stable id) worked out and handed to the drawing:
+// a handler's choice of a layer first (standing for every other of its name), then the player's traits' in their
+// order, then every player's (for a unit, the first of a name that covers it: EEModLookTexture); one retexture of
+// each class
+static void EEModPublishTextureLooks(EEPlayer* inPlayer, const EEModPlayerCivilization& inCivilization, long inEpoch)
+{
+    if (inPlayer == NULL)
+        return;
+    EEModPlayerTextures theTextures;
+    std::vector<std::string> theNamed;
+    for (size_t i = 0; i < inCivilization.mLayerChoices.size(); i++) {
+        const EEModTextureLayer& theLayer = inCivilization.mLayerChoices[i].second;
+        theNamed.push_back(theLayer.mLayer);
+        if (inCivilization.mLayerChoices[i].first == kLayerLaid &&
+            EEModAgesAt(theLayer.mFrom, theLayer.mTo, theLayer.mAges, inEpoch))
+            theTextures.mLayers.push_back(theLayer);
+    }
+    std::vector<const EEModTrait*> theTraits;
+    EEModPlayerTraits(inPlayer->mPlayerID, inCivilization, theTraits);
+    std::vector<const EEModTextureLayer*> theLayers;
+    std::vector<const EEModRetexture*> theRetextures;
+    for (size_t i = 0; i < theTraits.size(); i++) {
+        for (size_t k = 0; k < theTraits[i]->mLayers.size(); k++)
+            theLayers.push_back(&theTraits[i]->mLayers[k]);
+        for (size_t k = 0; k < theTraits[i]->mRetextures.size(); k++)
+            theRetextures.push_back(&theTraits[i]->mRetextures[k]);
+    }
+    for (size_t i = 0; i < sLayers.size(); i++)
+        theLayers.push_back(&sLayers[i].mLayer);
+    for (size_t i = 0; i < sRetextures.size(); i++)
+        theRetextures.push_back(&sRetextures[i].mRetexture);
+    for (size_t i = 0; i < theLayers.size(); i++) {
+        if (EEModHasText(theNamed, theLayers[i]->mLayer) ||
+            !EEModAgesAt(theLayers[i]->mFrom, theLayers[i]->mTo, theLayers[i]->mAges, inEpoch))
+            continue;
+        theTextures.mLayers.push_back(*theLayers[i]);
+    }
+    for (size_t i = 0; i < theRetextures.size(); i++) {
+        const EEModRetexture& theRetexture = *theRetextures[i];
+        if (theTextures.mRetextures.find(theRetexture.mUnit) == theTextures.mRetextures.end() &&
+            EEModAgesAt(theRetexture.mFrom, theRetexture.mTo, theRetexture.mAges, inEpoch))
+            theTextures.mRetextures[theRetexture.mUnit] = theRetexture.mTexture;
+    }
+    std::lock_guard<std::mutex> theLock(sTexturesLock);
+    if (theTextures.mLayers.empty() && theTextures.mRetextures.empty())
+        sPlayerTextures.erase(inPlayer->mPlayerID);
+    else
+        sPlayerTextures[inPlayer->mPlayerID] = theTextures;
+    sAnyPlayerTextures = !sPlayerTextures.empty();
+}
+
+// The players' textures handed to the drawing forgotten (a game ends, a saved one loads: its players publish again)
+static void EEModForgetPlayerTextures()
+{
+    std::lock_guard<std::mutex> theLock(sTexturesLock);
+    sPlayerTextures.clear();
+    sAnyPlayerTextures = false;
+}
+
+// "textures\x.sst" -> "textures\x"
+static std::string EEModTextureBase(const std::string& inName)
+{
+    if (inName.size() > 4 && (PlatStrICmp(inName.c_str() + inName.size() - 4, ".sst") == 0 ||
+                              PlatStrICmp(inName.c_str() + inName.size() - 4, ".tga") == 0))
+        return inName.substr(0, inName.size() - 4);
+    return inName;
+}
+
+void EEModPublishAllTextureLooks()
+{
+    EEModForgetPlayerTextures();
+    if (!EEModHasTextureLooks())
+        return;
+    static const EEModPlayerCivilization kNone = EEModPlayerCivilization();
+    for (unsigned long i = 1; i < gWorld.GetNumPlayers(); i++) {
+        EEPlayer* thePlayer = gWorld.GetPlayer(i);
+        if (thePlayer == NULL || thePlayer->GetTechTree() == NULL)
+            continue;
+        std::map<long, EEModPlayerCivilization>::const_iterator it = sPlayers.find(thePlayer->mPlayerID);
+        EEModPublishTextureLooks(thePlayer, it != sPlayers.end() ? it->second : kNone,
+                                 EEEpochStableID(thePlayer->GetTechTree()->GetCurrentEpoch()));
+    }
+}
+
+// Whether the layer has a file of the texture (asked of the data path once)
+static bool EEModHasLayerFile(const std::string& inLayer, const std::string& inTexture)
+{
+    std::string theKey = inLayer + "|" + inTexture;
+    for (size_t i = 0; i < theKey.size(); i++)
+        theKey[i] = (char)tolower((unsigned char)theKey[i]);
+    std::map<std::string, bool>::iterator it = sLayerFiles.find(theKey);
+    if (it != sLayerFiles.end())
+        return it->second;
+    bool theHas = gTextureManager != NULL && GEHasTextureLayer(gTextureManager->GetTexturePath(), inLayer, inTexture);
+    sLayerFiles[theKey] = theHas;
+    return theHas;
+}
+
+// The texture of the part inPart of inSource for a unit of inUnitClass with the player's textures -> inTexture when
+// they change nothing of it (sTexturesLock held)
+static GETexture* EEModLookTexture(const EEModPlayerTextures& inTextures, EEGraphicObject* inSource, unsigned long inPart,
+                                   long inUnitClass, GETexture* inTexture)
+{
+    const UString* thePartName = inSource->mTextureNames[inPart];
+    const bool theHasPart = thePartName != NULL && thePartName->GetLength() > 0;
+    const UString* theOwnName = theHasPart ? thePartName : inSource->mTextureName;
+    if (theOwnName == NULL || theOwnName->GetLength() == 0)
+        return inTexture;
+    std::string theBase = (const char*)*theOwnName;
+    bool theIsChanged = false;
+    std::map<long, std::string>::const_iterator theRetexture = inTextures.mRetextures.find(inUnitClass);
+    if (theRetexture != inTextures.mRetextures.end() &&
+        (!theHasPart || (inSource->mTextureName != NULL &&
+                         PlatStrICmp((const char*)*thePartName, (const char*)*inSource->mTextureName) == 0))) {
+        theBase = theRetexture->second;
+        theIsChanged = true;
+    }
+    theBase = EEModTextureBase(theBase);
+    std::vector<GETextureLayerSpec> theSpecs;
+    std::vector<std::string> theLaid;       // (the first layer of a name that covers the class is the one)
+    for (size_t i = 0; i < inTextures.mLayers.size(); i++) {
+        const EEModTextureLayer& theLayer = inTextures.mLayers[i];
+        bool theIsFor = theLayer.mUnits.empty();
+        for (size_t k = 0; k < theLayer.mUnits.size() && !theIsFor; k++)
+            theIsFor = theLayer.mUnits[k] == inUnitClass;
+        if (!theIsFor || EEModHasText(theLaid, theLayer.mLayer))
+            continue;
+        theLaid.push_back(theLayer.mLayer);
+        if (!EEModHasLayerFile(theLayer.mLayer, theBase))
+            continue;
+        GETextureLayerSpec theSpec = {theLayer.mLayer, theLayer.mMode, theLayer.mHasColor, theLayer.mColor};
+        theSpecs.push_back(theSpec);
+    }
+    if (!theIsChanged && theSpecs.empty())
+        return inTexture;
+    const std::string theName = theSpecs.empty() ? theBase : GELayeredTextureName(theBase, theSpecs);
+    std::map<std::string, GETexture*>::iterator it = sLayeredTextures.find(theName);
+    if (it == sLayeredTextures.end()) {
+        // as the graphic loads its own (EEGraphicObject::LoadMedia)
+        GETextureDescription theDescription;
+        theDescription.mPixelDepth = gTexturePixelDepth;
+        theDescription.mSurfaceVolatility = 1;
+        theDescription.mFrameFormat = 0;
+        theDescription.mIs3DRenderable = false;
+        theDescription.mIsTransparencyEnabled = false;
+        theDescription.mHasAlpha = inSource->mHasAlpha;
+        theDescription.mCreateMIPMaps = inSource->mCreateMipMaps;
+        theDescription.mNumMipLevelsToDrop =
+            (unsigned long)(inSource->mNumMipLevelsToDrop + gTextureMipLevelsToDrop) < inSource->mMaxMipLevelsToDrop
+                ? inSource->mNumMipLevelsToDrop + gTextureMipLevelsToDrop
+                : inSource->mMaxMipLevelsToDrop;
+        GETexture* theTexture = NULL;
+        inSource->LoadTexture(UString(theName.c_str()), theTexture, theDescription, true);
+        if (theTexture == NULL)
+            gModManager.Log("the texture %s cannot be loaded: the unit class %ld is drawn with its own", theName.c_str(),
+                            inUnitClass);
+        it = sLayeredTextures.insert(std::make_pair(theName, theTexture)).first;
+    }
+    return it->second != NULL ? it->second : inTexture;
+}
+
+GETexture* EEModUnitTexture(EEGraphicObject* inSource, unsigned long inPart, long inPlayer, long inUnitClass,
+                            GETexture* inTexture)
+{
+    if (!sAnyPlayerTextures || inSource == NULL || inPart >= 14)
+        return inTexture;
+    std::lock_guard<std::mutex> theLock(sTexturesLock);
+    std::map<long, EEModPlayerTextures>::iterator theTextures = sPlayerTextures.find(inPlayer);
+    if (theTextures == sPlayerTextures.end())
+        return inTexture;
+    std::pair<std::pair<EEGraphicObject*, unsigned long>, long> theKey(std::make_pair(inSource, inPart), inUnitClass);
+    std::map<std::pair<std::pair<EEGraphicObject*, unsigned long>, long>, GETexture*>::iterator it =
+        theTextures->second.mDrawn.find(theKey);
+    if (it != theTextures->second.mDrawn.end())
+        return it->second != NULL ? it->second : inTexture;
+    GETexture* theTexture = EEModLookTexture(theTextures->second, inSource, inPart, inUnitClass, inTexture);
+    // (the graphic's own texture is not kept: it may not be loaded yet when first asked)
+    theTextures->second.mDrawn[theKey] = theTexture != inTexture ? theTexture : NULL;
+    return theTexture;
+}
 
 bool EEModHasUnitReplacements()
 {
@@ -1003,6 +1376,22 @@ void EEModWriteCivilizations(std::vector<unsigned char>& ioData)
         for (size_t i = 0; i < theCivilization.mReplaced.size(); i++)
             theReplaced.push_back(std::make_pair(theCivilization.mReplaced[i].mFrom, theCivilization.mReplaced[i].mTo));
         EEModPutPairs(thePart, theReplaced);
+        EEModPut32(thePart, (uint32_t)theCivilization.mLayerChoices.size());
+        for (size_t i = 0; i < theCivilization.mLayerChoices.size(); i++) {
+            const EEModTextureLayer& theLayer = theCivilization.mLayerChoices[i].second;
+            EEModPut32(thePart, (uint32_t)theCivilization.mLayerChoices[i].first);
+            EEModPutText(thePart, theLayer.mLayer);
+            EEModPut32(thePart, (uint32_t)(unsigned char)theLayer.mMode);
+            EEModPut32(thePart, theLayer.mHasColor ? (uint32_t)(theLayer.mColor & 0xffffff) : 0xffffffffu);
+            EEModPut32(thePart, (uint32_t)theLayer.mUnits.size());
+            for (size_t k = 0; k < theLayer.mUnits.size(); k++)
+                EEModPut32(thePart, (uint32_t)theLayer.mUnits[k]);
+            EEModPut32(thePart, (uint32_t)theLayer.mFrom);
+            EEModPut32(thePart, (uint32_t)theLayer.mTo);
+            EEModPut32(thePart, (uint32_t)theLayer.mAges.size());
+            for (size_t k = 0; k < theLayer.mAges.size(); k++)
+                EEModPut32(thePart, (uint32_t)theLayer.mAges[k]);
+        }
     }
     EEModPut32(ioData, (uint32_t)thePart.size());
     ioData.insert(ioData.end(), thePart.begin(), thePart.end());
@@ -1012,6 +1401,7 @@ void EEModWriteCivilizations(std::vector<unsigned char>& ioData)
 // load runs again (their effects of kind 2: EEEvent::RunEffect) have the replacing units too, as in the game saved
 void EEModReadCivilizations(const std::vector<unsigned char>& inData)
 {
+    EEModForgetPlayerTextures();
     sEnded.swap(sPlayers);
     sPlayers.clear();
     EEModBlockReader theReader(inData);
@@ -1028,6 +1418,25 @@ void EEModReadCivilizations(const std::vector<unsigned char>& inData)
         for (size_t k = 0; k < theReplaced.size(); k++) {
             EEModReplacedUnit theUnit = {theReplaced[k].first, theReplaced[k].second, NULL};
             theCivilization.mReplaced.push_back(theUnit);
+        }
+        uint32_t theChoices = theReader.Read32();
+        for (uint32_t k = 0; k < theChoices && theReader.mIsOK; k++) {
+            long theChoice = (long)(int32_t)theReader.Read32();
+            EEModTextureLayer theLayer;
+            theLayer.mLayer = theReader.ReadText();
+            theLayer.mMode = (char)theReader.Read32();
+            uint32_t theColor = theReader.Read32();
+            theLayer.mHasColor = theColor != 0xffffffffu;
+            theLayer.mColor = theLayer.mHasColor ? theColor : 0;
+            uint32_t theUnits = theReader.Read32();
+            for (uint32_t u = 0; u < theUnits && theReader.mIsOK; u++)
+                theLayer.mUnits.push_back((long)(int32_t)theReader.Read32());
+            theLayer.mFrom = (long)(int32_t)theReader.Read32();
+            theLayer.mTo = (long)(int32_t)theReader.Read32();
+            uint32_t theAges = theReader.Read32();
+            for (uint32_t a = 0; a < theAges && theReader.mIsOK; a++)
+                theLayer.mAges.push_back((long)(int32_t)theReader.Read32());
+            theCivilization.mLayerChoices.push_back(std::make_pair(theChoice, theLayer));
         }
         if (theReader.mIsOK)
             sPlayers[thePlayer] = theCivilization;
@@ -1089,4 +1498,5 @@ void EEModClearCivilizations()
 {
     EEModFreeTechnologies(sPlayers);
     sPlayers.clear();
+    EEModForgetPlayerTextures();
 }

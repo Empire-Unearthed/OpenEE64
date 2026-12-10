@@ -143,6 +143,10 @@
 //     p:replace_unit(from, to)                   the game; a unit class made as another, as a trait replaces it.
 //                                                A simulation mod's simulation handlers alone. give_trait: the mod's
 //                                                own trait of that name, else the one another mod declared
+//     p:texture_layer("skin", { color = "#8d5524" })   the player's own way of a texture layer (below), saved with the
+//                                                game, in place of what its traits and the mods lay of that name: a
+//                                                table as ee.texture_layer's, false for none, nil for the traits' again.
+//                                                A simulation handler's, as add_tag
 // A civilization's tags and traits, a simulation mod's, declared while its scripts first run:
 //     ee.civilization("Great Britain"):tag("england")    a tag a premade civilization has (by its file's name, whose
 //                                                tag it has too: great_britain)
@@ -176,8 +180,34 @@
 //                                                re-skin the unit; a look that ends in such an age stays until an age
 //                                                re-skins it. A trait given after its age came sets the look at once;
 //                                                the first trait's look of a unit in an age is the one
+//     ee.trait("Egyptian Skin", { texture_layers = { "skin", color = "#8d5524", units = { ... }, from = ...,
+//         to = ... }, retexture = { "Inf02 - Spearman", "textures\\men_egypt", from = ee.epochs.bronze },
+//         tags = { "ancient_egypt" } })      a trait's texture layers and retextures (a list of each, or one), drawing
+//                                                only. A layer is a mask, Data\Layers\<name>\<texture>.png (a frame of
+//                                                a texture of several: <texture>@1.png and on), its alpha (else its
+//                                                grey) how much of each texel it covers, laid on every texture that
+//                                                has one (units: only those units'), in the ages named (from, to,
+//                                                ages, as a look's). mode: "recolor" (the default with a color: the
+//                                                covered texels' mean made the colour, each texel's light and shade
+//                                                kept), "multiply" (texel times colour), "paint" (the colour, or the
+//                                                mask's own colour without one), "scale" (texel times colour / 128:
+//                                                "#808080" as drawn, a little above it a little lighter), "tone" (the covered texels' mean made the colour,
+//                                                lightness only: each texel takes the colour's hue, its light and shade
+//                                                kept half way between as drawn and in proportion). A retexture: the unit drawn with
+//                                                another texture (on the parts that have its graphic's texture), the
+//                                                layers laid on it too. A unit's layer of a name is the first that
+//                                                covers it (its units) of the player's traits', then of every
+//                                                player's; its first retexture of a unit
+//     ee.texture_layer("skin", { color = "#8d5524", units = { "Inf02 - Spearman" }, from = ee.epochs.bronze })
+//     ee.retexture("Inf02 - Spearman", "textures\\men_egypt", { from = ee.epochs.bronze, to = ee.epochs.dark })
+//                                                the same for every player whatever its civilization, after the
+//                                                traits' (a trait's layer of the same name that covers a unit stands
+//                                                first for it):
+//                                                a cosmetic mod's too, while its scripts first run
 //     ee.civilization_tag("great_britain"):replace_unit("Grenadier", "British Infantry")   the tag's own trait
 //     ee.civilization_tag("asian"):look_of("b  House", "x House - Asian", { from = ee.epochs.middle })   likewise
+//     ee.civilization_tag("ancient_egypt"):texture_layer("skin", { color = "#8d5524" })   likewise, and
+//         :retexture(unit, texture, { from = ..., to = ... })
 //     local c = ee.civ_builder.category("Elite Infantry")   a category of the Civilization Builder's, of powers a
 //                                                civilization buys (the same category for the same name; a name
 //                                                another mod's category has is refused: a file names it alone)
@@ -256,6 +286,7 @@
 #include "platform/PlatThread.h"
 
 #include "ee/EEModCivilizations.h"
+#include "lle/GETextureLayers.h"
 #include "ee/EEModEvents.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModPlayers.h"
@@ -3441,6 +3472,29 @@ static int EEModScript_PlayerReplaceUnit(lua_State* inState)
     return 0;
 }
 
+static EEModTextureLayer EEModScriptTextureLayer(lua_State* inState, int inIndex, const char* inName, const char* inWhat);
+
+// p:texture_layer("skin", { color = "#8d5524", ... }): the player's own way of a texture layer, saved with the game, in
+// place of what its traits and the mods lay of that name (ee.texture_layer's table); p:texture_layer("skin", false):
+// none laid; p:texture_layer("skin"): as the traits and the mods lay it again
+static int EEModScript_PlayerTextureLayer(lua_State* inState)
+{
+    static const char kWhat[] = "player:texture_layer(name, { color = ... } or false or nil)";
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
+    const char* theName = luaL_checkstring(inState, 2);
+    long theChoice = kLayerLaid;
+    if (lua_isnoneornil(inState, 3))
+        theChoice = kLayerTraits;
+    else if (lua_type(inState, 3) == LUA_TBOOLEAN && !lua_toboolean(inState, 3))
+        theChoice = kLayerHidden;
+    EEModTextureLayer theLayer = EEModScriptTextureLayer(inState, theChoice == kLayerLaid ? 3 : 0, theName, kWhat);
+    EEModScriptCheckPlayerChange(inState, "player:texture_layer()");
+    std::string theWhy;
+    if (!EEModSetPlayerTextureLayer(theHandle->mPlayer, theLayer, theChoice, theWhy))
+        return EEModScriptCivilizationRefused(inState, "player:texture_layer()", theWhy);
+    return 0;
+}
+
 // p:convert_units(from, to): the player's units of one unit class made another, as an upgrade's event does
 static int EEModScript_PlayerConvertUnits(lua_State* inState)
 {
@@ -3542,6 +3596,7 @@ static const luaL_Reg kPlayerMethods[] = {
     {"add_tag", EEModScript_PlayerAddTag},
     {"give_trait", EEModScript_PlayerGiveTrait},
     {"replace_unit", EEModScript_PlayerReplaceUnit},
+    {"texture_layer", EEModScript_PlayerTextureLayer},
     {NULL, NULL}};
 
 // p.civilization, p.premade, p.tags, p.computer, p.epoch and the methods (the upvalue: a table of kPlayerMethods)
@@ -3973,6 +4028,269 @@ static void EEModScriptLooks(lua_State* inState, const char* inWhat, const char*
     }
 }
 
+// A colour, the value at inIndex: "#rrggbb" (or "rrggbb"), or { r, g, b } of whole numbers 0 to 255 -> 0xRRGGBB; a
+// Lua error naming inWhat when it is not one
+static unsigned long EEModScriptColor(lua_State* inState, int inIndex, const char* inWhat)
+{
+    if (lua_type(inState, inIndex) == LUA_TSTRING) {
+        const char* theText = lua_tostring(inState, inIndex);
+        if (theText[0] == '#')
+            theText++;
+        if (strlen(theText) == 6 && strspn(theText, "0123456789abcdefABCDEF") == 6)
+            return strtoul(theText, NULL, 16);
+    } else if (lua_type(inState, inIndex) == LUA_TTABLE && lua_rawlen(inState, inIndex) == 3) {
+        unsigned long theColor = 0;
+        bool theIsColor = true;
+        for (lua_Integer i = 1; i <= 3; i++) {
+            lua_rawgeti(inState, inIndex, i);
+            int theIsWhole = 0;
+            lua_Integer theValue = lua_tointegerx(inState, -1, &theIsWhole);
+            lua_pop(inState, 1);
+            theIsColor = theIsColor && theIsWhole && theValue >= 0 && theValue <= 255;
+            theColor = (theColor << 8) | (unsigned long)(theIsColor ? theValue : 0);
+        }
+        if (theIsColor)
+            return theColor;
+    }
+    luaL_error(inState, "%s: a colour is \"#rrggbb\" or { r, g, b } of 0 to 255", inWhat);
+    return 0;
+}
+
+// A texture layer's table at inIndex, { "skin", color = "#8d5524", mode = "recolor", units = { ... }, from = ...,
+// to = ... } or { ..., ages = { ... } } (inName: the layer's name given apart, its [1] then not read) -> the layer; a
+// Lua error naming inWhat when it is not one. mode: recolor (the default with a colour), multiply, paint (the default
+// without one)
+static EEModTextureLayer EEModScriptTextureLayer(lua_State* inState, int inIndex, const char* inName, const char* inWhat)
+{
+    EEModTextureLayer theLayer;
+    theLayer.mMode = 0;
+    theLayer.mHasColor = false;
+    theLayer.mColor = 0;
+    theLayer.mFrom = -1;
+    theLayer.mTo = -1;
+    if (inName != NULL)
+        theLayer.mLayer = inName;
+    if (inIndex == 0) {
+        theLayer.mMode = kTextureLayerPaint;
+        return theLayer;
+    }
+    if (lua_type(inState, inIndex) != LUA_TTABLE)
+        luaL_error(inState, "%s: a texture layer is a table, { \"skin\", color = \"#8d5524\" }", inWhat);
+    EEModTable* theTree = EEModTechTree(inState);
+    bool theHasAges = false;
+    lua_pushnil(inState);
+    while (lua_next(inState, inIndex) != 0) {
+        const int theValue = lua_gettop(inState);
+        if (lua_type(inState, -2) != LUA_TSTRING) {
+            if (inName != NULL || !lua_isinteger(inState, -2) || lua_tointeger(inState, -2) != 1 ||
+                lua_type(inState, theValue) != LUA_TSTRING)
+                luaL_error(inState, "%s: a texture layer's name is its first entry, a text", inWhat);
+            theLayer.mLayer = lua_tostring(inState, theValue);
+            lua_pop(inState, 1);
+            continue;
+        }
+        const char* theField = lua_tostring(inState, -2);
+        if (strcmp(theField, "color") == 0 || strcmp(theField, "colour") == 0) {
+            theLayer.mColor = EEModScriptColor(inState, theValue, inWhat);
+            theLayer.mHasColor = true;
+        } else if (strcmp(theField, "mode") == 0) {
+            const char* theMode = lua_type(inState, theValue) == LUA_TSTRING ? lua_tostring(inState, theValue) : "";
+            theLayer.mMode = strcmp(theMode, "recolor") == 0 ? kTextureLayerRecolor
+                             : strcmp(theMode, "multiply") == 0 ? kTextureLayerMultiply
+                             : strcmp(theMode, "paint") == 0 ? kTextureLayerPaint
+                             : strcmp(theMode, "scale") == 0 ? kTextureLayerScale
+                             : strcmp(theMode, "tone") == 0 ? kTextureLayerTone : 0;
+            if (theLayer.mMode == 0)
+                luaL_error(inState, "%s: a texture layer's mode is \"recolor\", \"multiply\", \"paint\", \"scale\" or "
+                           "\"tone\"", inWhat);
+        } else if (strcmp(theField, "units") == 0) {
+            if (lua_type(inState, theValue) != LUA_TTABLE)
+                luaL_error(inState, "%s: units is a list of units", inWhat);
+            for (lua_Integer i = 1; i <= (lua_Integer)lua_rawlen(inState, theValue); i++) {
+                lua_rawgeti(inState, theValue, i);
+                theLayer.mUnits.push_back(EEModScriptUnitClass(inState, lua_gettop(inState), inWhat));
+                lua_pop(inState, 1);
+            }
+        } else if (strcmp(theField, "from") == 0) {
+            theLayer.mFrom = EEModEpochField(inState, theTree, EEModCheckFieldEpoch(inState, theValue, inWhat, "from"), "mID");
+        } else if (strcmp(theField, "to") == 0) {
+            theLayer.mTo = EEModEpochField(inState, theTree, EEModCheckFieldEpoch(inState, theValue, inWhat, "to"), "mID");
+        } else if (strcmp(theField, "ages") == 0) {
+            if (lua_type(inState, theValue) != LUA_TTABLE || lua_rawlen(inState, theValue) == 0)
+                luaL_error(inState, "%s: ages is a list of ages, { ee.epochs.middle, ee.epochs.imperial }", inWhat);
+            theHasAges = true;
+            for (lua_Integer i = 1; i <= (lua_Integer)lua_rawlen(inState, theValue); i++) {
+                lua_rawgeti(inState, theValue, i);
+                const long theHead = EEModCheckFieldEpoch(inState, lua_gettop(inState), inWhat, "ages");
+                theLayer.mAges.push_back(EEModEpochField(inState, theTree, theHead, "mID"));
+                lua_pop(inState, 1);
+            }
+        } else {
+            luaL_error(inState, "%s: a texture layer has no \"%s\" (color, mode, units, from, to, ages)", inWhat, theField);
+        }
+        lua_pop(inState, 1);
+    }
+    if (theHasAges && (theLayer.mFrom >= 0 || theLayer.mTo >= 0))
+        luaL_error(inState, "%s: a texture layer has ages, or from and to, not both", inWhat);
+    if (theLayer.mMode == 0)
+        theLayer.mMode = theLayer.mHasColor ? kTextureLayerRecolor : kTextureLayerPaint;
+    return theLayer;
+}
+
+// A texture_layers field at the top of the stack, of the declaration inWhat of inName: a layer or a list of layers ->
+// appended to ioLayers
+static void EEModScriptTextureLayers(lua_State* inState, const char* inWhat, const char* inName,
+                                     std::vector<EEModTextureLayer>& ioLayers)
+{
+    std::string theWhat = std::string(inWhat) + "(\"" + inName + "\"): texture_layers";
+    if (lua_type(inState, -1) != LUA_TTABLE)
+        luaL_error(inState, "%s is a layer, { \"skin\", color = \"#8d5524\" }, or a list of such", theWhat.c_str());
+    lua_rawgeti(inState, -1, 1);
+    const bool theIsList = lua_type(inState, -1) == LUA_TTABLE;
+    lua_pop(inState, 1);
+    if (!theIsList) {
+        ioLayers.push_back(EEModScriptTextureLayer(inState, lua_gettop(inState), NULL, theWhat.c_str()));
+        return;
+    }
+    for (lua_Integer i = 1; i <= (lua_Integer)lua_rawlen(inState, -1); i++) {
+        lua_rawgeti(inState, -1, i);
+        ioLayers.push_back(EEModScriptTextureLayer(inState, lua_gettop(inState), NULL, theWhat.c_str()));
+        lua_pop(inState, 1);
+    }
+}
+
+// A retexture at the top of the stack, { unit, "textures\\name", from = ..., to = ... } or { unit, texture, ages =
+// { ... } } -> the retexture; a Lua error naming inWhat when it is not one
+static EEModRetexture EEModScriptRetexture(lua_State* inState, const char* inWhat)
+{
+    if (lua_type(inState, -1) != LUA_TTABLE || lua_rawlen(inState, -1) != 2)
+        luaL_error(inState, "%s is a unit and its texture, { \"Inf02 - Spearman\", \"textures\\\\men_egypt\", "
+                   "from = ee.epochs.bronze }, or a list of such", inWhat);
+    EEModRetexture theRetexture;
+    lua_rawgeti(inState, -1, 1);
+    lua_rawgeti(inState, -2, 2);
+    theRetexture.mUnit = EEModScriptUnitClass(inState, lua_gettop(inState) - 1, inWhat);
+    if (lua_type(inState, -1) != LUA_TSTRING)
+        luaL_error(inState, "%s: a texture is named by a text, \"textures\\\\name\"", inWhat);
+    theRetexture.mTexture = lua_tostring(inState, -1);
+    lua_pop(inState, 2);
+    EEModLook theAges;
+    EEModScriptLookAges(inState, lua_gettop(inState), inWhat, theAges);
+    theRetexture.mFrom = theAges.mFrom;
+    theRetexture.mTo = theAges.mTo;
+    theRetexture.mAges = theAges.mAges;
+    return theRetexture;
+}
+
+// A retexture field at the top of the stack, of the declaration inWhat of inName: a retexture or a list of them ->
+// appended to ioRetextures
+static void EEModScriptRetextures(lua_State* inState, const char* inWhat, const char* inName,
+                                  std::vector<EEModRetexture>& ioRetextures)
+{
+    std::string theWhat = std::string(inWhat) + "(\"" + inName + "\"): retexture";
+    if (lua_type(inState, -1) != LUA_TTABLE)
+        luaL_error(inState, "%s is a unit and its texture, or a list of such", theWhat.c_str());
+    lua_rawgeti(inState, -1, 1);
+    const bool theIsList = lua_type(inState, -1) == LUA_TTABLE;
+    lua_pop(inState, 1);
+    if (!theIsList) {
+        ioRetextures.push_back(EEModScriptRetexture(inState, theWhat.c_str()));
+        return;
+    }
+    for (lua_Integer i = 1; i <= (lua_Integer)lua_rawlen(inState, -1); i++) {
+        lua_rawgeti(inState, -1, i);
+        ioRetextures.push_back(EEModScriptRetexture(inState, theWhat.c_str()));
+        lua_pop(inState, 1);
+    }
+}
+
+// The ages table of a call's own (the argument inArgument, optional) for a retexture -> into ioRetexture
+static void EEModScriptRetextureAges(lua_State* inState, int inArgument, const char* inWhat, EEModRetexture& ioRetexture)
+{
+    ioRetexture.mFrom = -1;
+    ioRetexture.mTo = -1;
+    if (lua_isnoneornil(inState, inArgument))
+        return;
+    luaL_checktype(inState, inArgument, LUA_TTABLE);
+    EEModLook theAges;
+    EEModScriptLookAges(inState, inArgument, inWhat, theAges);
+    ioRetexture.mFrom = theAges.mFrom;
+    ioRetexture.mTo = theAges.mTo;
+    ioRetexture.mAges = theAges.mAges;
+}
+
+// t:texture_layer("skin", { color = "#8d5524", from = ee.epochs.bronze }): a texture layer the tag's trait gives -> the
+// tag
+static int EEModScript_CivilizationTagTextureLayer(lua_State* inState)
+{
+    static const char kWhat[] = "civilization_tag:texture_layer(name, { color = ..., mode = ..., units = ..., from = ..., "
+                                "to = ... })";
+    luaL_checkudata(inState, 1, kCivilizationTagType);
+    const char* theName = luaL_checkstring(inState, 2);
+    EEModTextureLayer theLayer = EEModScriptTextureLayer(inState, lua_isnoneornil(inState, 3) ? 0 : 3, theName, kWhat);
+    EEModScriptCheckCivilizationDeclaration(inState, "civilization_tag:texture_layer()");
+    lua_getiuservalue(inState, 1, 1);
+    std::string theTrait = lua_tostring(inState, -1);
+    lua_pop(inState, 1);
+    std::string theWhy;
+    if (!EEModAddTraitTextureLayer(sRunningMod->mID, theTrait, theLayer, theWhy))
+        return luaL_error(inState, "civilization_tag:texture_layer(\"%s\"): %s", theName, theWhy.c_str());
+    lua_settop(inState, 1);
+    return 1;
+}
+
+// t:retexture("Inf02 - Spearman", "textures\\men_egypt", { from = ee.epochs.bronze }): a retexture the tag's trait
+// gives -> the tag
+static int EEModScript_CivilizationTagRetexture(lua_State* inState)
+{
+    static const char kWhat[] = "civilization_tag:retexture(unit, texture, { from = ..., to = ... } or { ages = ... })";
+    luaL_checkudata(inState, 1, kCivilizationTagType);
+    EEModRetexture theRetexture;
+    theRetexture.mUnit = EEModScriptUnitClass(inState, 2, kWhat);
+    theRetexture.mTexture = luaL_checkstring(inState, 3);
+    EEModScriptRetextureAges(inState, 4, kWhat, theRetexture);
+    EEModScriptCheckCivilizationDeclaration(inState, "civilization_tag:retexture()");
+    lua_getiuservalue(inState, 1, 1);
+    std::string theTrait = lua_tostring(inState, -1);
+    lua_pop(inState, 1);
+    std::string theWhy;
+    if (!EEModAddTraitRetexture(sRunningMod->mID, theTrait, theRetexture, theWhy))
+        return luaL_error(inState, "civilization_tag:retexture(): %s", theWhy.c_str());
+    lua_settop(inState, 1);
+    return 1;
+}
+
+// ee.texture_layer("skin", { color = "#8d5524", from = ee.epochs.bronze }): a texture layer every player's units have,
+// whatever the civilization, after the traits' (a cosmetic mod's too). While the mod's scripts first run
+static int EEModScript_TextureLayer(lua_State* inState)
+{
+    static const char kWhat[] = "ee.texture_layer(name, { color = ..., mode = ..., units = ..., from = ..., to = ... })";
+    const char* theName = luaL_checkstring(inState, 1);
+    EEModCheckFirstRun(inState, "ee.texture_layer");
+    EEModTextureLayer theLayer = EEModScriptTextureLayer(inState, lua_isnoneornil(inState, 2) ? 0 : 2, theName, kWhat);
+    std::string theWhy;
+    if (!EEModAddTextureLayer(sRunningMod->mID, theLayer, theWhy))
+        return luaL_error(inState, "ee.texture_layer(\"%s\"): %s", theName, theWhy.c_str());
+    return 0;
+}
+
+// ee.retexture("Inf02 - Spearman", "textures\\men_egypt", { from = ee.epochs.bronze }): a unit every player draws with
+// another texture, in the ages named (none: every age), after the traits' (a cosmetic mod's too). While the mod's
+// scripts first run
+static int EEModScript_Retexture(lua_State* inState)
+{
+    static const char kWhat[] = "ee.retexture(unit, texture, { from = ..., to = ... } or { ages = ... })";
+    EEModCheckFirstRun(inState, "ee.retexture");
+    EEModRetexture theRetexture;
+    theRetexture.mUnit = EEModScriptUnitClass(inState, 1, kWhat);
+    theRetexture.mTexture = luaL_checkstring(inState, 2);
+    EEModScriptRetextureAges(inState, 3, kWhat, theRetexture);
+    std::string theWhy;
+    if (!EEModAddRetexture(sRunningMod->mID, theRetexture, theWhy))
+        return luaL_error(inState, "ee.retexture(): %s", theWhy.c_str());
+    return 0;
+}
+
 // A pair of units at the top of the stack, the replaced one and the one in its place -> its pair of unit classes; a
 // Lua error when it is not that
 static std::pair<long, long> EEModScriptReplacement(lua_State* inState, const char* inWhat, const char* inName)
@@ -4094,6 +4412,8 @@ static int EEModScript_Trait(lua_State* inState)
     EEModScriptCheckCivilizationDeclaration(inState, "ee.trait()");
     std::vector<std::pair<long, long> > theReplacements;
     std::vector<EEModLook> theLooks;
+    std::vector<EEModTextureLayer> theLayers;
+    std::vector<EEModRetexture> theRetextures;
     std::vector<std::string> theTags;
     lua_pushnil(inState);
     while (lua_next(inState, 2) != 0) {
@@ -4102,6 +4422,10 @@ static int EEModScript_Trait(lua_State* inState)
             EEModScriptReplacements(inState, "ee.trait", theName, theReplacements);
         else if (strcmp(theField, "look_of") == 0)
             EEModScriptLooks(inState, "ee.trait", theName, theLooks);
+        else if (strcmp(theField, "texture_layers") == 0)
+            EEModScriptTextureLayers(inState, "ee.trait", theName, theLayers);
+        else if (strcmp(theField, "retexture") == 0)
+            EEModScriptRetextures(inState, "ee.trait", theName, theRetextures);
         else if (strcmp(theField, "tags") == 0) {
             if (lua_type(inState, -1) != LUA_TTABLE)
                 return luaL_error(inState, "ee.trait(\"%s\"): tags is a list of tags", theName);
@@ -4111,13 +4435,21 @@ static int EEModScript_Trait(lua_State* inState)
                 lua_pop(inState, 1);
             }
         } else
-            return luaL_error(inState, "ee.trait(\"%s\"): a trait has no \"%s\" (replace_unit, look_of, tags)", theName,
-                              theField);
+            return luaL_error(inState, "ee.trait(\"%s\"): a trait has no \"%s\" (replace_unit, look_of, texture_layers, "
+                              "retexture, tags)", theName, theField);
         lua_pop(inState, 1);
     }
     std::string theWhy;
     if (!EEModDeclareTrait(sRunningMod->mID, theName, theReplacements, theLooks, theTags, theWhy))
         return luaL_error(inState, "ee.trait(\"%s\"): %s", theName, theWhy.c_str());
+    for (size_t i = 0; i < theLayers.size(); i++) {
+        if (!EEModAddTraitTextureLayer(sRunningMod->mID, theName, theLayers[i], theWhy))
+            return luaL_error(inState, "ee.trait(\"%s\"): texture_layers: %s", theName, theWhy.c_str());
+    }
+    for (size_t i = 0; i < theRetextures.size(); i++) {
+        if (!EEModAddTraitRetexture(sRunningMod->mID, theName, theRetextures[i], theWhy))
+            return luaL_error(inState, "ee.trait(\"%s\"): retexture: %s", theName, theWhy.c_str());
+    }
     return 0;
 }
 
@@ -4181,6 +4513,8 @@ static const luaL_Reg kCivilizationMethods[] = {
 static const luaL_Reg kCivilizationTagMethods[] = {
     {"replace_unit", EEModScript_CivilizationTagReplaceUnit},
     {"look_of", EEModScript_CivilizationTagLookOf},
+    {"texture_layer", EEModScript_CivilizationTagTextureLayer},
+    {"retexture", EEModScript_CivilizationTagRetexture},
     {NULL, NULL}};
 
 static const luaL_Reg kCivBuilderCategoryMethods[] = {
@@ -4776,6 +5110,10 @@ static lua_State* EEModNewState(const EEMod& inMod)
     lua_setfield(theState, -2, "civilization_tag");
     lua_pushcfunction(theState, EEModScript_Trait);
     lua_setfield(theState, -2, "trait");
+    lua_pushcfunction(theState, EEModScript_TextureLayer);
+    lua_setfield(theState, -2, "texture_layer");
+    lua_pushcfunction(theState, EEModScript_Retexture);
+    lua_setfield(theState, -2, "retexture");
     lua_pushcfunction(theState, EEModScript_UpgradeLine);
     lua_setfield(theState, -2, "upgrade_line");
     lua_newtable(theState);

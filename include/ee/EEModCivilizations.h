@@ -32,6 +32,9 @@
 // without the look gives the class its own size again. A player reaching an age sets the looks of that age, also of
 // a class the age's event does not re-skin; a look that ends in such an age stays until an age re-skins the class.
 // A trait the player has when its age already came sets its look at once.
+// A trait also gives texture layers and retextures, drawing only (a unit's texture with a layer laid on it, its skin
+// coloured; a unit drawn with another texture), in the ages they name; ee.texture_layer and ee.retexture give them to
+// every player (EEModUnitTexture).
 // A trait applies when the civilization is applied (civilization_applied, ee/EEModEvents.h), and after a saved game
 // loads, from what the save keeps (its tags and given traits; the units are the save's). Applied, it stays for the
 // game. One line in Mods\mods.log for each unit a player has replaced.
@@ -89,6 +92,41 @@ bool EEModAddTraitReplacement(const std::string& inModID, const std::string& inN
 // A look the mod's trait gives -> false and why when it is refused
 bool EEModAddTraitLook(const std::string& inModID, const std::string& inName, const EEModLook& inLook,
                        std::string& outWhy);
+// A texture layer (lle/GETextureLayers.h) laid on a unit's texture: the layer mLayer, on the textures of the unit
+// classes mUnits (none: every unit) that have a file of it (Data\Layers\<layer>\<texture>.png), laid in the way mMode
+// (GETextureLayerMode) with the colour mColor (0xRRGGBB, when mHasColor), in the ages as a look's: mAges, else from
+// mFrom to mTo (stable ids, each -1 for no bound)
+struct EEModTextureLayer {
+    std::string mLayer;
+    char mMode;
+    bool mHasColor;
+    unsigned long mColor;
+    std::vector<long> mUnits;
+    long mFrom;
+    long mTo;
+    std::vector<long> mAges;
+};
+// A unit class drawn with the texture mTexture ("textures\x") in place of its graphic's own (on every part of the
+// graphic that has the graphic's texture), in the ages as a look's
+struct EEModRetexture {
+    long mUnit;
+    std::string mTexture;
+    long mFrom;
+    long mTo;
+    std::vector<long> mAges;
+};
+// A texture layer, a retexture, the mod's trait gives -> false and why when it is refused. A unit has one layer of a
+// name: a handler's (p:texture_layer, standing for every other of its name), else the first that covers the unit of
+// the player's traits' in their order, then of every player's (ee.texture_layer); a unit's first retexture is its
+// texture
+bool EEModAddTraitTextureLayer(const std::string& inModID, const std::string& inName, const EEModTextureLayer& inLayer,
+                               std::string& outWhy);
+bool EEModAddTraitRetexture(const std::string& inModID, const std::string& inName, const EEModRetexture& inRetexture,
+                            std::string& outWhy);
+// A texture layer, a retexture, of every player whatever its civilization (ee.texture_layer, ee.retexture; a cosmetic
+// mod's too: they change only how the game is drawn), after the traits' -> false and why when it is refused
+bool EEModAddTextureLayer(const std::string& inModID, const EEModTextureLayer& inLayer, std::string& outWhy);
+bool EEModAddRetexture(const std::string& inModID, const EEModRetexture& inRetexture, std::string& outWhy);
 // Whether a running mod declared a tag or a trait (the game then sends a made civilization's tags)
 bool EEModUsesCivilizationTags();
 // What the mod declared, or every script's, dropped
@@ -131,6 +169,21 @@ void EEModApplyLookButton(EEEventEffect* inEffect, long inPlayerIndex, long inID
 // Whether the technology inID is the own technology of a unit the player has in place of another: hidden from the
 // player (the scenario editor's switch), the replaced unit's technology making the unit, and kept hidden (p:show_tech)
 bool EEModIsReplacingUnitTechnology(long inPlayer, long inID);
+// The player's own way of the texture layer inLayer.mLayer, a handler's of the simulation (p:texture_layer), saved
+// with the game: inChoice kLayerLaid laid as inLayer says (its units and ages too), kLayerHidden not laid at all,
+// kLayerTraits as the player's traits and the mods lay it again -> false and why when it is refused
+enum EEModLayerChoice { kLayerTraits, kLayerLaid, kLayerHidden };
+bool EEModSetPlayerTextureLayer(long inPlayer, const EEModTextureLayer& inLayer, long inChoice, std::string& outWhy);
+// The texture the player's unit of the class inUnitClass is drawn with, the part inPart of its graphic inSource having
+// inTexture: the retexture and the texture layers the mods give the class for the player in its age, the texture
+// loaded once and kept for the session; inTexture when they give none (EEROUnits::DrawUnitModel). Drawing only: the
+// game's simulation never asks it
+class GETexture;
+GETexture* EEModUnitTexture(EEGraphicObject* inSource, unsigned long inPart, long inPlayer, long inUnitClass,
+                            GETexture* inTexture);
+// Every player's texture layers and retextures handed to the drawing afresh, from what the mods give and the players'
+// state (a saved game loaded while no simulation mod runs, EEModKeepSavedState: the traits' own way does it otherwise)
+void EEModPublishAllTextureLooks();
 
 // ---- a made civilization's file, and its tags sent (Mods/EEModCivilizationTags.cpp)
 

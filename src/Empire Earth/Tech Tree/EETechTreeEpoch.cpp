@@ -25,6 +25,7 @@
 #include "ee/EEButtonObject.h"
 #include "ee/EETechTreeRecord.h"
 #include "ee/EEModEvents.h"
+#include "ee/EETechTreeTechID.h"
 #include "ee/EEModCivilizations.h"   // DEVIATION: the looks of a player's civilization
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
 
@@ -549,8 +550,8 @@ long EETechTreeEpoch::Research(long inID, EEComplexUnit* inUnit)
         this->mTree->OnResearched(this->mData->mID, NULL);   // DEVIATION (AoC as a mod): Art of Conquest's arguments
         this->CheckUnitMedia(this->mTree->GetPlayer());
         // DEVIATION: the looks the player's civilization gives in the epoch, of the classes its event does not re-skin
-        // too (ee/EEModCivilizations.h)
-        EEModApplyEpochLooks(this->mTree->GetPlayer(), this->mData->mID);
+        // too (ee/EEModCivilizations.h; the epoch's stable id: its id here is its number in the chain)
+        EEModApplyEpochLooks(this->mTree->GetPlayer(), EEEpochStableID(this->mData->mID));
         // DEVIATION (AoC as a mod): the hook epoch_advanced (ee/EEModEvents.h)
         if (gModHandlers[kModEventEpochAdvanced] != NULL)
             EEModAnnounceEpochAdvanced(this->mTree->GetPlayer(), this->mData->mID);

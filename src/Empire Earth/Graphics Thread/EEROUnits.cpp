@@ -54,6 +54,7 @@
 #include "ee/EEUIFMainGame.h"
 #include "ee/EEUIFScenarioEditor.h"
 #include "ee/EEROUnits.h"
+#include "ee/EEModCivilizations.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
 
 extern bool& gShowCollisionSpheres;          // 0x5318dc (the units' collision spheres are drawn; provisional name)
@@ -738,6 +739,10 @@ void EEROUnits::DrawUnitModel(EERenderUnit* inUnit)
     gRasterizer->SetZBuffer(inUnit->mOpacity <= kZWriteOpacity ? 2 : 3, theScreen);
     inUnit->mSource->SetGroupColor(inUnit->mPlayerColor, inUnit->mAnimation);
     theModel->SetOpacity(inUnit->mOpacity);
+    // DEVIATION (texture layers): the texture the mods give the player's unit of its class in its age (a layer laid
+    // on the graphic's, its skin coloured; another texture), else the graphic's (ee/EEModCivilizations.h)
+    theTexture = EEModUnitTexture(inUnit->mSource, (unsigned long)inUnit->mAnimation, inUnit->mPlayerID,
+                                  (long)inUnit->mUnitClassIndex, theTexture);
     theModel->SetTexture(theTexture, theScreen);
     for (unsigned long theMaterial = 1; theMaterial < theModel->GetMaterialCount(); theMaterial++) {
         if (theTexture == NULL)

@@ -24,6 +24,7 @@
 #include "lle/UResourceFile.h"
 #include "ee/EEUnitSetManager.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EETechTreeTechID.h"
 #include "ee/EEModCivilizations.h"   // DEVIATION: the units a player's civilization has in place of others, its looks
 
 // DEVIATION (AoC as a mod): Art of Conquest's class, in both games (ApplyEventAttribute's attribute 42): the walk
@@ -407,9 +408,10 @@ long SetEventUnitModel(EEEventEffect* inEffect, long inPlayerIndex, long inID, E
     EEGraphicObject* theModel = static_cast<EEGraphicObject*>(EEMedia::Get(inEffect->mMediaIndex));
     if (theModel == NULL)
         return 9;
-    // DEVIATION: the look the player's civilization gives the class in the effect's epoch (ee/EEModCivilizations.h)
+    // DEVIATION: the look the player's civilization gives the class in the effect's epoch (ee/EEModCivilizations.h;
+    // its stable id)
     EEGraphicObject* theLook = EEModGetPlayerLook(inPlayer, theClass->GetUnitType(),
-                                                  inPlayer->GetTechTree()->GetEpochOf(inID));
+                                                  EEEpochStableID(inPlayer->GetTechTree()->GetEpochOf(inID)));
     if (theLook != NULL)
         theModel = theLook;
     EEGraphicObject* theOldModel = theUpgrade->mModel;

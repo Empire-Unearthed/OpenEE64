@@ -30,7 +30,9 @@ PLATFORM_UNITS = ["Platform/Win32/PlatTime.cpp", "Platform/Win32/PlatThread.cpp"
                   # text (stb_truetype) with the fonts built in (docs/PORT.md step 4.5)
                   "Platform/Common/PlatFont.cpp", "Platform/Common/PlatFontData.c"]
 OPEN_FORMAT_UNITS = ["Low-Level Engine/Graphics Engine/GEOpenFormats.cpp",
-                     "Low-Level Engine/Graphics Engine/GEOpenFormatsFile.cpp"]
+                     "Low-Level Engine/Graphics Engine/GEOpenFormatsFile.cpp",
+                     # a texture with layers laid on it (lle/GETextureLayers.h)
+                     "Low-Level Engine/Graphics Engine/GETextureLayers.cpp"]
 # the general MIDI instruments of the music, built in (EE.sf2 next to the unit)
 MUSIC_UNITS = ["Low-Level Engine/Sound Engine/SEGeneralMIDI.c"]
 # the widescreen layout (DEVIATIONS.md): the engine's part; the HUD's rules are with the game's units below

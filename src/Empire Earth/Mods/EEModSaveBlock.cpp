@@ -169,6 +169,8 @@ void EEModKeepSavedState(bool inLoaded)
         EEModKeepSavedProperties(inLoaded);
     if (EEModKeepsCivilizations())
         EEModKeepSavedCivilizations(inLoaded);
+    else if (inLoaded)
+        EEModPublishAllTextureLooks();   // (a cosmetic mod's texture looks: drawing only)
     // (last: a module's reader finds the store's values the save's)
     if (EEModHasOwnStates())
         EEModKeepSavedOwnStates(inLoaded);

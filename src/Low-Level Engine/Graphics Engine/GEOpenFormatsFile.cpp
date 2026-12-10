@@ -3,7 +3,8 @@
 // these instead of FSPath::FindFile: when a model's .glb/.gltf or a texture's .png is on the data path it is
 // converted (GEOpenFormats.cpp) into the bytes of the .cem/.sst and served as an FSMemoryFile, so the loaders read
 // the same stream as from the binary file; otherwise the binary file is found as before. An open-format file anywhere
-// on the path wins over the binary one (the path's own order applies among the open-format files).
+// on the path wins over the binary one (the path's own order applies among the open-format files). A layered
+// texture's name (a '|' in it, lle/GETextureLayers.h) is served by GETextureLayers.cpp.
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -18,6 +19,7 @@
 #include "lle/FSArchive.h"
 #include "lle/FSPath.h"
 
+#include "lle/GETextureLayers.h"
 #include "GEOpenFormats.h"
 
 // Reads a whole file -> its bytes; false when it cannot be read
@@ -118,6 +120,11 @@ long GEFindModelFile(FSPath* inPath, const UString& inName, FSFileSpec*& outFile
 long GEFindTextureFile(FSPath* inPath, const UString& inName, FSFileSpec*& outFile, bool& outIsOpenFormat)
 {
     outIsOpenFormat = false;
+    if (strchr((const char*)inName, '|') != NULL) {
+        // a layered texture (lle/GETextureLayers.h): the base texture with its layers laid, served as a .sst
+        outIsOpenFormat = true;
+        return GEFindLayeredTextureFile(inPath, inName, outFile);
+    }
     std::string theDirectory, theStem;
     GESplitName(inName, theDirectory, theStem);
     std::vector<std::vector<unsigned char> > theFrames(1);

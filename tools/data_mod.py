@@ -2962,6 +2962,15 @@ NOT_MODELED = {
     'EEModScriptUnitRow': 'a data file makes no upgrade line and copies no stats (its rows are written out)',
     'EEModApplyStatsOf': 'a data file copies no stats (its rows are written out)',
     'EEModScript_UpgradeLine': 'a data file makes no upgrade line (its rows are written out)',
+    'EEModScriptColor': 'a data file lays no texture layer and retextures nothing (drawing only)',
+    'EEModScriptTextureLayer': 'a data file lays no texture layer and retextures nothing (drawing only)',
+    'EEModScriptTextureLayers': 'a data file lays no texture layer and retextures nothing (drawing only)',
+    'EEModScriptRetexture': 'a data file lays no texture layer and retextures nothing (drawing only)',
+    'EEModScriptRetextures': 'a data file lays no texture layer and retextures nothing (drawing only)',
+    'EEModScript_CivilizationTagTextureLayer': 'a data file lays no texture layer and retextures nothing (drawing only)',
+    'EEModScript_CivilizationTagRetexture': 'a data file lays no texture layer and retextures nothing (drawing only)',
+    'EEModScript_TextureLayer': 'a data file lays no texture layer and retextures nothing (drawing only)',
+    'EEModScript_Retexture': 'a data file lays no texture layer and retextures nothing (drawing only)',
 }
 
 

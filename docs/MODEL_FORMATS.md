@@ -230,6 +230,15 @@ levels, Targa footers, IDs, colour map and origin fields, the compressed flag.
   (`GEOpenFormats::PngToSst`, stb_image) and served as `<name>.sst`; the texture is cached under the `.sst` name.
 * An open-format file anywhere on the path wins over the binary one. A file that does not convert stops the game with
   its message (`ESVerify`).
+* A texture name with a `|` is a layered texture (`GETextureLayers.cpp`; the game names one only for a mod's texture
+  layer, `EEModUnitTexture`): `textures\men_spearman_02t|skin~r~8d5524`, the base texture's name then each layer as
+  `<layer>~<mode>~<rrggbb>` (mode `r` recolor, `m` multiply, `p` paint, `s` scale, `t` tone; no colour: the layer file's own). The base is
+  found as any texture (`.png`, `.tga`, `.sst`), each layer's frame `i` at `layers\<layer>\<base stem>.png` /
+  `<stem>@<i>.png` on the path (a mod's `Data\Layers\<layer>\`), and the result is served as `<stem>.sst`. A layer
+  file is any PNG; its alpha (else its grey) is how much of each texel it covers, scaled to the frame's size (nearest).
+  recolor: each covered texel times colour / mean, channel by channel, the mean of the covered texels weighted by the
+  cover over every frame, so the shading stays as drawn; multiply: texel times colour / 255; scale: texel times colour / 128; tone: the colour, made lighter or darker by the texel's lightness off the covered texels' cover-weighted mean lightness (at most twice their spread), times the mean of 1 and colour lightness / mean lightness, at most 2 (lightness 0.299 r + 0.587 g + 0.114 b); paint: the colour. Then
+  blended by the cover; the texture's alpha is kept. A layer that does not read leaves the base as it is.
 
 ---
 
