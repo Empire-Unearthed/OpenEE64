@@ -6,6 +6,15 @@
   python -I installer/android_apk.py --no-data       code only (quick builds; the data must then be pushed by hand)
   python -I installer/android_apk.py --setup         no game data: the APK sets the game up on the phone from the
                                                  player's setup program (EE_Setup.exe), as the desktop installers do
+  --version 1.0.6     the app's version name (ci-1a2b3c4 for a build check's). Its versionCode is the count of commits
+                      in the history (git rev-list --count HEAD), so a later build of develop or a later release always
+                      installs over an earlier one, either way round: Android refuses a lower versionCode. Without
+                      --version: the manifest's.
+
+Signed with the release key when EE_ANDROID_KEYSTORE names a keystore (with EE_ANDROID_KEYSTORE_PASSWORD,
+EE_ANDROID_KEY_ALIAS and EE_ANDROID_KEY_PASSWORD: the release workflow's secrets), else with a local debug key made on
+the first build. Android installs an update only over an app signed with the same key, and putting one in place of
+the other means uninstalling first, which deletes the app's files: the game set up on the phone, with its saved games.
 
 --setup packs the installer's kit for Android (installer/make_kit.py --platform android: it needs the build's Art of
 Conquest mod), the installer's scripts, CPython's Android build (toolchain/python-android-dl/prefix, the official
@@ -24,6 +33,7 @@ controls are src/Platform/Android/java.
 """
 import argparse
 import hashlib
+import os
 import pathlib
 import shutil
 import subprocess
@@ -129,6 +139,15 @@ def setup_parts():
     return out, runner, kit
 
 
+def version_code():
+    """-> the count of commits in the history: the app's versionCode (a shallow clone has no count to give)"""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    if git("rev-parse", "--is-shallow-repository") == "true":
+        sys.exit("a shallow clone: the commit count is the APK's versionCode (CI: actions/checkout's fetch-depth: 0)")
+    return int(git("rev-list", "--count", "HEAD"))
+
+
 def run(cmd, **kw):
     print("  " + " ".join(str(c) for c in cmd)[:220], flush=True)
     subprocess.run([str(c) for c in cmd], check=True, **kw)
@@ -140,6 +159,7 @@ def main():
     ap.add_argument("--root", type=pathlib.Path)
     ap.add_argument("--no-data", action="store_true")
     ap.add_argument("--setup", action="store_true", help="no data: the setup on the phone (see above)")
+    ap.add_argument("--version", help="the app's version (see above)")
     args = ap.parse_args()
     bundle = None
     setup = None
@@ -174,8 +194,10 @@ def main():
     (OUT / "dex").mkdir()
     run([BT / ("d8" + SCRIPT), "--release", "--min-api", "26", "--lib", JAR, "--output", OUT / "dex", classes])
     base = OUT / "base.apk"
+    version = ["--version-name", args.version, "--version-code", str(version_code()),
+               "--replace-version"] if args.version else []
     run([BT / ("aapt2" + EXE), "link", "-o", base, "-I", JAR, "--manifest", ROOT / "src" / "Platform" / "Android" / "AndroidManifest.xml",
-         "--min-sdk-version", "26", "--target-sdk-version", "34"])
+         "--min-sdk-version", "26", "--target-sdk-version", "34", *version])
     stripped = OUT / "libmain.so"
     run([NDK_BIN / ("llvm-strip" + EXE), "--strip-all", "-o", stripped, LIB])
     unaligned = OUT / "unaligned.apk"
@@ -211,13 +233,23 @@ def main():
             dst.writestr("assets/data.size", str(total))
     aligned = OUT / "aligned.apk"
     run([BT / ("zipalign" + EXE), "-f", "-p", "4", unaligned, aligned])
-    if not KEYSTORE.exists():   # a local debug key, only for sideloading onto the developer's own phone
-        run(["keytool", "-genkeypair", "-keystore", KEYSTORE, "-alias", "debug", "-keyalg", "RSA", "-keysize", "2048",
-             "-validity", "10000", "-storepass", "android", "-keypass", "android",
-             "-dname", "CN=Android Debug,O=Android,C=US"])
     apk = OUT / "openee64.apk"
-    run([BT / ("apksigner" + SCRIPT), "sign", "--ks", KEYSTORE, "--ks-pass", "pass:android", "--key-pass", "pass:android",
-         "--out", apk, aligned])
+    release = os.environ.get("EE_ANDROID_KEYSTORE")
+    if release:   # the release key; its passwords stay in the environment (apksigner reads them from there)
+        for name in ("EE_ANDROID_KEYSTORE_PASSWORD", "EE_ANDROID_KEY_ALIAS", "EE_ANDROID_KEY_PASSWORD"):
+            if not os.environ.get(name):
+                sys.exit(f"EE_ANDROID_KEYSTORE is set but {name} is not")
+        print(f"  signing with the release key ({os.environ['EE_ANDROID_KEY_ALIAS']})")
+        run([BT / ("apksigner" + SCRIPT), "sign", "--ks", release, "--ks-key-alias", os.environ["EE_ANDROID_KEY_ALIAS"],
+             "--ks-pass", "env:EE_ANDROID_KEYSTORE_PASSWORD", "--key-pass", "env:EE_ANDROID_KEY_PASSWORD",
+             "--out", apk, aligned])
+    else:
+        if not KEYSTORE.exists():   # a local debug key, only for sideloading onto the developer's own phone
+            run(["keytool", "-genkeypair", "-keystore", KEYSTORE, "-alias", "debug", "-keyalg", "RSA",
+                 "-keysize", "2048", "-validity", "10000", "-storepass", "android", "-keypass", "android",
+                 "-dname", "CN=Android Debug,O=Android,C=US"])
+        run([BT / ("apksigner" + SCRIPT), "sign", "--ks", KEYSTORE, "--ks-pass", "pass:android", "--key-pass",
+             "pass:android", "--out", apk, aligned])
     print(f"built {apk} ({apk.stat().st_size // 1024} KB)")
 
 

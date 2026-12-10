@@ -20,6 +20,7 @@
 | Windows 10 / 11 | [![Latest release](https://img.shields.io/github/v/release/Empire-Unearthed/OpenEE64?include_prereleases&color=green)](https://github.com/Empire-Unearthed/OpenEE64/releases) |
 | macOS (Apple Silicon) | [![Latest release](https://img.shields.io/github/v/release/Empire-Unearthed/OpenEE64?include_prereleases&color=green)](https://github.com/Empire-Unearthed/OpenEE64/releases) |
 | Linux (x86-64) | [![Latest release](https://img.shields.io/github/v/release/Empire-Unearthed/OpenEE64?include_prereleases&color=green)](https://github.com/Empire-Unearthed/OpenEE64/releases) |
+| Android 8+ (arm64, Vulkan) | [![Latest release](https://img.shields.io/github/v/release/Empire-Unearthed/OpenEE64?include_prereleases&color=green)](https://github.com/Empire-Unearthed/OpenEE64/releases) |
 
 #### The first time you open it
 The installer is free and not signed with a paid certificate, so your system asks once:
@@ -28,6 +29,10 @@ The installer is free and not signed with a paid certificate, so your system ask
 - **macOS:** open the installer, then in **System Settings → Privacy & Security** click **Open Anyway**.
 - **Linux:** make the download runnable first: right-click → Properties → *Allow executing*, or
   `chmod +x OpenEE64-Setup-*-linux`.
+- **Android:** open the downloaded `OpenEE64-*-android.apk` and allow your browser or file manager to install apps
+  when it asks. On its first start the app asks for the Empire Earth Community's setup program, `EE_Setup.exe`
+  (*Empire Earth: Vanilla*, from [empireearth.eu](https://empireearth.eu/download/)), and sets the game up from it
+  on the phone, which takes a few minutes. It plays with on-screen touch controls you can rearrange.
 
 #### Installation
 It finds your games when they are in the usual places; otherwise point it at:

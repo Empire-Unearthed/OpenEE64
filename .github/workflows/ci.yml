@@ -1,7 +1,8 @@
 name: ci
 
 # Every push to develop and every pull request: on each system the quick test programs, the game's build, a start of
-# the game without its data (Linux and macOS) and the one-file installer, kept as the run's download for a week.
+# the game without its data (Linux and macOS) and the one-file installer, kept as the run's download for a week;
+# for Android the game's build and its APK.
 # A run builds again only what changed since develop's last run (its build folder and its compiler cache).
 # Nothing here needs the original game: what plays one is tools/harness, on a machine that has it.
 # A release is release.yml. docs/BUILD.md, "The checks of every push", says what each step is for.
@@ -378,5 +379,113 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: linux
+          path: build/dist/*
+          retention-days: 7
+
+  android:
+    # the APK the releases carry (installer/android_apk.py --setup: no game data, the phone's setup takes the player's
+    # EE_Setup.exe). Develop's is signed with the release key, so it installs over a release and a release over it;
+    # a pull request's with a debug key (a fork's has no secrets). Nothing runs it: no runner has an arm64 phone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      # the whole history: the APK's versionCode is its count of commits (installer/android_apk.py)
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      # the runner's Android SDK, with the NDK, build tools and platform the build names (r27c is 27.2.12479018),
+      # where the build looks for them (docs/ANDROID.md, "Building")
+      - name: Android NDK and SDK
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" "ndk;27.2.12479018" "build-tools;35.0.0" "platforms;android-34" > /dev/null
+          mkdir -p toolchain
+          ln -s "$ANDROID_HOME" toolchain/android-sdk
+          ln -s "$ANDROID_HOME/ndk/27.2.12479018" toolchain/android-ndk-r27c
+          sudo apt-get install -y --no-install-recommends ninja-build
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: android
+          max-size: 1G
+          save: ${{ github.ref == 'refs/heads/develop' }}
+      - name: Downloads (wgpu-native and CPython for Android, SDL3, fonts, the Korean and Chinese fonts)
+        run: python3 -I tools/fetch_posix.py android sdl3 fonts cjk
+      # SDL3 as an earlier run built it, while the tools that fetch and build it are unchanged
+      - name: SDL3 of an earlier run
+        id: sdl3
+        uses: actions/cache/restore@v4
+        with:
+          path: build/xbuild/android-arm64/sdl3
+          key: sdl3-android-${{ hashFiles('tools/fetch_posix.py', 'tools/xbuild.py') }}
+      - name: SDL3
+        if: steps.sdl3.outputs.cache-hit != 'true'
+        run: python3 -I tools/xbuild.py sdl3 --target android-arm64 -j 4
+      - name: SDL3 kept (develop)
+        if: steps.sdl3.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v4
+        with:
+          path: build/xbuild/android-arm64/sdl3
+          key: ${{ steps.sdl3.outputs.cache-primary-key }}
+      - name: The machine's image
+        id: image
+        shell: bash
+        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: Build folder of develop's last run
+        uses: actions/cache/restore@v4
+        with:
+          path: build/xbuild/android-arm64/game
+          key: build-android-${{ steps.image.outputs.version }}-${{ github.sha }}
+          restore-keys: build-android-${{ steps.image.outputs.version }}-
+      - name: Game
+        run: python3 -I tools/xbuild.py game --target android-arm64 --game ee -j 4 --incremental
+      - name: The module's work folder left out (develop)
+        if: github.ref == 'refs/heads/develop'
+        shell: bash
+        run: find build/xbuild/android-arm64/game/native -mindepth 1 -maxdepth 1 -type d ! -name '*.kept' -exec rm -rf {} +
+      - name: Build folder kept (develop)
+        if: github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v4
+        with:
+          path: build/xbuild/android-arm64/game
+          key: build-android-${{ steps.image.outputs.version }}-${{ github.sha }}
+      - name: Older caches deleted (develop)
+        if: github.ref == 'refs/heads/develop'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for prefix in build-android- ccache-android-; do
+            gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/develop --key "$prefix" --sort created_at \
+              --order desc --limit 100 --json id --jq '.[1:][].id' | while read -r id; do
+              gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true
+            done
+          done
+      - name: APK
+        env:
+          KEYSTORE_BASE64: ${{ github.ref == 'refs/heads/develop' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          EE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          EE_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          EE_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export EE_ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
+          fi
+          python3 -I installer/android_apk.py --setup --version "ci-${GITHUB_SHA::7}"
+          rm -f "$RUNNER_TEMP/release.keystore"
+          mkdir -p build/dist
+          cp build/android/openee64.apk "build/dist/OpenEE64-ci-${GITHUB_SHA::7}-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
           path: build/dist/*
           retention-days: 7

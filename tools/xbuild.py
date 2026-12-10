@@ -169,7 +169,7 @@ def host_target_name():
 
 
 TARGETS = ["windows-x86_64", "linux-x86_64", "macos-arm64", "macos-x86_64", "android-arm64"]
-# the NDK's tools for this machine (set up by hand for now: docs/ANDROID.md)
+# the NDK's tools for this machine (docs/ANDROID.md, "Building")
 HOST_EXE = ".exe" if IS_WINDOWS else ""
 NDK = TC / "android-ndk-r27c" / "toolchains" / "llvm" / "prebuilt" / (
     "windows-x86_64" if IS_WINDOWS else "darwin-x86_64" if IS_MACOS else "linux-x86_64")
@@ -777,8 +777,9 @@ def cmd_census(a):
            ROOT / "src" / "ThirdParty" / "lua" / "src",   # (the mods' units: src/Empire Earth/Mods)
            ROOT / "src" / "ThirdParty" / "stb",
            *[ROOT / "src" / d for d in ee.EEX_INCLUDE_DIRS]]
-    wgpu_inc = TC / "wgpu" / {"linux": "linux-x86_64", "android": "x86_64"}.get(t.os, "macos-aarch64") / "include"
-    if wgpu_inc.exists():   # android: the Windows pin's headers (the C API is the same on every target)
+    wgpu_plat = {"linux": "linux-x86_64", "android": "android-aarch64"}.get(t.os, "macos-aarch64")
+    wgpu_inc = TC / "wgpu" / wgpu_plat / "include"
+    if wgpu_inc.exists():
         inc.append(wgpu_inc)
     if (TC / "src" / f"SDL3-{SDL_VERSION}" / "include").exists():   # the window layer (src/Platform/SDL)
         inc.append(TC / "src" / f"SDL3-{SDL_VERSION}" / "include")

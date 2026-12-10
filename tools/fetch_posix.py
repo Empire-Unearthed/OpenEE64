@@ -1,6 +1,7 @@
 """Fetch what the Linux and macOS builds need into toolchain/ (gitignored), sha256-pinned.
 
-  python -I tools/fetch_posix.py [package ...] [--dl DIR ...]   packages: sysroot wgpu sdl3 fonts cjk (default: all)
+  python -I tools/fetch_posix.py [package ...] [--dl DIR ...]   packages: sysroot wgpu sdl3 fonts cjk android
+                                                                (default: all but android)
 
   sysroot  the Debian 11 (bullseye) x86_64 sysroot Chromium builds Linux against (glibc 2.31, libstdc++ 10, X11,
            Wayland, Vulkan headers): toolchain/sysroot/debian_bullseye_amd64/. Only for cross-compiling to Linux from
@@ -18,6 +19,10 @@
            installer's kit carries them (installer/make_kit.py), and a Korean or Chinese install gets its own two
            (tools/languages.py), which draw the characters the Liberation fonts lack (ee/EELanguage.h). Every system's
            kit takes them from here, Windows' too.
+  android  what the Android build takes beside the NDK and the SDK (docs/ANDROID.md): wgpu-native's android-aarch64
+           release (the same pin) into toolchain/wgpu/android-aarch64/, and python.org's CPython 3.14 Android build for
+           aarch64 (PSF licence; the APK's setup runs the installer in it) into toolchain/python-android-dl/ (its
+           prefix/ folder).
 
 Downloads are cached in toolchain/dl/ and refused on a sha256 mismatch; --dl DIR (repeatable) names directories that
 already hold them (read only). Archives are unpacked with Python's zipfile/tarfile only (no member is executed; links
@@ -47,6 +52,13 @@ WGPU = {   # platform: (package, sha256)
     "macos-x86_64": ("wgpu-macos-x86_64-release.zip",
                      "1fbc6930e2811b7fde7f046e5300ae5dc20c451d0c3e42a10ff71efae1f565ac"),
 }
+WGPU_ANDROID = {
+    "android-aarch64": ("wgpu-android-aarch64-release.zip",
+                        "f8f8ffdf7bdfb336069000bdf9ddf5580a5d51a71abb6235cb9ea1cfa8e4f17b"),
+}
+PYTHON_ANDROID = ("python-3.14.11-aarch64-linux-android.tar.gz",
+                  "https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz",
+                  "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4")
 WGPU_URL = "https://github.com/gfx-rs/wgpu-native/releases/download/{release}/{name}"
 SYSROOT = ("debian_bullseye_amd64_sysroot.tar.xz",
            "https://commondatastorage.googleapis.com/chrome-linux-sysroot/"
@@ -193,8 +205,8 @@ def install_sysroot(extra):
     print(f"sysroot: {files} files -> {dst} ({skipped} skipped: names this file system cannot hold, dangling links)")
 
 
-def install_wgpu(extra):
-    for plat, (name, pin) in WGPU.items():
+def install_wgpu(extra, packages=WGPU):
+    for plat, (name, pin) in packages.items():
         dst = TC / "wgpu" / plat
         if stamp_ok(dst, pin):
             print(f"wgpu {plat}: {dst} is current")
@@ -261,18 +273,35 @@ def install_cjk(extra):
     print(f"cjk: Noto Sans CJK 2.004 (KR, SC, TC) -> {dst}")
 
 
+def install_android(extra):
+    install_wgpu(extra, WGPU_ANDROID)
+    dst = TC / "python-android-dl"
+    if stamp_ok(dst, PYTHON_ANDROID[2]):
+        print(f"python android: {dst} is current")
+        return
+    archive = fetch(*PYTHON_ANDROID, extra)
+    if dst.exists():
+        shutil.rmtree(dst)
+    dst.mkdir(parents=True)
+    files, skipped = untar(archive, dst)
+    if not (dst / "prefix" / "lib" / "libpython3.14.so").is_file():
+        sys.exit(f"{PYTHON_ANDROID[0]}: no prefix/lib/libpython3.14.so in it")
+    (dst / ".package").write_text(PYTHON_ANDROID[2] + "\n")
+    print(f"python android: {files} files -> {dst} ({skipped} skipped)")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("packages", nargs="*", help="sysroot wgpu sdl3 fonts cjk (default: all)")
+    ap.add_argument("packages", nargs="*", help="sysroot wgpu sdl3 fonts cjk android (default: all but android)")
     ap.add_argument("--dl", action="append", default=[], help="directory holding the downloads already (read only)")
     a = ap.parse_args()
     todo = a.packages or ["sysroot", "wgpu", "sdl3", "fonts", "cjk"]
-    bad = [p for p in todo if p not in ("sysroot", "wgpu", "sdl3", "fonts", "cjk")]
+    bad = [p for p in todo if p not in ("sysroot", "wgpu", "sdl3", "fonts", "cjk", "android")]
     if bad:
         sys.exit(f"unknown package(s): {' '.join(bad)}")
     for p in todo:
         {"sysroot": install_sysroot, "wgpu": install_wgpu, "sdl3": install_sdl, "fonts": install_fonts,
-         "cjk": install_cjk}[p](a.dl)
+         "cjk": install_cjk, "android": install_android}[p](a.dl)
 
 
 if __name__ == "__main__":

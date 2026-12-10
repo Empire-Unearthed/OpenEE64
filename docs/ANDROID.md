@@ -144,18 +144,22 @@ is the data root. Such an APK holds retail-derived content: keep it for your own
 
 ## Building
 
-Needs, under `toolchain/` (git-ignored; there is no fetch script yet, so it is set up by hand):
+Needs, under `toolchain/` (git-ignored):
 
-* `android-ndk-r27c`, for the machine that builds (`xbuild.py` takes its `prebuilt/windows-x86_64`, `linux-x86_64`
-  or `darwin-x86_64` tools).
+* `android-ndk-r27c` (the SDK's `ndk;27.2.12479018`), for the machine that builds (`xbuild.py` takes its
+  `prebuilt/windows-x86_64`, `linux-x86_64` or `darwin-x86_64` tools).
 * `android-sdk` with `build-tools;35.0.0` and `platforms;android-34` (cmdline-tools' `sdkmanager`), and a JDK on
-  `PATH`.
-* `wgpu/android-aarch64`: the wgpu-native `android-aarch64` release (the same pinned version as the other targets),
-  and `wgpu/x86_64/include` for the headers.
-* `python-android-dl/prefix`: python.org's CPython 3.14 Android build for aarch64 (its `prefix` folder:
-  `lib/libpython3.14.so`, the standard library, `include`). Only `--setup` needs it.
-* `android-debug.keystore`: any debug keystore (`keytool -genkeypair ...`, alias `androiddebugkey`, password
-  `android`).
+  `PATH`. A link to an SDK installed elsewhere will do, as CI's is (`.github/workflows/ci.yml`, "Android NDK and SDK").
+* `wgpu/android-aarch64` (the wgpu-native `android-aarch64` release, the same pin as the other targets, headers and
+  library) and `python-android-dl/prefix` (python.org's CPython 3.14 Android build for aarch64; only `--setup` needs
+  it): `python -I tools/fetch_posix.py android`, sha256-pinned like the other downloads.
+* `android-debug.keystore`: made by `android_apk.py` on its first build when it has no release key.
+
+`--version 1.0.6` stamps the app's version name, and its versionCode is the history's count of commits, so a later
+develop build or release always installs over an earlier one (CI's checkouts are whole for it). With
+`EE_ANDROID_KEYSTORE` (and `EE_ANDROID_KEYSTORE_PASSWORD`, `EE_ANDROID_KEY_ALIAS`, `EE_ANDROID_KEY_PASSWORD`) the APK is
+signed with the release key. Android installs an update only over the same key: an APK of the other key means
+uninstalling first, which deletes the game set up on the phone and its saved games.
 
 ```
 python -I tools/xbuild.py sdl3 --target android-arm64                    # once
@@ -179,5 +183,7 @@ Art of Conquest turned on in a game has not been played on the phone yet.
 
 Not tested: other GPUs and devices, tablets, a phone and a PC in one multiplayer game, the movie player. The review's
 changes after that test (the swap chain's handling made general, the stack walk shared with Linux and macOS, the
-settings and the typed text) have not been run on a phone. CI does not build the Android target: nothing fetches the
-NDK, the SDK and CPython yet. There is no Gradle project.
+settings and the typed text) have not been run on a phone. CI builds the APK on every push (`ci.yml`: develop's
+signed with the release key, a pull request's with a debug key), and a release carries one (`release.yml`); no
+runner can run it. There is no Gradle
+project.
