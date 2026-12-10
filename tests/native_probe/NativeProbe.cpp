@@ -22,6 +22,9 @@
 //       one. (A simulation mod's saved state is the state probe's: tests/state_probe.)
 //   (i) the game's flow (ee/EEModEvents.h): the module's handlers of game_started and tick_end each say so the first
 //       time the game calls them, tick_end's also that game_started came before the first tick's end.
+//   (j) the scenario editor's events (ee/EEModEvents.h): mOn takes a handler of each of the twelve; each says so the
+//       first time the game calls it, editor_units_made with the index it was given; an AddBandRow from
+//       editor_units_update (outside the tabs' made moments) is refused.
 #include <windows.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -40,6 +43,10 @@
 #include "ee/EEModManager.h"
 #include "ee/EEModNative.h"
 #include "ee/EEModProperties.h"
+#include "ee/EEModEvents.h"
+#include "lle/UIForm.h"
+#include "ee/EECivilization.h"
+#include "ee/EEUIFScenarioEditor.h"
 
 // the fixture's side in the game (EETestFixture.cpp), from the table it hands over
 static void* (*EETestNativeProbeAllocate)(unsigned long inSize);
@@ -225,6 +232,82 @@ static void ProbeEvents()
         theStartTaken ? "taken" : "refused", theTickTaken ? "taken" : "refused");
 }
 
+// (j) the scenario editor's events: one line each, the first time it is called
+enum { kProbeEditorEventCount = 12 };
+static const char* const kProbeEditorEvents[kProbeEditorEventCount] = {
+    "editor_map_made", "editor_map_closed", "editor_elevation_made", "editor_elevation_closed",
+    "editor_terrain_made", "editor_terrain_closed", "editor_units_made", "editor_units_closed",
+    "editor_units_update", "editor_made", "editor_unit_listed", "editor_create_map"};
+static bool sEditorHeard[kProbeEditorEventCount];
+
+static bool ProbeEditorFirst(long inEvent)
+{
+    const bool theFirst = !sEditorHeard[inEvent];
+    sEditorHeard[inEvent] = true;
+    return theFirst;
+}
+
+static void ProbeEditorHeard(long inEvent)
+{
+    if (ProbeEditorFirst(inEvent))
+        Say(true, "(j) the game called the module's handler of %s", kProbeEditorEvents[inEvent]);
+}
+
+static void ProbeEditorMapMade(EEUIFSEMap*, EEUIFScenarioEditor*, unsigned long&) { ProbeEditorHeard(0); }
+static void ProbeEditorMapClosed(EEUIFSEMap*, EEUIFScenarioEditor*) { ProbeEditorHeard(1); }
+static void ProbeEditorElevationMade(EEUIFSEElevation*, EEUIFScenarioEditor*, unsigned long&) { ProbeEditorHeard(2); }
+static void ProbeEditorElevationClosed(EEUIFSEElevation*, EEUIFScenarioEditor*) { ProbeEditorHeard(3); }
+static void ProbeEditorTerrainMade(EEUIFSETerrain*, EEUIFScenarioEditor*, unsigned long&) { ProbeEditorHeard(4); }
+static void ProbeEditorTerrainClosed(EEUIFSETerrain*, EEUIFScenarioEditor*) { ProbeEditorHeard(5); }
+
+static void ProbeEditorUnitsMade(EESEUnit*, EEUIFScenarioEditor*, unsigned long& ioIndex)
+{
+    if (ProbeEditorFirst(6))
+        Say(true, "(j) the game called the module's handler of editor_units_made, the next control index %lu", ioIndex);
+}
+
+static void ProbeEditorUnitsClosed(EESEUnit*, EEUIFScenarioEditor*) { ProbeEditorHeard(7); }
+
+static void ProbeEditorUnitsUpdate(EESEUnit*, EEUIFScenarioEditor* inEditor)
+{
+    if (!ProbeEditorFirst(8))
+        return;
+    // (deliberate: a row asked for outside the tabs' made moments, which the editor refuses and logs)
+    const unsigned long theRow = inEditor->AddBandRow(*sMod, "ProbeLate", kEditorTabUnits, 18.0f, 4.0f);
+    Say(theRow == kSENoBandRow, "(j) the game called the module's handler of editor_units_update; an AddBandRow from "
+        "it %s", theRow == kSENoBandRow ? "refused" : "TAKEN");
+}
+
+static void ProbeEditorMade(EEUIFScenarioEditor*, unsigned long&) { ProbeEditorHeard(9); }
+
+static bool ProbeEditorUnitListed(long, long, long, bool inListed)
+{
+    ProbeEditorHeard(10);
+    return inListed;
+}
+
+static bool ProbeEditorCreateMap(EEUIFSEMap*, long, long, bool inCreate)
+{
+    ProbeEditorHeard(11);
+    return inCreate;
+}
+
+static void ProbeEditorEvents()
+{
+    const EEModFunction theHandlers[kProbeEditorEventCount] = {
+        (EEModFunction)&ProbeEditorMapMade, (EEModFunction)&ProbeEditorMapClosed,
+        (EEModFunction)&ProbeEditorElevationMade, (EEModFunction)&ProbeEditorElevationClosed,
+        (EEModFunction)&ProbeEditorTerrainMade, (EEModFunction)&ProbeEditorTerrainClosed,
+        (EEModFunction)&ProbeEditorUnitsMade, (EEModFunction)&ProbeEditorUnitsClosed,
+        (EEModFunction)&ProbeEditorUnitsUpdate, (EEModFunction)&ProbeEditorMade,
+        (EEModFunction)&ProbeEditorUnitListed, (EEModFunction)&ProbeEditorCreateMap};
+    long theTaken = 0;
+    for (long i = 0; i < kProbeEditorEventCount; i++)
+        theTaken += sHost->mOn(*sMod, kProbeEditorEvents[i], theHandlers[i]) ? 1 : 0;
+    Say(theTaken == kProbeEditorEventCount, "(j) the host's mOn: %ld of the scenario editor's %d events taken",
+        theTaken, (int)kProbeEditorEventCount);
+}
+
 // (h) a writer and a reader of a saved state, which the host refuses a cosmetic mod: neither is ever called
 static void ProbeWriteState(std::vector<unsigned char>& outState)
 {
@@ -265,6 +348,7 @@ EE_MOD_EXPORT long EEModMain(const EEModHost* inHost, const EEMod& inMod)
     ProbeClasses();
     ProbeVariables();
     ProbeEvents();
+    ProbeEditorEvents();
     Say(ProbeRefusedProperty() == 3, "(g) from EEModMain of a cosmetic mod: mDeclareProperty refused, then mSetProperty "
         "and mGetProperty of no field refused");
     Say(!inHost->mKeepSavedState(inMod, &ProbeWriteState, &ProbeReadState), "(h) from EEModMain of a cosmetic mod: "
