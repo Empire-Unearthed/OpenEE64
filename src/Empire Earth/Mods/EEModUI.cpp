@@ -58,6 +58,14 @@
 #include "lle/GEText.h"
 #include "lle/UITextLabel.h"
 #include "lle/UResourceFile.h"
+#include "lle/ISKeyCode.h"
+#include "lle/GELine.h"
+#include "lle/UICheckBox.h"
+#include "lle/UIEditBox.h"
+#include "lle/UIListBox.h"
+#include "lle/UILBString.h"
+#include "lle/UIComboBox.h"
+#include "lle/UIRadioButton.h"
 
 #include "ee/RTSWorld.h"
 #include "ee/EEWorld.h"
@@ -70,6 +78,12 @@
 #include "ee/EEModManager.h"
 #include "ee/EEModUI.h"
 #include "ee/EEModCommands.h"
+#include "ee/EEModEvents.h"
+#include "ee/EEScenarioEditorIDs.h"
+#include "ee/EEUIFSEMainGroup.h"
+#include "ee/EEUIFSEMap.h"
+#include "ee/EESEUnit.h"
+#include "ee/EEUIFScenarioEditor.h"
 
 #include "EEModDatabase.h"
 #include "EEModTable.h"
@@ -151,10 +165,12 @@ unsigned long EEModUIAddHandler(const EEModUIHandler& inHandler)
 static void EEModUIClearLines();
 static void EEModUIClearLists();
 static void EEModUIClearArt();
+static void EEModUIClearEditor();
 
 void EEModUIClearHandlers()
 {
     sHandlers.clear();
+    EEModUIClearEditor();
     EEModUIClearLines();
     EEModUIClearLists();
     EEModUIClearArt();
@@ -686,6 +702,8 @@ static bool EEModUIWriteGroup(EEModUIEventGroup& ioGroup, unsigned long inPlace,
            EEModUISet(theEvents, theRow, "mEventType", (double)ioGroup.mTrigger, outError);
 }
 
+static bool EEModUIIsEditorName(const std::string& inModID, const std::string& inName);
+
 void EEModUIWriteEvents()
 {
     sGroups.clear();
@@ -694,6 +712,9 @@ void EEModUIWriteEvents()
         const EEModUIHandler& theHandler = sHandlers[i];
         const EEMod* theMod = gModManager.FindActive(theHandler.mModID);
         if (theMod == NULL || !gModDatabase.GetFailure(theHandler.mModID).empty())
+            continue;
+        // (a handler on a scenario editor's control is put on it as the editor is made: EEModUIMakeEditorKeys)
+        if (!theHandler.mIsForm && EEModUIIsEditorName(theHandler.mModID, theHandler.mTarget))
             continue;
         std::string theError;
         double theOwner;
@@ -908,8 +929,10 @@ static UIForm* EEModUIFindForm(const std::string& inForm, std::string& outError)
     return theForm;
 }
 
+static bool EEModUIFindEditorControl(const std::string& inControl, UIControl*& outControl);
+
 // The control the label inControl names, when its form is open (outControl NULL, no error, when it is not); its row's
-// font for a text
+// font for a text. A name of the scenario editor's (a role name, a mod's control there) is its control while it is open
 static bool EEModUIFindControl(const std::string& inControl, UIControl*& outControl, long& outFont,
                                std::string& outError);
 static bool EEModUIFindControl(const std::string& inControl, UIControl*& outControl, std::string& outError)
@@ -921,6 +944,10 @@ static bool EEModUIFindControl(const std::string& inControl, UIControl*& outCont
                                std::string& outError)
 {
     outControl = NULL;
+    // (a name of the scenario editor's: its control while the editor is open)
+    outFont = -1;
+    if (EEModUIFindEditorControl(inControl, outControl))
+        return true;
     EEModTable* theControls = gModDatabase.GetTable("dbuicontrols", outError);
     if (theControls == NULL)
         return false;
@@ -1017,6 +1044,23 @@ bool EEModUISetText(const std::string& inControl, const std::string& inText, std
         return false;
     // (the game's text is its code page's: EEModGameText)
     UWideString theText(inText.empty() ? " " : EEModGameText(inText).c_str());
+    // (a check box's and a radio button's text is their label's: UIButton::SetText is not virtual)
+    if (UICheckBox* theBox = dynamic_cast<UICheckBox*>(theControl)) {
+        UITextLabel* theLabel = theBox->GetTextLabel();
+        GEFont* theGEFont = theLabel != NULL && theLabel->GetGEText() != NULL ? theLabel->GetGEText()->GetFont() : NULL;
+        if (theGEFont == NULL && theFont >= 0)
+            theGEFont = gUIManager->GetFont((unsigned long)theFont);
+        theBox->SetText(theText, theGEFont);
+        return true;
+    }
+    if (UIRadioButton* theRadio = dynamic_cast<UIRadioButton*>(theControl)) {
+        UITextLabel* theLabel = theRadio->GetTextLabel();
+        GEFont* theGEFont = theLabel != NULL && theLabel->GetGEText() != NULL ? theLabel->GetGEText()->GetFont() : NULL;
+        if (theGEFont == NULL && theFont >= 0)
+            theGEFont = gUIManager->GetFont((unsigned long)theFont);
+        theRadio->SetText(theText, theGEFont);
+        return true;
+    }
     if (UIButton* theButton = dynamic_cast<UIButton*>(theControl)) {
         GEFont* theGEFont = theButton->GetGEText() != NULL ? theButton->GetGEText()->GetFont() : NULL;
         if (theGEFont == NULL && theFont >= 0)
@@ -1028,7 +1072,12 @@ bool EEModUISetText(const std::string& inControl, const std::string& inText, std
         theLabel->SetText(theText);
         return true;
     }
-    outError = "the control \"" + inControl + "\" shows no text (a label's or a button's)";
+    // (an edit box's text: the scenario editor's own boxes and a mod's there)
+    if (UIEditBox* theBox = dynamic_cast<UIEditBox*>(theControl)) {
+        theBox->SetText(inText.empty() ? UWideString("") : theText);
+        return true;
+    }
+    outError = "the control \"" + inControl + "\" shows no text (a label's, a button's or an edit box's)";
     return false;
 }
 
@@ -1786,4 +1835,457 @@ long EEModUIAge()
         if (theForm->mMediaID == kAgeMedia[i])
             return i + 1;
     return 0;
+}
+
+// ---- the scenario editor (ee/EEModUI.h): what the scripts declared for it, made in its made walk
+
+static std::vector<EEModUIEditorRow> sEditorRows;
+static std::vector<EEModUIEditorControl> sEditorControls;
+static std::vector<EEModUIEditorMapSize> sEditorMapSizes;
+static std::vector<EEModUIEditorKey> sEditorKeys;
+static EEUIFScenarioEditor* sWalkEditor;   // the editor its made walk is making (EEModUIEditorWalk)
+
+// The keys' words: each enumerator of lle/ISKeyCode.h but kKeyNone, its name without kKey in lower case (the table
+// tools/mod_events.py check holds against the header: one line for each)
+struct EEModUIKeyWord {
+    const char* mWord;
+    unsigned long mKey;
+};
+static const EEModUIKeyWord kKeyWords[] = {
+    // (the key words: start)
+    {"escape", kKeyEscape}, {"1", kKey1}, {"2", kKey2}, {"3", kKey3}, {"4", kKey4}, {"5", kKey5}, {"6", kKey6},
+    {"7", kKey7}, {"8", kKey8}, {"back", kKeyBack}, {"tab", kKeyTab}, {"q", kKeyQ}, {"w", kKeyW}, {"r", kKeyR},
+    {"t", kKeyT}, {"y", kKeyY}, {"u", kKeyU}, {"i", kKeyI}, {"lbracket", kKeyLBracket}, {"rbracket", kKeyRBracket},
+    {"return", kKeyReturn}, {"a", kKeyA}, {"s", kKeyS}, {"d", kKeyD}, {"f", kKeyF}, {"g", kKeyG}, {"h", kKeyH},
+    {"l", kKeyL}, {"semicolon", kKeySemicolon}, {"grave", kKeyGrave}, {"backslash", kKeyBackslash}, {"z", kKeyZ},
+    {"x", kKeyX}, {"c", kKeyC}, {"v", kKeyV}, {"b", kKeyB}, {"n", kKeyN}, {"m", kKeyM}, {"comma", kKeyComma},
+    {"period", kKeyPeriod}, {"slash", kKeySlash}, {"space", kKeySpace}, {"f1", kKeyF1}, {"f2", kKeyF2},
+    {"f3", kKeyF3}, {"f4", kKeyF4}, {"f5", kKeyF5}, {"f9", kKeyF9}, {"f10", kKeyF10}, {"numpad7", kKeyNumpad7},
+    {"numpad8", kKeyNumpad8}, {"subtract", kKeySubtract}, {"numpad4", kKeyNumpad4}, {"numpad6", kKeyNumpad6},
+    {"add", kKeyAdd}, {"numpad1", kKeyNumpad1}, {"numpad2", kKeyNumpad2}, {"decimal", kKeyDecimal}, {"f11", kKeyF11},
+    {"numpadenter", kKeyNumpadEnter}, {"home", kKeyHome}, {"up", kKeyUp}, {"prior", kKeyPrior}, {"left", kKeyLeft},
+    {"right", kKeyRight}, {"end", kKeyEnd}, {"down", kKeyDown}, {"insert", kKeyInsert}, {"delete", kKeyDelete},
+    {"control", kKeyControl}, {"shift", kKeyShift}, {"alt", kKeyAlt},
+    // (the key words: end)
+};
+// The modifiers' words before a key ("ctrl+shift+f9")
+static const EEModUIKeyWord kModifierWords[] = {{"ctrl", kKeyControl}, {"shift", kKeyShift}, {"alt", kKeyAlt}};
+// ee.ui.editor_key's moments, by their place in the editor's three events of a key (press, held, release)
+static const char* const kKeyMoments[3] = {"press", "held", "release"};
+
+static void EEModUIClearEditor()
+{
+    sEditorRows.clear();
+    sEditorControls.clear();
+    sEditorMapSizes.clear();
+    sEditorKeys.clear();
+}
+
+long EEModUIFindEditorTab(const std::string& inWord)
+{
+    return EEUIFScenarioEditor::GetTabByName(inWord.c_str());
+}
+
+bool EEModUIFindSide(const std::string& inWord, unsigned long& outSide)
+{
+    static const EEModUIKeyWord kSides[] = {
+        {"left", kAnchorLeft}, {"right", kAnchorRight}, {"top", kAnchorTop}, {"bottom", kAnchorBottom}};
+    for (size_t i = 0; i < sizeof(kSides) / sizeof(kSides[0]); i++)
+        if (inWord == kSides[i].mWord) {
+            outSide = kSides[i].mKey;
+            return true;
+        }
+    return false;
+}
+
+// Whether the mod inModID declared the name inName for the editor already (a row's, a control's or a size's)
+static bool EEModUIIsEditorNameTaken(const std::string& inModID, const std::string& inName)
+{
+    for (size_t i = 0; i < sEditorRows.size(); i++)
+        if (sEditorRows[i].mModID == inModID && sEditorRows[i].mName == inName)
+            return true;
+    for (size_t i = 0; i < sEditorControls.size(); i++)
+        if (sEditorControls[i].mModID == inModID && sEditorControls[i].mName == inName)
+            return true;
+    for (size_t i = 0; i < sEditorMapSizes.size(); i++)
+        if (sEditorMapSizes[i].mModID == inModID && sEditorMapSizes[i].mName == inName)
+            return true;
+    return false;
+}
+
+// Whether a name a script writes is one of the editor's: a role name, another mod's ("modid:Name"), or a control the
+// mod declared
+static bool EEModUIIsEditorName(const std::string& inModID, const std::string& inName)
+{
+    if (EEUIFScenarioEditor::GetIsRoleName(inName.c_str()) || inName.find(':') != std::string::npos)
+        return true;
+    for (size_t i = 0; i < sEditorControls.size(); i++)
+        if (sEditorControls[i].mModID == inModID && sEditorControls[i].mName == inName)
+            return true;
+    return false;
+}
+
+static bool EEModUICheckEditorName(const std::string& inModID, const std::string& inName, std::string& outError)
+{
+    if (inName.empty() || inName.find(':') != std::string::npos) {
+        outError = "a name is not empty and has no ':' (\"modid:Name\" names another mod's)";
+        return false;
+    }
+    if (EEModUIIsEditorNameTaken(inModID, inName) || EEUIFScenarioEditor::GetIsRoleName(inName.c_str())) {
+        outError = "the name \"" + inName + "\" is the mod's already, or one of the editor's own";
+        return false;
+    }
+    return true;
+}
+
+bool EEModUIAddEditorRow(const EEModUIEditorRow& inRow, std::string& outError)
+{
+    if (!EEModUICheckEditorName(inRow.mModID, inRow.mName, outError))
+        return false;
+    if (inRow.mTab < 0) {
+        outError = "a row is on a tab with the bottom panel: map, elevation, terrain or units";
+        return false;
+    }
+    sEditorRows.push_back(inRow);
+    return true;
+}
+
+bool EEModUIAddEditorControl(const EEModUIEditorControl& inControl, std::string& outError)
+{
+    if (!EEModUICheckEditorName(inControl.mModID, inControl.mName, outError))
+        return false;
+    EEModUIEditorControl theControl = inControl;
+    // (its tab: the one named, else its row's, else its reference's: a role name's tab word, or a control of the mod's)
+    for (size_t i = 0; theControl.mTab < 0 && !theControl.mRow.empty() && i < sEditorRows.size(); i++)
+        if (sEditorRows[i].mModID == theControl.mModID && sEditorRows[i].mName == theControl.mRow)
+            theControl.mTab = sEditorRows[i].mTab;
+    if (theControl.mTab < 0 && !theControl.mBeside.empty()) {
+        const size_t theDot = theControl.mBeside.find('.');
+        if (theDot != std::string::npos && EEUIFScenarioEditor::GetIsRoleName(theControl.mBeside.c_str()))
+            theControl.mTab = EEModUIFindEditorTab(theControl.mBeside.substr(0, theDot));
+        for (size_t i = 0; theControl.mTab < 0 && i < sEditorControls.size(); i++)
+            if (sEditorControls[i].mModID == theControl.mModID && sEditorControls[i].mName == theControl.mBeside)
+                theControl.mTab = sEditorControls[i].mTab;
+    }
+    if (theControl.mTab < 0) {
+        outError = "its tab is none of map, elevation, terrain and units: give tab, or a row or a control of a tab";
+        return false;
+    }
+    // (the game moves the unit list's bottom: EESEUnit::LayOutPane)
+    if (theControl.mRow.empty() && theControl.mBeside == "units.unit_list" && theControl.mSide == kAnchorBottom) {
+        outError = "nothing goes below units.unit_list: the game moves its bottom side";
+        return false;
+    }
+    sEditorControls.push_back(theControl);
+    return true;
+}
+
+bool EEModUIAddEditorMapSize(const EEModUIEditorMapSize& inSize, std::string& outError)
+{
+    if (!EEModUICheckEditorName(inSize.mModID, inSize.mName, outError))
+        return false;
+    sEditorMapSizes.push_back(inSize);
+    return true;
+}
+
+bool EEModUIAddEditorKey(const EEModUIEditorKey& inKey, std::string& outError)
+{
+    for (long i = 0; i < 3; i++)
+        if (inKey.mHandler.mWhat == kKeyMoments[i]) {
+            sEditorKeys.push_back(inKey);
+            return true;
+        }
+    outError = "there is no moment \"" + inKey.mHandler.mWhat + "\" of a key (press, held, release)";
+    return false;
+}
+
+bool EEModUIFindKey(const std::string& inWords, unsigned long& outKey, unsigned long outModifiers[3],
+                    std::string& outError)
+{
+    for (long i = 0; i < 3; i++)
+        outModifiers[i] = kKeyNone;
+    std::string theRest = inWords;
+    long theCount = 0;
+    for (size_t thePlus = theRest.find('+'); thePlus != std::string::npos && thePlus + 1 < theRest.size();
+         thePlus = theRest.find('+')) {
+        const std::string theWord = theRest.substr(0, thePlus);
+        bool theFound = false;
+        for (size_t i = 0; i < sizeof(kModifierWords) / sizeof(kModifierWords[0]) && !theFound; i++)
+            if (theWord == kModifierWords[i].mWord) {
+                // (each modifier once, so three at most: a hot key's slots)
+                bool theRepeated = false;
+                for (long j = 0; j < theCount; j++)
+                    if (outModifiers[j] == kModifierWords[i].mKey)
+                        theRepeated = true;
+                if (theRepeated || theCount >= 3)
+                    break;
+                outModifiers[theCount++] = kModifierWords[i].mKey;
+                theFound = true;
+            }
+        if (!theFound) {
+            outError = "\"" + theWord + "\" is no modifier (ctrl, shift, alt, each once)";
+            return false;
+        }
+        theRest = theRest.substr(thePlus + 1);
+    }
+    for (size_t i = 0; i < sizeof(kKeyWords) / sizeof(kKeyWords[0]); i++)
+        if (theRest == kKeyWords[i].mWord) {
+            outKey = kKeyWords[i].mKey;
+            return true;
+        }
+    outError = "\"" + theRest + "\" is no key (its name in lle/ISKeyCode.h without kKey, in lower case: f9, home, "
+               "lbracket, ...)";
+    return false;
+}
+
+bool EEModUIHasEditorDeclarations()
+{
+    if (!sEditorRows.empty() || !sEditorControls.empty() || !sEditorMapSizes.empty() || !sEditorKeys.empty())
+        return true;
+    for (size_t i = 0; i < sHandlers.size(); i++)
+        if (!sHandlers[i].mIsForm && EEModUIIsEditorName(sHandlers[i].mModID, sHandlers[i].mTarget))
+            return true;
+    return false;
+}
+
+EEModUIEditorWalk::EEModUIEditorWalk(EEUIFScenarioEditor* inEditor) : mOuter(sWalkEditor)
+{
+    sWalkEditor = inEditor;
+}
+
+EEModUIEditorWalk::~EEModUIEditorWalk()
+{
+    sWalkEditor = this->mOuter;
+}
+
+// The editor open now: the one its made walk is making, else the UI manager's (NULL for none)
+static EEUIFScenarioEditor* EEModUIEditor()
+{
+    if (sWalkEditor != NULL)
+        return sWalkEditor;
+    return gUIManager != NULL ? static_cast<EEUIManager*>(gUIManager)->GetScenarioEditorForm() : NULL;
+}
+
+// The text of a string's key, in the game's own (none: inDefault as it is)
+static UWideString EEModUIEditorText(const std::string& inKey, const std::string& inDefault)
+{
+    UWideString theText;
+    const long theID = inKey.empty() ? -1 : EEModFindString(inKey);
+    if (theID < 0 || gResource->GetString(theID, theText) != kErrorOK || (const char*)theText == NULL)
+        theText = UWideString(EEModGameText(inKey.empty() ? inDefault : inKey).c_str());
+    return theText;
+}
+
+// The control a declaration asks for, as the tabs' own look: their font, yellow text on the panel, a 0.4 background
+static UIControl* EEModUIMakeEditorControl(const EEModUIEditorControl& inControl, EEUIFScenarioEditor* inEditor,
+                                           float inHeight, unsigned long inIndex)
+{
+    GEFont* theFont = inEditor->GetTabFont(inControl.mTab);
+    const GERectangle theRectangle(GE2DPoint(0.0f, 0.0f), inControl.mWidth, inHeight);
+    const unsigned long theID = inEditor->NewControlID();
+    const GEColor theYellow(254.0f / 255.0f, 247.0f / 255.0f, 32.0f / 255.0f);
+    const UWideString theText = EEModUIEditorText(inControl.mText, inControl.mText.empty() ? " " : inControl.mText);
+    GEText* theGEText = NULL;
+    UIControl* theMade = NULL;
+    if (inControl.mKind == "button") {
+        UIButton* theButton = new UIButton(theID, NULL, NULL, NULL, theRectangle, inEditor, inIndex, 2);
+        theButton->SetText(theText, theFont);
+        theGEText = theButton->GetGEText();
+        theMade = theButton;
+    } else if (inControl.mKind == "check_box") {
+        UICheckBox* theBox = new UICheckBox(theID, theText, theFont, theRectangle, inEditor, inIndex, 0, false);
+        theGEText = theBox->GetTextLabel()->GetGEText();
+        theMade = theBox;
+    } else if (inControl.mKind == "edit_box") {
+        UIEditBox* theBox = new UIEditBox(theID, theFont, 255, false, theRectangle, inEditor, inIndex, 2, false, false);
+        theBox->GetGEText()->SetIsTransparent(true);
+        theBox->GetGEText()->SetFgColor(GEColor(1.0f, 1.0f, 1.0f));
+        theBox->SetBgOpacity(1.0f);
+        if (!inControl.mText.empty())
+            theBox->SetText(theText);
+        return theBox;
+    } else if (inControl.mKind == "label") {
+        UITextLabel* theLabel = new UITextLabel(theText, theFont, theID, theRectangle, inEditor, 0, inIndex, 0);
+        theLabel->SetAlignment(kTextAlignLeft);
+        theGEText = theLabel->GetGEText();
+        theMade = theLabel;
+    } else if (inControl.mKind == "combo_box") {
+        std::vector<UWideString> theLines;
+        for (size_t i = 0; i < inControl.mItems.size(); i++)
+            theLines.push_back(EEModUIEditorText(inControl.mItems[i], inControl.mItems[i]));
+        UIComboBox* theBox = new UIComboBox(theID, 1, theLines, theFont, theRectangle, 0x12c, inEditor, inIndex, 0xff,
+                                            0);
+        theBox->SetListBoxAlwaysDirty(true);
+        theBox->SetTextBoxBgOpacity(0.4f);
+        theBox->SetListBoxSelectedBgColor(GEColor(0.0f, 0.0f, 1.0f));
+        theGEText = theBox->GetGEText();
+        theMade = theBox;
+    } else
+        return NULL;
+    theMade->SetBgOpacity(0.4f);
+    if (theGEText != NULL) {
+        theGEText->SetFgColor(theYellow);
+        theGEText->SetIsTransparent(true);
+    }
+    return theMade;
+}
+
+void EEModUIMakeEditorTab(const EEMod& inMod, long inTab, EEUIFScenarioEditor* inEditor, unsigned long& ioIndex)
+{
+    EEModUIEditorWalk theWalk(inEditor);
+    GEFont* theFont = inEditor->GetTabFont(inTab);
+    const float theFontHeight = (float)theFont->GetHeight() + 4.0f;
+    for (size_t i = 0; i < sEditorRows.size(); i++) {
+        const EEModUIEditorRow& theRow = sEditorRows[i];
+        if (theRow.mTab == inTab && PlatStrICmp(theRow.mModID.c_str(), inMod.mID.c_str()) == 0)
+            inEditor->AddBandRow(inMod, theRow.mName.c_str(), inTab, theRow.mHeight > 0.0f ? theRow.mHeight
+                                                                                         : theFontHeight, theRow.mGap);
+    }
+    for (size_t i = 0; inTab == kEditorTabMap && i < sEditorMapSizes.size(); i++) {
+        const EEModUIEditorMapSize& theSize = sEditorMapSizes[i];
+        if (PlatStrICmp(theSize.mModID.c_str(), inMod.mID.c_str()) == 0)
+            static_cast<EEUIFSEMap*>(inEditor->mTabGroups[kEditorTabMap])->AddModMapSize(
+                inMod, EEModUIEditorText(theSize.mText, theSize.mName), theSize.mWidth, theSize.mHeight);
+    }
+    for (size_t i = 0; i < sEditorControls.size(); i++) {
+        const EEModUIEditorControl& theControl = sEditorControls[i];
+        if (theControl.mTab != inTab || PlatStrICmp(theControl.mModID.c_str(), inMod.mID.c_str()) != 0)
+            continue;
+        unsigned long theRow = kSENoBandRow;
+        const UIControl* theReference = NULL;
+        if (!theControl.mRow.empty())
+            theRow = inEditor->FindBandRow(inMod, theControl.mRow.c_str(), inTab);
+        else
+            theReference = inEditor->FindModControl(inMod, theControl.mBeside.c_str());
+        if (theRow == kSENoBandRow && theReference == NULL) {
+            gModManager.Log("%s: ee.ui.editor_control(\"%s\") is left out: no row \"%s\" on its tab, nor a control "
+                            "\"%s\" made before it", inMod.mFolder.c_str(), theControl.mName.c_str(),
+                            theControl.mRow.c_str(), theControl.mBeside.c_str());
+            continue;
+        }
+        float theHeight = theControl.mHeight;
+        if (!(theHeight > 0.0f))
+            theHeight = theRow != kSENoBandRow ? inEditor->GetBandRow(inTab, theRow).GetHeight() : theFontHeight;
+        UIControl* theMade = EEModUIMakeEditorControl(theControl, inEditor, theHeight, ioIndex);
+        if (theMade == NULL)
+            continue;
+        // (placed before it is added: one the editor will not place is never on the form; added, it keeps the anchor
+        // its place gave it)
+        const bool thePlaced =
+            theRow != kSENoBandRow
+                ? inEditor->FlowInBandRow(inTab, theRow, theMade, theControl.mGap >= 0.0f ? theControl.mGap : 4.0f)
+                : inEditor->AddBeside(theMade, theReference, theControl.mSide,
+                                      theControl.mGap >= 0.0f ? theControl.mGap : 2.0f, theControl.mAlong);
+        if (!thePlaced || !inEditor->AddModControl(inMod, theControl.mName.c_str(), theMade, inTab, true)) {
+            gModManager.Log("%s: ee.ui.editor_control(\"%s\") is left out: the editor refused its place or the "
+                            "control (the line above says why)", inMod.mFolder.c_str(), theControl.mName.c_str());
+            delete theMade;
+            continue;
+        }
+        ioIndex++;
+    }
+}
+
+// A script's handler on an editor control's trigger or a key's moment (EEUIFScenarioEditor::AddTriggerEvent,
+// AddModHotKey)
+class EEModUIEditorEvent : public UIEvent {
+public:
+    EEModUIEditorEvent(const EEModUIHandler& inHandler, bool inIsKey) : mHandler(inHandler), mIsKey(inIsKey) {}
+    virtual long ProcessEvent(UIForm* inForm, UIEntity* inEntity)
+    {
+        EEModCallUIHandler(this->mHandler, this->mIsKey ? EEModUIEventValue() : EEModUIValueOf(inEntity));
+        return kErrorOK;
+    }
+
+    EEModUIHandler mHandler;
+    bool mIsKey;
+};
+
+void EEModUIMakeEditorKeys(const EEMod& inMod, EEUIFScenarioEditor* inEditor)
+{
+    EEModUIEditorWalk theWalk(inEditor);
+    for (size_t i = 0; i < sEditorKeys.size(); i++) {
+        const EEModUIEditorKey& theKey = sEditorKeys[i];
+        if (PlatStrICmp(theKey.mHandler.mModID.c_str(), inMod.mID.c_str()) != 0)
+            continue;
+        UIEvent* theEvents[3] = {NULL, NULL, NULL};
+        for (long j = 0; j < 3; j++)
+            if (theKey.mHandler.mWhat == kKeyMoments[j])
+                theEvents[j] = new EEModUIEditorEvent(theKey.mHandler, true);
+        inEditor->AddModHotKey(theKey.mKey, theKey.mModifiers[0], theKey.mModifiers[1], theKey.mModifiers[2],
+                               theEvents[0], theEvents[1], theEvents[2]);
+    }
+    for (size_t i = 0; i < sHandlers.size(); i++) {
+        const EEModUIHandler& theHandler = sHandlers[i];
+        if (theHandler.mIsForm || PlatStrICmp(theHandler.mModID.c_str(), inMod.mID.c_str()) != 0
+            || !EEModUIIsEditorName(theHandler.mModID, theHandler.mTarget))
+            continue;
+        UIControl* theControl = inEditor->FindModControl(inMod, theHandler.mTarget.c_str());
+        if (theControl == NULL) {
+            gModManager.Log("%s: ee.ui.on(\"%s\", \"%s\") is left out: the scenario editor has no such control",
+                            inMod.mFolder.c_str(), theHandler.mTarget.c_str(), theHandler.mWhat.c_str());
+            continue;
+        }
+        inEditor->AddTriggerEvent(theControl, theHandler.mTrigger, new EEModUIEditorEvent(theHandler, false));
+    }
+}
+
+// The editor's control of a name the running mod writes -> false when the name is not the editor's; outControl NULL
+// when the editor is not open
+static bool EEModUIFindEditorControl(const std::string& inControl, UIControl*& outControl)
+{
+    outControl = NULL;
+    const EEMod* theMod = EEModScriptRunningMod();
+    if (theMod == NULL || !EEModUIIsEditorName(theMod->mID, inControl))
+        return false;
+    EEUIFScenarioEditor* theEditor = EEModUIEditor();
+    if (theEditor != NULL)
+        outControl = theEditor->FindModControl(*theMod, inControl.c_str());
+    return true;
+}
+
+bool EEModUIRefill(const std::string& inList, std::string& outError)
+{
+    if (inList != "units.unit_list") {
+        outError = "only units.unit_list is filled again (its question: editor_unit_listed)";
+        return false;
+    }
+    EEUIFScenarioEditor* theEditor = EEModUIEditor();
+    if (theEditor == NULL || theEditor->GetUnitScreen() == NULL)
+        return false;
+    return theEditor->GetUnitScreen()->RefillUnitList();
+}
+
+bool EEModUICreateMap(std::string& outError)
+{
+    const EEMod* theMod = EEModScriptRunningMod();
+    if (theMod == NULL || EEModUIEditor() == NULL)
+        return false;
+    return EEModResumeEditorCreateMap(*theMod);
+}
+
+void EEModUIReadEditorControl(const std::string& inControl, EEModUIEditorRead& outRead)
+{
+    outRead = EEModUIEditorRead();
+    UIControl* theControl;
+    if (!EEModUIFindEditorControl(inControl, theControl))
+        return;
+    outRead.mKind = EEModUIEditorRead::kNil;
+    unsigned long theLine = 0;
+    if (UICheckBox* theBox = dynamic_cast<UICheckBox*>(theControl)) {
+        outRead.mKind = EEModUIEditorRead::kYesNo;
+        outRead.mYes = theBox->GetIsChecked();
+    } else if (UIRadioButton* theButton = dynamic_cast<UIRadioButton*>(theControl)) {
+        outRead.mKind = EEModUIEditorRead::kYesNo;
+        outRead.mYes = theButton->GetIsChecked();
+    } else if (UIEditBox* theEditBox = dynamic_cast<UIEditBox*>(theControl)) {
+        outRead.mKind = EEModUIEditorRead::kText;
+        outRead.mText = theEditBox->GetLineCount() != 0 ? EEModScriptText(theEditBox->GetText(0)) : std::string();
+    } else if (UISlider* theSlider = dynamic_cast<UISlider*>(theControl)) {
+        outRead.mKind = EEModUIEditorRead::kWhole;
+        outRead.mWhole = theSlider->GetCurrentRangeValue();
+    } else if (EEUIFScenarioEditor::GetListSelection(theControl, theLine)) {
+        outRead.mKind = EEModUIEditorRead::kWhole;
+        outRead.mWhole = (long)theLine;
+    }
 }

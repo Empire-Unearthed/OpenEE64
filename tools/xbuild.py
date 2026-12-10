@@ -2,6 +2,8 @@
 
   python -I tools/xbuild.py test     [--target T] [--no-run] [--no-network]     platform layer tests (tests/platform)
   python -I tools/xbuild.py synctest [--target T] [--no-run] [--fuzz SECONDS]   mods' synced files, join package
+  python -I tools/xbuild.py editortest [--target T] [--no-run]                  the scenario editor's band of the
+                                                                                mods' rows (tests/editor)
   python -I tools/xbuild.py fonttest [--target T] [--no-run]                    text rasteriser test (PlatFont)
   python -I tools/xbuild.py tcptest  [--target T] [--no-run]                    TCP/IP plug-in loopback (tools/tcp_test)
   python -I tools/xbuild.py wontest  [--target T] [--no-run]                    WON wire format and sockets (tests/won)
@@ -308,6 +310,22 @@ def cmd_synctest(a):
         if result:
             return result
     return 0
+
+
+def cmd_editortest(a):
+    """The scenario editor's band of the mods' rows above a tab's bottom panel (tests/editor/panel_band_test.cpp:
+    EESEPanelBand.cpp alone, plain arithmetic)."""
+    t = Target(a.target)
+    why = t.can_build()
+    if why:
+        sys.exit(f"{t.name}: {why}")
+    band = ROOT / "src" / "Empire Earth" / "Scenario Editor" / "EESEPanelBand.cpp"
+    exe = build_program(t, "panel_band_test", [band, ROOT / "tests" / "editor" / "panel_band_test.cpp"],
+                        includes=[ROOT / "include"])
+    print(f"built {exe}")
+    if a.no_run:
+        return 0
+    return run_program(t, exe)
 
 
 def synctest_fuzz(t, name, core, harness, includes, seconds):
@@ -1536,12 +1554,12 @@ def cmd_targets(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("test", "synctest", "fonttest", "tcptest", "wontest", "sdl3", "sdltest", "census", "game", "icon",
+    for name in ("test", "synctest", "editortest", "fonttest", "tcptest", "wontest", "sdl3", "sdltest", "census", "game", "icon",
                  "targets"):
         p = sub.add_parser(name)
         p.add_argument("--target", default=host_target_name(), choices=TARGETS)
         p.add_argument("-j", type=int, default=3)
-        if name in ("test", "synctest", "fonttest", "tcptest", "wontest", "sdltest"):
+        if name in ("test", "synctest", "editortest", "fonttest", "tcptest", "wontest", "sdltest"):
             p.add_argument("--no-run", action="store_true")
         if name == "synctest":
             p.add_argument("--fuzz", type=int, default=0, metavar="SECONDS",
@@ -1567,7 +1585,7 @@ def main():
             p.add_argument("--only")
             p.add_argument("modules", nargs="*")
     a = ap.parse_args()
-    sys.exit({"test": cmd_test, "synctest": cmd_synctest, "fonttest": cmd_fonttest, "tcptest": cmd_tcptest, "wontest": cmd_wontest, "sdl3": cmd_sdl3, "sdltest": cmd_sdltest,
+    sys.exit({"test": cmd_test, "synctest": cmd_synctest, "editortest": cmd_editortest, "fonttest": cmd_fonttest, "tcptest": cmd_tcptest, "wontest": cmd_wontest, "sdl3": cmd_sdl3, "sdltest": cmd_sdltest,
               "census": cmd_census, "game": cmd_game, "icon": cmd_icon, "targets": cmd_targets}[a.cmd](a))
 
 

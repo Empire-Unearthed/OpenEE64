@@ -13,6 +13,9 @@ enum EESEEditorTabGroup {
     kEditorTabPlayers = 5,     // help 0x1b61 'Players'; new EESEPlayerScreen
     kEditorTabInstructions = 6,  // help 0x2143 'Story/Instructions'; new EESEInstructions
 };
+// DEVIATION: ours. The number of tabs, and of the tabs with the bottom panel (the first four: they have the mods' band)
+const long kEditorTabCount = kEditorTabInstructions + 1;
+const long kEditorBandTabCount = kEditorTabUnits + 1;
 
 // Scenario editor form entity groups of the trigger sub-screens (EESETriggerScreen::mCurrentEntityGroup; ShowTab 0x57c467 pairs each with its tab; each sub-screen's AddControl(.., group)).
 enum EESEEntityGroup {
@@ -271,5 +274,17 @@ enum EESETriggerScreenControlID {
 enum EEScenarioEditorControlID {
     kScenarioEditorHideUICheckBox = 0x12,  // EEUIFScenarioEditor.cpp:436 mHideUICheckBox = new UICheckBox(id 0x12) (provisional name)
 };
+
+// DEVIATION: ours. The ids the editor hands the mods' controls (EEUIFScenarioEditor::NewControlID): far above its own
+// (the highest, a trigger screen's, is about 2540) and below the Mods page's (ee/EEModUI.h, kModUIModsPageControlIDs)
+enum EESEModControlID {
+    kSEModControlIDFirst = 0x7000,
+    kSEModControlIDEnd = 0x7e00,
+};
+
+// DEVIATION: ours. The sides of a size of the scenario editor's map tab that a mod added (EEUIFSEMap::AddModMapSize)
+// -> false for another size, or no editor open. Here, out of the editor's UI headers, for the game options
+// (EEGameOptions::GetMapDimensions); in EEUIFSEMap.cpp
+bool EESEGetModMapDimensions(long inSize, long& outWidth, long& outHeight);
 
 #endif // EE_EESCENARIOEDITORIDS_H

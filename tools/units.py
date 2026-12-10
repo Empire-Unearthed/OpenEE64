@@ -88,7 +88,10 @@ EXTRA_UNITS = {"lle": PLATFORM_UNITS + OPEN_FORMAT_UNITS + MUSIC_UNITS + LAYOUT_
                        # the rasterizer's effects from config.ini's [Graphics] (include/ee/EEGraphicsEffects.h)
                        "Empire Earth/Empire Earth/EEGraphicsEffects.cpp",
                        # the game options' choices of both set-up screens (include/ee/EEGameOptionChoices.h)
-                       "Empire Earth/Empire Earth/EEGameOptionChoices.cpp"]}
+                       "Empire Earth/Empire Earth/EEGameOptionChoices.cpp",
+                       # the scenario editor's band of the mods' rows above a tab's bottom panel
+                       # (include/ee/EESEPanelBand.h)
+                       "Empire Earth/Scenario Editor/EESEPanelBand.cpp"]}
 
 
 def _won_extra_units():

@@ -21,6 +21,7 @@
 class GE2DPoint;
 class GEFont;
 class GERectangle;
+class UIControl;
 class UIForm;
 class UILayoutUtility;
 
@@ -106,6 +107,12 @@ public:
     static GEFont* GetScaledFont(GEFont* inFont, float inScale);
     static GE2DPoint MapToDesign(const UIForm* inForm, unsigned long inAnchor, const GE2DPoint& inPoint);
     static GERectangle MapToWindow(const UIForm* inForm, unsigned long inAnchor, const GERectangle& inRectangle);
+    // ioControl placed beside inReference on the side inSide (kAnchorLeft, kAnchorRight, kAnchorTop, kAnchorBottom:
+    // left of it, right of it, above it, below it), inGap design pixels from that edge and inAlong from its left
+    // (above, below) or top (left, right) edge, and given inReference's anchor: each anchor is one translation
+    // (CalculateRectangle), so the two stay so in every window. Once: an edge the game moves later is not followed
+    static void PlaceBeside(UIControl* ioControl, const UIControl* inReference, unsigned long inSide, float inGap,
+                            float inAlong);
 private:
     static float Anchor(UILayoutUtility& ioLayout, unsigned long inFormID, unsigned long inID,
                         const UIAnchorRule* inRules, unsigned long inRuleCount, unsigned long inAnchor = kAnchorCenter);

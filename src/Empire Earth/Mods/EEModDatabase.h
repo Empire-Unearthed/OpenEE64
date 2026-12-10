@@ -181,5 +181,9 @@ struct EEModScriptCall {
 // A handler that fails, or answers what the question does not take, is logged (Mods\mods.log) and leaves the answer.
 struct EEModHandler;
 void EEModCallScript(const EEModHandler& inHandler, const char* inName, EEModScriptCall& ioCall);
+// The mod whose script runs now on this thread's handler -> NULL when none runs (the scenario editor's names are the
+// running mod's: Mods/EEModUI.cpp)
+class EEMod;
+const EEMod* EEModScriptRunningMod();
 
 #endif

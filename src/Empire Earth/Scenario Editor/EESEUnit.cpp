@@ -72,6 +72,8 @@
 #include "ee/EESEUnit.h"
 #include "ee/EEUIFScenarioEditor.h"
 #include "lle/UIAnchor.h"   // DEVIATION: the mapped form
+#include "ee/EEModManager.h"   // DEVIATION: ours (the mods' means on the scenario editor)
+#include "ee/EEModEvents.h"    // DEVIATION: ours (the editor events)
 #include "ee/EESMEffect.h"
 #include "ee/EESETSBaseObject.h"
 #include "ee/EESETriggerScreen.h"
@@ -1054,6 +1056,9 @@ void EESEUnit::EndWall()
 void EESEUnit::Update()
 {
     this->LayOutPane();   // DEVIATION: ours; the window's height or the UI scale may have changed
+    // DEVIATION: the hook editor_units_update (ee/EEModEvents.h)
+    if (gModHandlers[kModEventEditorUnitsUpdate] != NULL)
+        EEModAnnounceEditorUnitsUpdate(this, static_cast<EEUIFScenarioEditor*>(this->mUnitList->GetForm()));
     if (!this->mPlacing && this->mMoveUnit == NULL)
         return;
     if (!this->mPlacingWall && !this->mPlacingGate)
@@ -1228,6 +1233,22 @@ void EESEUnit::LayOutPane()
         UIAnchor::GetMapping(theForm, kAnchorLeft | kAnchorTop, theScale, theX, theTop);
         UIAnchor::GetMapping(theForm, kAnchorLeft | kAnchorBottom, theScale, theX, thePanelTop);
         theBottom += (float)UMFloor((thePanelTop - theTop) / theScale);
+    }
+    // (the mods' band stands on the bottom panel: the pane ends at its top, the list never shorter than two lines)
+    EEUIFScenarioEditor* theEditor = static_cast<EEUIFScenarioEditor*>(theForm);
+    const float theBand = theEditor->GetBandHeight(kEditorTabUnits);
+    if (theBand > 0.0f) {
+        static bool sLogged = false;
+        const float theLowest = this->mUnitList->GetRectangle().GetTop()
+                                + 2.0f * (float)theEditor->GetTabFont(kEditorTabUnits)->GetHeight() + 4.0f;
+        theBottom -= theBand;
+        if (theBottom < theLowest) {
+            if (!sLogged)
+                gModManager.Log("the scenario editor: the mods' band of the unit tab (%g high) leaves the unit list "
+                                "two lines", theBand);
+            sLogged = true;
+            theBottom = theLowest;
+        }
     }
     this->mPanelRectangle = GERectangle(0.0f, 0.0f, 224.0f, theBottom);
     GERectangle theList = this->mUnitList->GetRectangle();
@@ -1415,6 +1436,9 @@ void EESEUnit::RefreshUnitList()
             theShow = theMode == kUnitPaletteAirUnits;
         else
             theShow = theMode == kUnitPaletteResources;
+        // DEVIATION: the hook editor_unit_listed (ee/EEModEvents.h)
+        if (gModHandlers[kModEventEditorUnitListed] != NULL)
+            theShow = EEModAskEditorUnitListed(theClass->mUnitType, theMode, theLayer, theShow);
         if (theShow)
             this->mUnitList->AddUnitType(theClass->mUnitType);
     }
@@ -1546,3 +1570,74 @@ void EESEUnit::UpdateKeys()
 
 // SYNTHETIC: EXE 0x59cc1c
 // (EESEUIBuildGate's scalar deleting destructor, ICF-shared with EEUIBuildGate's)
+
+// ---- DEVIATION: not in the original. The tab's side of the mods' means on the scenario editor (EESEUnit.h)
+
+#include <string.h>
+
+// The tab's controls by their role names (the editor's "units." ones: EEUIFScenarioEditor::GetRoleControl)
+struct EESEUnitRole {
+    const char* mName;
+    UIControl* (*mFind)(const EESEUnit* inTab);
+    bool mMovesBottom;                      // LayOutPane moves its bottom side each frame
+};
+
+#define EESEU_ROLE(name, expression, moves) \
+    {name, [](const EESEUnit* inTab) -> UIControl* { return expression; }, moves}
+
+static const EESEUnitRole kSEUnitRoles[] = {
+    EESEU_ROLE("title_label", inTab->mTitleLabel, false),
+    EESEU_ROLE("world_button", inTab->mWorldButton, false),
+    EESEU_ROLE("players_button", inTab->mSeaButton, false),
+    EESEU_ROLE("sort_label", inTab->mSortLabel, false),
+    EESEU_ROLE("land_button", inTab->mUnitTypeButtons[kUnitPaletteLandUnits], false),
+    EESEU_ROLE("air_button", inTab->mUnitTypeButtons[kUnitPaletteAirUnits], false),
+    EESEU_ROLE("naval_button", inTab->mUnitTypeButtons[kUnitPaletteNavalUnits], false),
+    EESEU_ROLE("structures_button", inTab->mUnitTypeButtons[kUnitPaletteStructures], false),
+    EESEU_ROLE("heroes_button", inTab->mUnitTypeButtons[kUnitPaletteHeroes], false),
+    EESEU_ROLE("resources_button", inTab->mUnitTypeButtons[kUnitPaletteResources], false),
+    EESEU_ROLE("unit_list", inTab->mUnitList, true),
+    EESEU_ROLE("alpha_sort_button", inTab->mAlphaSortButton, false),
+    EESEU_ROLE("epoch_sort_button", inTab->mEpochSortButton, false),
+    EESEU_ROLE("family_sort_button", inTab->mFamilySortButton, false),
+    EESEU_ROLE("cargo_list", inTab->mCargoList, false),
+    EESEU_ROLE("remove_cargo_button", inTab->mRemoveCargo, false),
+    EESEU_ROLE("rotation", inTab->mRotation, false),
+};
+
+#undef EESEU_ROLE
+
+UIControl* EESEUnit::GetRoleControl(const char* inRole, bool* outMovesBottom) const
+{
+    if (outMovesBottom != NULL)
+        *outMovesBottom = false;
+    for (size_t i = 0; inRole != NULL && i < sizeof(kSEUnitRoles) / sizeof(kSEUnitRoles[0]); i++)
+        if (strcmp(inRole, kSEUnitRoles[i].mName) == 0) {
+            if (outMovesBottom != NULL)
+                *outMovesBottom = kSEUnitRoles[i].mMovesBottom;
+            return kSEUnitRoles[i].mFind(this);
+        }
+    return NULL;
+}
+
+bool EESEUnit::GetIsRoleName(const char* inRole)
+{
+    for (size_t i = 0; inRole != NULL && i < sizeof(kSEUnitRoles) / sizeof(kSEUnitRoles[0]); i++)
+        if (strcmp(inRole, kSEUnitRoles[i].mName) == 0)
+            return true;
+    return false;
+}
+
+bool EESEUnit::RefillUnitList()
+{
+    // (a refill from a handler of editor_unit_listed would fill the list inside its own filling)
+    if (EEModIsAskingEditorUnitListed()) {
+        gModManager.Log("the scenario editor: the unit list's refill refused: asked from a handler of "
+                        "editor_unit_listed");
+        return false;
+    }
+    // (RefreshUnitList fills the list only when the palette, the sort or the owner changed: none is one it knows)
+    this->mUnitTypeMode = -1;
+    this->RefreshUnitList();
+    return true;
+}

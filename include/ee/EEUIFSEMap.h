@@ -8,6 +8,9 @@
 #ifndef EE_EEUIFSEMAP_H
 #define EE_EEUIFSEMAP_H
 
+#include <string>   // DEVIATION: ours (the mods' map sizes)
+
+class EEMod;
 class EETerrainTable;
 class EEUIFileComboBox;
 class EEUIFSEMap;
@@ -65,6 +68,13 @@ public:
     virtual void MouseMove(const GE2DPoint& inLocation) {}   // +0x24 (ICF: 0x156dd8)
     void CreateMap();                       // 0x1a3c7d (UIBMap::ButtonUp)
     void ShowElevationControls(bool inShow);   // 0x1a3dec (provisional name)
+    // DEVIATION: ours. A random map size of inMod's appended to the size list after the game's six and the sizes of the
+    // mods before it (load order), named inName in the list, which the game's generator makes inWidth x inHeight tiles
+    // (EEGameOptions::GetMapDimensions asks EESEGetModMapDimensions) -> its line, which editor_create_map gives as the
+    // size; -1, logged, outside the tabs' made moments (EEUIFScenarioEditor.h) or for a side outside 42 .. 220 tiles
+    // (what the generator's size classes take: the game's smallest and largest sizes)
+    long AddModMapSize(const EEMod& inMod, const UWideString& inName, long inWidth, long inHeight);
+    bool IsModMapSize(long inSize) const;   // a line past the game's six
 
     std::vector<EETerrainTable*> mTerrains; // +0x04 the loaded terrains with +0x85 set (the default terrain list)
     UIBMap* mCreateMap;                     // +0x14 (0x65)
@@ -91,6 +101,13 @@ public:
     UIEditBox* mLandHeight;                 // +0x68 (0x79)
     UIEditBox* mLandCutoff;                 // +0x6c (0x78)
     UIRBMap* mMap[3];                       // +0x70 (0x6e, 0x6f, 0x6d)
+    // DEVIATION: ours (AddModMapSize: each mod's sizes, by line past the game's six)
+    struct EESEModMapSize {
+        std::string mModID;
+        long mWidth;
+        long mHeight;
+    };
+    std::vector<EESEModMapSize> mModMapSizes;
 };
 
 #endif

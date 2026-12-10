@@ -399,6 +399,11 @@ static void EEModCheckThisMachine(lua_State* inState, const char* inWhat)
                sRunningEvent != NULL ? sRunningEvent : "an event");
 }
 
+const EEMod* EEModScriptRunningMod()
+{
+    return sRunningMod;
+}
+
 // A handler's run (EEModCallScript): the script lock held, the running mod and event its own, while it is in scope;
 // both as they were after it, whatever way it is left
 struct EEModScriptRun {
@@ -2074,9 +2079,10 @@ static const char* const kUIHandlerName = "ee.ui";
 // own thread; a handler of the simulation's runs on the physics thread
 static void EEModCheckUIHandler(lua_State* inState, const char* inWhat)
 {
-    if (sRunningEvent != kUIHandlerName)
-        luaL_error(inState, "%s: only from a handler of ee.ui.on (a screen is the interface's, on its own thread)",
-                   inWhat);
+    // (the scenario editor's events are the interface's too: ee/EEModEvents.h)
+    if (sRunningEvent != kUIHandlerName && (sRunningEvent == NULL || !EEModIsEditorEvent(sRunningEvent)))
+        luaL_error(inState, "%s: only from a handler of ee.ui.on or of a scenario editor's event (a screen is the "
+                   "interface's, on its own thread)", inWhat);
 }
 
 void EEModCallUIHandler(const EEModUIHandler& inHandler, const EEModUIEventValue& inValue)
@@ -2615,11 +2621,26 @@ static int EEModScript_UIRange(lua_State* inState)
     return EEModUIAnswer(inState, EEModUIRange(theControl, (long)theMin, (long)theMax, (long)theValue, (long)theStep, theError), theError, "ee.ui.range", theControl);
 }
 
-// ee.ui.value("Slider"): a slider's value, nil when its form is not open
+// ee.ui.value("Slider"): a slider's value, nil when its form is not open. A control of the scenario editor's: a check
+// box's or a radio button's true / false, an edit box's text, a list's or a combo box's selected line from 0 (nil for
+// none), a slider's value; nil when the editor is not open
 static int EEModScript_UIValue(lua_State* inState)
 {
     const char* theControl = luaL_checkstring(inState, 1);
     EEModCheckUIHandler(inState, "ee.ui.value");
+    EEModUIEditorRead theRead;
+    EEModUIReadEditorControl(theControl, theRead);
+    if (theRead.mKind != EEModUIEditorRead::kNotEditor) {
+        if (theRead.mKind == EEModUIEditorRead::kYesNo)
+            lua_pushboolean(inState, theRead.mYes);
+        else if (theRead.mKind == EEModUIEditorRead::kText)
+            lua_pushlstring(inState, theRead.mText.data(), theRead.mText.size());
+        else if (theRead.mKind == EEModUIEditorRead::kWhole)
+            lua_pushinteger(inState, theRead.mWhole);
+        else
+            lua_pushnil(inState);
+        return 1;
+    }
     std::string theError;
     long theValue;
     if (!EEModUIValue(theControl, theValue, theError)) {
@@ -2810,6 +2831,195 @@ static int EEModScript_UIPlayer(lua_State* inState)
     return 1;
 }
 
+// ---- ee.ui and the scenario editor (ee/EEModUI.h, "the scenario editor"): declarations while the scripts first run
+
+// A number field of the block at inBlock -> inDefault when it is not there; a Lua error when it is not a number
+static float EEModUIEditorNumber(lua_State* inState, int inBlock, const char* inField, float inDefault,
+                                 const char* inWhat, const char* inName)
+{
+    float theValue = inDefault;
+    if (lua_getfield(inState, inBlock, inField) != LUA_TNIL) {
+        if (!lua_isnumber(inState, -1))
+            luaL_error(inState, "%s(\"%s\"): %s is a number", inWhat, inName, inField);
+        theValue = (float)lua_tonumber(inState, -1);
+    }
+    lua_pop(inState, 1);
+    return theValue;
+}
+
+// A string field of the block at inBlock -> "" when it is not there
+static std::string EEModUIEditorString(lua_State* inState, int inBlock, const char* inField, const char* inWhat,
+                                       const char* inName)
+{
+    std::string theValue;
+    if (lua_getfield(inState, inBlock, inField) != LUA_TNIL) {
+        if (lua_type(inState, -1) != LUA_TSTRING)
+            luaL_error(inState, "%s(\"%s\"): %s is a string", inWhat, inName, inField);
+        theValue = lua_tostring(inState, -1);
+    }
+    lua_pop(inState, 1);
+    return theValue;
+}
+
+// The tab of the block's field tab -> -1 when it is not there
+static long EEModUIEditorTab(lua_State* inState, int inBlock, const char* inWhat, const char* inName)
+{
+    const std::string theWord = EEModUIEditorString(inState, inBlock, "tab", inWhat, inName);
+    if (theWord.empty())
+        return -1;
+    const long theTab = EEModUIFindEditorTab(theWord);
+    if (theTab < 0)
+        luaL_error(inState, "%s(\"%s\"): tab is \"map\", \"elevation\", \"terrain\" or \"units\"", inWhat, inName);
+    return theTab;
+}
+
+// ee.ui.editor_row("Name", { tab = "terrain", height = 22, gap = 4 }): a row of the tab's band above its bottom
+// panel (height: the tab's font's + 4; gap 4), made in the mod's turn of the tab's made walk
+static int EEModScript_UIEditorRow(lua_State* inState)
+{
+    const char* theName = luaL_checkstring(inState, 1);
+    luaL_checktype(inState, 2, LUA_TTABLE);
+    EEModCheckFirstRun(inState, "ee.ui.editor_row");
+    EEModUIEditorRow theRow;
+    theRow.mModID = sRunningMod->mID;
+    theRow.mName = theName;
+    theRow.mTab = EEModUIEditorTab(inState, 2, "ee.ui.editor_row", theName);
+    theRow.mHeight = EEModUIEditorNumber(inState, 2, "height", 0.0f, "ee.ui.editor_row", theName);
+    theRow.mGap = EEModUIEditorNumber(inState, 2, "gap", 4.0f, "ee.ui.editor_row", theName);
+    if (theRow.mHeight < 0.0f || theRow.mGap < 0.0f)
+        return luaL_error(inState, "ee.ui.editor_row(\"%s\"): height and gap are 0 or more", theName);
+    std::string theError;
+    if (!EEModUIAddEditorRow(theRow, theError))
+        return luaL_error(inState, "ee.ui.editor_row(\"%s\"): %s", theName, theError.c_str());
+    return 0;
+}
+
+// ee.ui.editor_control("Name", { kind = "check_box", text = "key", width = 140, height = 18, row = "Row" }) or
+// { ..., beside = "units.unit_list", side = "top", gap = 2, along = 0 }: a control of the editor's look (kind
+// "button", "check_box", "edit_box", "label", "combo_box" with items = {"key", ...}), made by the editor in the mod's
+// turn of its tab's made walk (tab: the row's or the reference's, or tab = ...) and deleted by it
+static int EEModScript_UIEditorControl(lua_State* inState)
+{
+    static const char* const kWhat = "ee.ui.editor_control";
+    static const char* const kKinds[5] = {"button", "check_box", "edit_box", "label", "combo_box"};
+    const char* theName = luaL_checkstring(inState, 1);
+    luaL_checktype(inState, 2, LUA_TTABLE);
+    EEModCheckFirstRun(inState, kWhat);
+    EEModUIEditorControl theControl;
+    theControl.mModID = sRunningMod->mID;
+    theControl.mName = theName;
+    theControl.mKind = EEModUIEditorString(inState, 2, "kind", kWhat, theName);
+    bool theKnown = false;
+    for (long i = 0; i < 5; i++)
+        theKnown = theKnown || theControl.mKind == kKinds[i];
+    if (!theKnown)
+        return luaL_error(inState, "%s(\"%s\"): kind is \"button\", \"check_box\", \"edit_box\", \"label\" or "
+                          "\"combo_box\"", kWhat, theName);
+    theControl.mText = EEModUIEditorString(inState, 2, "text", kWhat, theName);
+    theControl.mRow = EEModUIEditorString(inState, 2, "row", kWhat, theName);
+    theControl.mBeside = EEModUIEditorString(inState, 2, "beside", kWhat, theName);
+    if (theControl.mRow.empty() == theControl.mBeside.empty())
+        return luaL_error(inState, "%s(\"%s\"): exactly one of row and beside", kWhat, theName);
+    if (!theControl.mBeside.empty()) {
+        if (!EEModUIFindSide(EEModUIEditorString(inState, 2, "side", kWhat, theName), theControl.mSide))
+            return luaL_error(inState, "%s(\"%s\"): side is \"left\", \"right\", \"top\" or \"bottom\"", kWhat,
+                              theName);
+    }
+    theControl.mTab = EEModUIEditorTab(inState, 2, kWhat, theName);
+    theControl.mWidth = EEModUIEditorNumber(inState, 2, "width", 0.0f, kWhat, theName);
+    theControl.mHeight = EEModUIEditorNumber(inState, 2, "height", 0.0f, kWhat, theName);
+    theControl.mGap = EEModUIEditorNumber(inState, 2, "gap", -1.0f, kWhat, theName);
+    theControl.mAlong = EEModUIEditorNumber(inState, 2, "along", 0.0f, kWhat, theName);
+    if (!(theControl.mWidth > 0.0f) || theControl.mHeight < 0.0f)
+        return luaL_error(inState, "%s(\"%s\"): width is above 0, height 0 or more", kWhat, theName);
+    if (lua_getfield(inState, 2, "items") != LUA_TNIL) {
+        if (!lua_istable(inState, -1))
+            return luaL_error(inState, "%s(\"%s\"): items is a list of string keys", kWhat, theName);
+        for (lua_Integer i = 1; lua_rawgeti(inState, -1, i) != LUA_TNIL; i++) {
+            if (lua_type(inState, -1) != LUA_TSTRING)
+                return luaL_error(inState, "%s(\"%s\"): items is a list of string keys", kWhat, theName);
+            theControl.mItems.push_back(lua_tostring(inState, -1));
+            lua_pop(inState, 1);
+        }
+        lua_pop(inState, 1);
+    }
+    lua_pop(inState, 1);
+    std::string theError;
+    if (!EEModUIAddEditorControl(theControl, theError))
+        return luaL_error(inState, "%s(\"%s\"): %s", kWhat, theName, theError.c_str());
+    return 0;
+}
+
+// ee.ui.editor_map_size("Name", { text = "key", width = 300, height = 300 }): a random map size after the game's six
+// in the map tab's list, which the game's generator makes width x height tiles (sides of 42 to 220)
+static int EEModScript_UIEditorMapSize(lua_State* inState)
+{
+    static const char* const kWhat = "ee.ui.editor_map_size";
+    const char* theName = luaL_checkstring(inState, 1);
+    luaL_checktype(inState, 2, LUA_TTABLE);
+    EEModCheckFirstRun(inState, kWhat);
+    EEModUIEditorMapSize theSize;
+    theSize.mModID = sRunningMod->mID;
+    theSize.mName = theName;
+    theSize.mText = EEModUIEditorString(inState, 2, "text", kWhat, theName);
+    const float theWidth = EEModUIEditorNumber(inState, 2, "width", 0.0f, kWhat, theName);
+    const float theHeight = EEModUIEditorNumber(inState, 2, "height", 0.0f, kWhat, theName);
+    if (theWidth < 42.0f || theWidth > 220.0f || theHeight < 42.0f || theHeight > 220.0f)
+        return luaL_error(inState, "%s(\"%s\"): width and height are 42 to 220 tiles (the game's generator)", kWhat,
+                          theName);
+    theSize.mWidth = (long)theWidth;
+    theSize.mHeight = (long)theHeight;
+    std::string theError;
+    if (!EEModUIAddEditorMapSize(theSize, theError))
+        return luaL_error(inState, "%s(\"%s\"): %s", kWhat, theName, theError.c_str());
+    return 0;
+}
+
+// ee.ui.editor_key("ctrl+f9", "press", function(key, what) end): a key of the scenario editor (what: "press" as it
+// goes down, "held" at each later pass while it is down, "release" as it comes up), bound in the mod's turn of
+// editor_made. Its handler runs as ee.ui.on's, never while a control has the keyboard
+static int EEModScript_UIEditorKey(lua_State* inState)
+{
+    const char* theWords = luaL_checkstring(inState, 1);
+    const char* theWhat = luaL_checkstring(inState, 2);
+    luaL_checktype(inState, 3, LUA_TFUNCTION);
+    EEModCheckFirstRun(inState, "ee.ui.editor_key");
+    EEModUIEditorKey theKey;
+    std::string theError;
+    if (!EEModUIFindKey(theWords, theKey.mKey, theKey.mModifiers, theError))
+        return luaL_error(inState, "ee.ui.editor_key(\"%s\"): %s", theWords, theError.c_str());
+    theKey.mHandler.mModID = sRunningMod->mID;
+    theKey.mHandler.mState = inState;
+    theKey.mHandler.mTarget = theWords;
+    theKey.mHandler.mWhat = theWhat;
+    theKey.mHandler.mIsForm = false;
+    theKey.mHandler.mTrigger = 0;
+    lua_pushvalue(inState, 3);
+    theKey.mHandler.mReference = luaL_ref(inState, LUA_REGISTRYINDEX);
+    if (!EEModUIAddEditorKey(theKey, theError))
+        return luaL_error(inState, "ee.ui.editor_key(\"%s\", \"%s\"): %s", theWords, theWhat, theError.c_str());
+    return 0;
+}
+
+// ee.ui.refill("units.unit_list"): the list filled again, asking editor_unit_listed -> true; false when the editor is
+// not open
+static int EEModScript_UIRefill(lua_State* inState)
+{
+    const char* theList = luaL_checkstring(inState, 1);
+    EEModCheckUIHandler(inState, "ee.ui.refill");
+    std::string theError;
+    return EEModUIAnswer(inState, EEModUIRefill(theList, theError), theError, "ee.ui.refill", theList);
+}
+
+// ee.ui.create_map(): the Create Map this mod held back (editor_create_map) let go: the mods after it are asked, and
+// the map made when none holds it -> true; false when the editor is not open or the mod holds none
+static int EEModScript_UICreateMap(lua_State* inState)
+{
+    EEModCheckUIHandler(inState, "ee.ui.create_map");
+    std::string theError;
+    return EEModUIAnswer(inState, EEModUICreateMap(theError), theError, "ee.ui.create_map", "");
+}
+
 static const luaL_Reg kUIFunctions[] = {
     {"form", EEModScript_UIForm},
     {"control", EEModScript_UIControl},
@@ -2836,6 +3046,12 @@ static const luaL_Reg kUIFunctions[] = {
     {"send", EEModScript_UISend},
     {"show_item", EEModScript_UIShowItem},
     {"player", EEModScript_UIPlayer},
+    {"editor_row", EEModScript_UIEditorRow},
+    {"editor_control", EEModScript_UIEditorControl},
+    {"editor_map_size", EEModScript_UIEditorMapSize},
+    {"editor_key", EEModScript_UIEditorKey},
+    {"refill", EEModScript_UIRefill},
+    {"create_map", EEModScript_UICreateMap},
     {NULL, NULL}};
 
 // ---- the saved property store: ee.properties (ee/EEModProperties.h)

@@ -36,6 +36,14 @@
 //     (mKeepSavedState, ee/EEModSavedState.h). Its overrides of the game's marked functions
 //     are no call: the module defines them, its build lists them, and the game sets them once EEModMain succeeded
 //     (ee/EEModOverride.h).
+//   - The scenario editor's controls, band rows, map sizes and keys of a mod (ee/EEModUI.h, "the scenario editor")
+//     are not registrations: they are made by the module's handlers of the editor's made events each time the editor
+//     opens (EEUIFScenarioEditor::AddBandRow, AddModControl, AddBeside, AddTriggerEvent, AddModHotKey;
+//     EEUIFSEMap::AddModMapSize), and refused and logged at any other time; its closed events delete what the module
+//     made itself, which the editor took from the form first. Asked at any time: EEUIFScenarioEditor::NewControlID,
+//     FindModControl, FindBandRow, and EEModResumeEditorCreateMap (ee/EEModEvents.h). Each of these that takes an
+//     EEMod takes the module's own, the one its EEModMain was given (kept for its handlers, as for the host's calls).
+//     An example: ee/EEModEvents.h, the scenario editor's events.
 //   - Every one of these registrations is made only from EEModMain, on the game's main thread as the mods start: one
 //     asked at any other time (from a handler, from a thread of the module's) is refused and logged, as the game's
 //     other threads read what was registered without a lock, and the game would change on one machine's schedule.

@@ -13,6 +13,7 @@
 
 class EEUnit;
 class EEUIFScenarioEditor;
+class UIControl;
 class EEUIFSELBUnitList;
 class EEUIFSELBCargoList;
 class EEUIFSEBUnitType;
@@ -67,6 +68,14 @@ public:
     // 0x19c535: refreshes the tab after the selection changed (the lasso/click actions) (provisional name)
     void UpdateSelection();
     void RefreshUnitList();                 // 0x19c64b (the unit classes for the mode, sort and layer)
+    // DEVIATION: ours. The unit list filled again though nothing the game knows changed (a mod's answers to
+    // editor_unit_listed did): as the game's refresh does, it cancels a wall or gate being placed, clears the ghosts and
+    // selects the first line, which starts placing it. Refused (false, logged) from a handler of editor_unit_listed
+    bool RefillUnitList();
+    // DEVIATION: ours. The tab's control of a role name of the editor's ("unit_list": EEUIFScenarioEditor::
+    // GetRoleControl's "units.unit_list") -> NULL for none; outMovesBottom: whether the game moves its bottom side
+    UIControl* GetRoleControl(const char* inRole, bool* outMovesBottom = NULL) const;
+    static bool GetIsRoleName(const char* inRole);
 
     GERhombus mRhombus;                     // +0x04
     EESEUIBuildWall mBuildWall;             // +0x1c

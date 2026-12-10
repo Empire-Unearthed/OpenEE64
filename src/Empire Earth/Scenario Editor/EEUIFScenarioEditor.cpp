@@ -135,6 +135,15 @@
 #include "ee/EESEEHideUI.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEModEvents.h"     // DEVIATION: ours (the editor events, the mods' means on the editor)
+#include "ee/EEModManager.h"
+#include "ee/EEModUI.h"
+#include "ee/EEUIFSEPaint.h"
+#include "ee/EEUIFSEBrushGroup.h"
+#include "ee/EESEAPaint.h"
+#include "ee/EEUIFSEMap.h"
+#include "ee/EEUIFSEElevation.h"
+#include "ee/EEUIFSETerrain.h"
 extern char gEmptyString[];                 // 0x4e5b98 (pooled "")
 extern unsigned long& gTexturePixelDepth;    // 0x5308b4
 extern GEFont* gU531930;                    // 0x531930 (Empire Earth.cpp's fonts)
@@ -516,6 +525,28 @@ EEUIFScenarioEditor::EEUIFScenarioEditor(UIManager* inManager)
     this->mC1A0.SetPointsAndMax(gWorldTable.GetLongValue(76));
     gResource->GetString(IDS_SE_MAP_NONE, theText);
     this->SetMusicFileName(theText);
+    // (the mods' made moments, after every control of the editor's own: those keep their indices, anchors and order)
+    const bool theDeclared = EEModUIHasEditorDeclarations();
+    EEUIFScenarioEditor::sModMoment = kSEModMomentTabs;
+    // DEVIATION: the hook editor_map_made (ee/EEModEvents.h)
+    if (gModHandlers[kModEventEditorMapMade] != NULL || theDeclared)
+        EEModAnnounceEditorMapMade(static_cast<EEUIFSEMap*>(this->mTabGroups[kEditorTabMap]), this, theIndex);
+    // DEVIATION: the hook editor_elevation_made (ee/EEModEvents.h)
+    if (gModHandlers[kModEventEditorElevationMade] != NULL || theDeclared)
+        EEModAnnounceEditorElevationMade(static_cast<EEUIFSEElevation*>(this->mTabGroups[kEditorTabElevation]), this,
+                                         theIndex);
+    // DEVIATION: the hook editor_terrain_made (ee/EEModEvents.h)
+    if (gModHandlers[kModEventEditorTerrainMade] != NULL || theDeclared)
+        EEModAnnounceEditorTerrainMade(static_cast<EEUIFSETerrain*>(this->mTabGroups[kEditorTabTerrain]), this,
+                                       theIndex);
+    // DEVIATION: the hook editor_units_made (ee/EEModEvents.h)
+    if (gModHandlers[kModEventEditorUnitsMade] != NULL || theDeclared)
+        EEModAnnounceEditorUnitsMade(this->GetUnitScreen(), this, theIndex);
+    EEUIFScenarioEditor::sModMoment = kSEModMomentKeys;
+    // DEVIATION: the hook editor_made (ee/EEModEvents.h)
+    if (gModHandlers[kModEventEditorMade] != NULL || theDeclared)
+        EEModAnnounceEditorMade(this, theIndex);
+    EEUIFScenarioEditor::sModMoment = kSEModMomentNone;
 }
 #endif   // EE_AOC
 
@@ -664,6 +695,22 @@ EEUIEGrabScroll::~EEUIEGrabScroll()
 // Destroys the editor form, releasing its events, textures and edge scroll and deleting its tabs and controls
 EEUIFScenarioEditor::~EEUIFScenarioEditor()
 {
+    // (the mods' closed moments, before anything of the editor's is let go: units first, so that a mod's control beside
+    // another mod's goes first)
+    const bool theDeclared = EEModUIHasEditorDeclarations();
+    // DEVIATION: the hook editor_units_closed (ee/EEModEvents.h)
+    if (gModHandlers[kModEventEditorUnitsClosed] != NULL || theDeclared)
+        EEModAnnounceEditorUnitsClosed(this->GetUnitScreen(), this);
+    // DEVIATION: the hook editor_terrain_closed (ee/EEModEvents.h)
+    if (gModHandlers[kModEventEditorTerrainClosed] != NULL || theDeclared)
+        EEModAnnounceEditorTerrainClosed(static_cast<EEUIFSETerrain*>(this->mTabGroups[kEditorTabTerrain]), this);
+    // DEVIATION: the hook editor_elevation_closed (ee/EEModEvents.h)
+    if (gModHandlers[kModEventEditorElevationClosed] != NULL || theDeclared)
+        EEModAnnounceEditorElevationClosed(static_cast<EEUIFSEElevation*>(this->mTabGroups[kEditorTabElevation]),
+                                           this);
+    // DEVIATION: the hook editor_map_closed (ee/EEModEvents.h); it lets go a Create Map a mod holds back too
+    if (gModHandlers[kModEventEditorMapClosed] != NULL || gModHandlers[kModEventEditorCreateMap] != NULL || theDeclared)
+        EEModAnnounceEditorMapClosed(static_cast<EEUIFSEMap*>(this->mTabGroups[kEditorTabMap]), this);
     this->mWheelZoomEvent->Dereference();
     this->mRevolveCameraEvent->Dereference();
     this->mRotateCameraEvent->Dereference();
@@ -1254,8 +1301,10 @@ long EEUIFScenarioEditor::DrawBackground(const GERectangle& inRectangle)
     if (sEditorTabs[this->mCurrentTab].mFullView) {
         theResult = this->mFullBackground->DrawBackground(inRectangle);
     } else {
-        if (theDesign.And(this->mR1F0, theClip))
-            this->DrawPanel(this->mR1F0);
+        // DEVIATION: the mods' band: the bottom panel grows up by the current tab's (GetPanelRectangle)
+        const GERectangle thePanel = this->GetPanelRectangle();
+        if (theDesign.And(thePanel, theClip))
+            this->DrawPanel(thePanel);
     }
     UIAnchor::BeginMapping(this, kAnchorLeft | kAnchorBottom);
     this->mTabGroups[sEditorTabs[this->mCurrentTab].mGroup]->Draw(theDesign);
@@ -1603,7 +1652,8 @@ bool EEUIFScenarioEditor::GetIsOverPanel(const GE2DPoint& inLocation) const
         return true;
     // the panels are held bottom left; the bottom panel and the trigger tab's run across the window (DrawPanel)
     GE2DPoint thePoint = UIAnchor::MapToDesign(this, kAnchorLeft | kAnchorBottom, inLocation);
-    if (thePoint.GetY() >= this->mR1F0.GetTop() && thePoint.GetY() <= this->mR1F0.GetBottom())
+    // (the mods' band is the panel's: GetPanelRectangle)
+    if (thePoint.GetY() >= this->GetPanelRectangle().GetTop() && thePoint.GetY() <= this->mR1F0.GetBottom())
         return true;
     if (this->mCurrentTab == kEditorTabUnits)   // the unit tab's pane: from the window's top down to the bottom panel
         return thePoint.GetX() <= 224.0f;
@@ -1697,4 +1747,589 @@ EESEEQuickSave::~EESEEQuickSave()
 // (no address of its own: folded into the shared `ret` body of EEE2DMarchingIcons::PrepareQueue)
 void EEUIFScenarioEditor::FnE123D()
 {
+}
+
+// ---- DEVIATION: not in the original. The mods' means on the scenario editor (EEUIFScenarioEditor.h: the band, a mod's
+// controls and names, places beside a control, keys and control events; ee/EEModEvents.h, the editor events)
+
+#include <string.h>
+#include "platform/PlatString.h"
+#include "ee/EEUIFSEESElevation.h"
+#include "ee/EEUIFileComboBox.h"
+#include "ee/EEUIFSEUndo.h"
+#include "ee/EEUIFSERedo.h"
+#include "lle/UIBitmap.h"
+
+long EEUIFScenarioEditor::sModMoment = kSEModMomentNone;
+
+// The tabs' words, by kEditorTab* (the three without the bottom panel have none: they take no mod controls)
+static const char* const kSETabWords[kEditorBandTabCount] = {"map", "elevation", "terrain", "units"};
+
+// The editor's own controls a mod may name, by role (the names mods use, not the members': a member renamed changes
+// the line, never the name). The unit tab's are its own (EESEUnit::GetRoleControl: its classes are its unit's)
+struct EESERoleControl {
+    const char* mName;
+    UIControl* (*mFind)(const EEUIFScenarioEditor* inEditor);
+};
+
+static EEUIFSEMap* EESEMapTab(const EEUIFScenarioEditor* inEditor)
+{
+    return static_cast<EEUIFSEMap*>(inEditor->mTabGroups[kEditorTabMap]);
+}
+
+static EEUIFSEElevation* EESEElevationTab(const EEUIFScenarioEditor* inEditor)
+{
+    return static_cast<EEUIFSEElevation*>(inEditor->mTabGroups[kEditorTabElevation]);
+}
+
+static EEUIFSETerrain* EESETerrainTab(const EEUIFScenarioEditor* inEditor)
+{
+    return static_cast<EEUIFSETerrain*>(inEditor->mTabGroups[kEditorTabTerrain]);
+}
+
+#define EESE_ROLE(name, expression) \
+    {name, [](const EEUIFScenarioEditor* inEditor) -> UIControl* { return expression; }}
+
+static const EESERoleControl kSERoleControls[] = {
+    EESE_ROLE("editor.mini_map", inEditor->mMiniMap),
+    EESE_ROLE("editor.player_list", inEditor->mPlayerComboBox),
+    EESE_ROLE("editor.undo_button", inEditor->mUndoButton),
+    EESE_ROLE("editor.redo_button", inEditor->mRedoButton),
+    EESE_ROLE("editor.load_button", inEditor->mLoadButton),
+    EESE_ROLE("editor.test_button", inEditor->mTestButton),
+    EESE_ROLE("editor.save_button", inEditor->mSaveButton),
+    EESE_ROLE("editor.exit_button", inEditor->mExitButton),
+    EESE_ROLE("editor.quick_save_button", inEditor->mQuickSaveButton),
+    EESE_ROLE("editor.quick_load_button", inEditor->mQuickLoadButton),
+    EESE_ROLE("editor.civ_builder_button", inEditor->mCivBuilderButton),
+    EESE_ROLE("editor.map_tab", inEditor->mTabButtons[kEditorTabMap]),
+    EESE_ROLE("editor.elevation_tab", inEditor->mTabButtons[kEditorTabElevation]),
+    EESE_ROLE("editor.terrain_tab", inEditor->mTabButtons[kEditorTabTerrain]),
+    EESE_ROLE("editor.units_tab", inEditor->mTabButtons[kEditorTabUnits]),
+    EESE_ROLE("editor.triggers_tab", inEditor->mTabButtons[kEditorTabTriggers]),
+    EESE_ROLE("editor.players_tab", inEditor->mTabButtons[kEditorTabPlayers]),
+    EESE_ROLE("editor.instructions_tab", inEditor->mTabButtons[kEditorTabInstructions]),
+    EESE_ROLE("map.create_map_button", EESEMapTab(inEditor)->mCreateMap),
+    EESE_ROLE("map.blank_map", EESEMapTab(inEditor)->mMap[0]),
+    EESE_ROLE("map.random_map", EESEMapTab(inEditor)->mMap[1]),
+    EESE_ROLE("map.seeded_map", EESEMapTab(inEditor)->mMap[2]),
+    EESE_ROLE("map.width", EESEMapTab(inEditor)->mWidth),
+    EESE_ROLE("map.width_label", EESEMapTab(inEditor)->mWidthLabel),
+    EESE_ROLE("map.height", EESEMapTab(inEditor)->mHeight),
+    EESE_ROLE("map.height_label", EESEMapTab(inEditor)->mHeightLabel),
+    EESE_ROLE("map.default_terrain", EESEMapTab(inEditor)->mDefaultTerrain),
+    EESE_ROLE("map.default_terrain_label", EESEMapTab(inEditor)->mDefaultTerrainLabel),
+    EESE_ROLE("map.map_size", EESEMapTab(inEditor)->mRandomMapSize),
+    EESE_ROLE("map.map_size_label", EESEMapTab(inEditor)->mRandomMapSizeLabel),
+    EESE_ROLE("map.map_style", EESEMapTab(inEditor)->mMapStyle),
+    EESE_ROLE("map.map_style_label", EESEMapTab(inEditor)->mMapStyleLabel),
+    EESE_ROLE("map.seed", EESEMapTab(inEditor)->mSeedEditBox),
+    EESE_ROLE("map.seed_label", EESEMapTab(inEditor)->mSeedLabel),
+    EESE_ROLE("map.elevation_file", EESEMapTab(inEditor)->mElevationFile),
+    EESE_ROLE("map.elevation_file_label", EESEMapTab(inEditor)->mElevationFileLabel),
+    EESE_ROLE("map.land_height", EESEMapTab(inEditor)->mLandHeight),
+    EESE_ROLE("map.land_height_label", EESEMapTab(inEditor)->mLandHeightLabel),
+    EESE_ROLE("map.water_cutoff", EESEMapTab(inEditor)->mWaterCutoff),
+    EESE_ROLE("map.water_cutoff_label", EESEMapTab(inEditor)->mWaterCutoffLabel),
+    EESE_ROLE("map.land_cutoff", EESEMapTab(inEditor)->mLandCutoff),
+    EESE_ROLE("map.land_cutoff_label", EESEMapTab(inEditor)->mLandCutoffLabel),
+    EESE_ROLE("map.water_depth", EESEMapTab(inEditor)->mWaterDepth),
+    EESE_ROLE("map.water_depth_label", EESEMapTab(inEditor)->mWaterDepthLabel),
+    EESE_ROLE("elevation.raise_button", EESEElevationTab(inEditor)->mRaiseButton),
+    EESE_ROLE("elevation.lower_button", EESEElevationTab(inEditor)->mLowerButton),
+    EESE_ROLE("elevation.level_button", EESEElevationTab(inEditor)->mLevelButton),
+    EESE_ROLE("elevation.elevation_title", EESEElevationTab(inEditor)->mElevationTitle),
+    EESE_ROLE("elevation.strength_title", EESEElevationTab(inEditor)->mStrengthTitle),
+    EESE_ROLE("elevation.strength_label", EESEElevationTab(inEditor)->mStrengthLabel),
+    EESE_ROLE("elevation.elevation_slider", EESEElevationTab(inEditor)->mElevationSlider),
+    EESE_ROLE("elevation.strength_slider", EESEElevationTab(inEditor)->mStrengthSlider),
+    EESE_ROLE("terrain.terrain_button", EESETerrainTab(inEditor)->mTerrainButton),
+    EESE_ROLE("terrain.mountains_button", EESETerrainTab(inEditor)->mMountainsButton),
+    EESE_ROLE("terrain.type_list", EESETerrainTab(inEditor)->mTerrainType),
+    EESE_ROLE("terrain.type_label", EESETerrainTab(inEditor)->mTerrainTypeLabel),
+    EESE_ROLE("terrain.color_list", EESETerrainTab(inEditor)->mTerrainColorType),
+    EESE_ROLE("terrain.color_label", EESETerrainTab(inEditor)->mTerrainColorTypeLabel),
+    EESE_ROLE("terrain.bitmap", EESETerrainTab(inEditor)->mBitmap),
+};
+
+#undef EESE_ROLE
+
+UIControl* EEUIFScenarioEditor::GetRoleControl(const char* inName, bool* outMovesBottom) const
+{
+    if (outMovesBottom != NULL)
+        *outMovesBottom = false;
+    if (inName == NULL)
+        return NULL;
+    if (strncmp(inName, "units.", 6) == 0)
+        return this->GetUnitScreen() != NULL ? this->GetUnitScreen()->GetRoleControl(inName + 6, outMovesBottom)
+                                             : NULL;
+    for (size_t i = 0; i < sizeof(kSERoleControls) / sizeof(kSERoleControls[0]); i++)
+        if (strcmp(inName, kSERoleControls[i].mName) == 0) {
+            // (the tab groups exist from the constructor's CreatePanels on: before it there is no editor to ask)
+            if (strncmp(inName, "editor.", 7) != 0 && this->mTabGroups.size() < (size_t)kEditorTabCount)
+                return NULL;
+            return kSERoleControls[i].mFind(this);
+        }
+    return NULL;
+}
+
+bool EEUIFScenarioEditor::GetIsRoleName(const char* inName)
+{
+    if (inName == NULL)
+        return false;
+    if (strncmp(inName, "units.", 6) == 0)
+        return EESEUnit::GetIsRoleName(inName + 6);
+    for (size_t i = 0; i < sizeof(kSERoleControls) / sizeof(kSERoleControls[0]); i++)
+        if (strcmp(inName, kSERoleControls[i].mName) == 0)
+            return true;
+    return false;
+}
+
+long EEUIFScenarioEditor::GetTabByName(const char* inName)
+{
+    if (inName != NULL)
+        for (long i = 0; i < kEditorBandTabCount; i++)
+            if (strcmp(inName, kSETabWords[i]) == 0)
+                return i;
+    return -1;
+}
+
+long EEUIFScenarioEditor::GetTabEntityGroup(long inTab) const
+{
+    return inTab >= 0 && inTab < kEditorTabCount ? sEditorTabs[inTab].mFlag : 0;
+}
+
+GEFont* EEUIFScenarioEditor::GetTabFont(long inTab) const
+{
+    // (as CreateTabGroup gives the tabs theirs)
+    return inTab == kEditorTabMap || inTab == kEditorTabElevation || inTab == kEditorTabTerrain ? gU531930 : gU531938;
+}
+
+unsigned long EEUIFScenarioEditor::NewControlID()
+{
+    if (this->mNextModControlID >= kSEModControlIDEnd) {
+        gModManager.Log("the scenario editor: the mods' control ids (%#x to %#x) are spent", kSEModControlIDFirst,
+                        kSEModControlIDEnd);
+        return kSEModControlIDEnd;
+    }
+    return this->mNextModControlID++;
+}
+
+// Whether the editor gives rows, places and controls now (the tabs' made moments), logging why not
+static bool EESEIsTabsMoment(long inMoment, const char* inWhat)
+{
+    if (inMoment == kSEModMomentTabs)
+        return true;
+    gModManager.Log("the scenario editor: %s refused: only in the tabs' made events (editor_map_made .. "
+                    "editor_units_made)", inWhat);
+    return false;
+}
+
+// Whether inName is a name a mod may give: not empty, no ':' (that names another mod's)
+static bool EESEIsModName(const char* inName)
+{
+    return inName != NULL && inName[0] != '\0' && strchr(inName, ':') == NULL;
+}
+
+// The registry's line of a mod's name -> -1 for none. inRows: rows (of the tab inTab), else controls
+static long EESEFindName(const std::vector<EESEModName>& inNames, const std::string& inModID, const std::string& inName,
+                         bool inRows, long inTab)
+{
+    for (size_t i = 0; i < inNames.size(); i++) {
+        const EESEModName& theName = inNames[i];
+        if (PlatStrICmp(theName.mModID.c_str(), inModID.c_str()) != 0 || theName.mName != inName)
+            continue;
+        if (inRows ? (theName.mControl == NULL && theName.mTab == inTab) : theName.mControl != NULL)
+            return (long)i;
+    }
+    return -1;
+}
+
+// Whether a name is the mod's already (a row's or a control's: one name space)
+static bool EESEIsNameTaken(const std::vector<EESEModName>& inNames, const EEMod& inMod, const char* inName)
+{
+    for (size_t i = 0; i < inNames.size(); i++)
+        if (PlatStrICmp(inNames[i].mModID.c_str(), inMod.mID.c_str()) == 0 && inNames[i].mName == inName)
+            return true;
+    return false;
+}
+
+// A name as a mod writes it -> the mod it is of ("modid:Name": a mod loaded before inMod; else inMod) and the name
+static bool EESESplitName(const EEMod& inMod, const char* inName, std::string& outModID, std::string& outName)
+{
+    if (inName == NULL)
+        return false;
+    const char* theColon = strchr(inName, ':');
+    if (theColon == NULL) {
+        outModID = inMod.mID;
+        outName = inName;
+        return true;
+    }
+    outModID.assign(inName, theColon - inName);
+    outName = theColon + 1;
+    // (another mod's things exist by inMod's turn only when it is loaded before)
+    return PlatStrICmp(outModID.c_str(), inMod.mID.c_str()) == 0 || gModManager.IsActiveBefore(outModID, inMod);
+}
+
+bool EEUIFScenarioEditor::AddModControl(const EEMod& inMod, const char* inName, UIControl* inControl, long inTab,
+                                        bool inIsDeletedByEditor)
+{
+    if (!EESEIsTabsMoment(EEUIFScenarioEditor::sModMoment, "a control"))
+        return false;
+    if (inControl == NULL || inTab < 0 || inTab >= kEditorBandTabCount) {
+        gModManager.Log("%s: the scenario editor: a control refused: none, or a tab without the bottom panel (%ld)",
+                        inMod.mID.c_str(), inTab);
+        return false;
+    }
+    if (!EESEIsModName(inName) || EESEIsNameTaken(this->mModNames, inMod, inName)) {
+        gModManager.Log("%s: the scenario editor: the control \"%s\" refused: a name of the mod's already, or no name "
+                        "(none empty, none with ':')", inMod.mID.c_str(), inName != NULL ? inName : "");
+        return false;
+    }
+    // (UIForm::AddControl writes the control's slot unchecked)
+    if (inControl->GetIndex() >= this->GetControlCount()) {
+        gModManager.Log("%s: the scenario editor: the control \"%s\" refused: its index %lu is past the form's %lu "
+                        "slots", inMod.mID.c_str(), inName, inControl->GetIndex(), this->GetControlCount());
+        return false;
+    }
+    this->AddControl(inControl, this->GetTabEntityGroup(inTab));
+    // (held bottom left as the tab's controls are, unless it was placed already: beside a control, it holds the
+    // reference's anchor)
+    if (inControl->GetMapAnchor() == kAnchorCenter)
+        inControl->SetMapAnchor(kAnchorLeft | kAnchorBottom);
+    EESEModName theName;
+    theName.mModID = inMod.mID;
+    theName.mName = inName;
+    theName.mTab = inTab;
+    theName.mRow = kSENoBandRow;
+    theName.mControl = inControl;
+    theName.mIsDeletedByEditor = inIsDeletedByEditor;
+    this->mModNames.push_back(theName);
+    return true;
+}
+
+UIControl* EEUIFScenarioEditor::FindModControl(const EEMod& inMod, const char* inName) const
+{
+    std::string theModID, theName;
+    if (!EESESplitName(inMod, inName, theModID, theName))
+        return NULL;
+    long theLine = EESEFindName(this->mModNames, theModID, theName, false, -1);
+    if (theLine >= 0)
+        return this->mModNames[theLine].mControl;
+    return strchr(inName, ':') == NULL ? this->GetRoleControl(inName) : NULL;
+}
+
+unsigned long EEUIFScenarioEditor::AddBandRow(const EEMod& inMod, const char* inName, long inTab, float inHeight,
+                                              float inGap)
+{
+    if (!EESEIsTabsMoment(EEUIFScenarioEditor::sModMoment, "a row"))
+        return kSENoBandRow;
+    if (inTab < 0 || inTab >= kEditorBandTabCount || !(inHeight > 0.0f) || inGap < 0.0f || !EESEIsModName(inName)
+        || EESEIsNameTaken(this->mModNames, inMod, inName)) {
+        gModManager.Log("%s: the scenario editor: the row \"%s\" refused: a tab without the bottom panel (%ld), a "
+                        "height not above 0 (%g), a gap below 0 (%g), or a name of the mod's already or none",
+                        inMod.mID.c_str(), inName != NULL ? inName : "", inTab, inHeight, inGap);
+        return kSENoBandRow;
+    }
+    EESEModName theName;
+    theName.mModID = inMod.mID;
+    theName.mName = inName;
+    theName.mTab = inTab;
+    theName.mRow = this->mPanelBands[inTab].AddRow(inHeight, inGap);
+    theName.mControl = NULL;
+    theName.mIsDeletedByEditor = false;
+    this->mModNames.push_back(theName);
+    return theName.mRow;
+}
+
+unsigned long EEUIFScenarioEditor::FindBandRow(const EEMod& inMod, const char* inName, long inTab) const
+{
+    std::string theModID, theName;
+    if (!EESESplitName(inMod, inName, theModID, theName))
+        return kSENoBandRow;
+    long theLine = EESEFindName(this->mModNames, theModID, theName, true, inTab);
+    return theLine >= 0 ? this->mModNames[theLine].mRow : kSENoBandRow;
+}
+
+GERectangle EEUIFScenarioEditor::GetBandRow(long inTab, unsigned long inRow) const
+{
+    float theTop = 0.0f;
+    float theBottom = 0.0f;
+    if (inTab >= 0 && inTab < kEditorBandTabCount && inRow < this->mPanelBands[inTab].GetRowCount())
+        this->mPanelBands[inTab].GetRow(inRow, this->mR1F0.GetTop(), theTop, theBottom);
+    return GERectangle(this->mR1F0.GetLeft() + 5.0f, theTop, this->mR1F0.GetRight() - 4.0f, theBottom);
+}
+
+bool EEUIFScenarioEditor::FlowInBandRow(long inTab, unsigned long inRow, UIControl* ioControl, float inGap)
+{
+    if (!EESEIsTabsMoment(EEUIFScenarioEditor::sModMoment, "a place in a row"))
+        return false;
+    if (ioControl == NULL || inTab < 0 || inTab >= kEditorBandTabCount) {
+        gModManager.Log("the scenario editor: a place in a row refused: no control, or a tab without the bottom "
+                        "panel (%ld)", inTab);
+        return false;
+    }
+    const GERectangle theOwn = ioControl->GetRectangle();
+    if (!(inGap >= 0.0f) || !(theOwn.GetWidth() > 0.0f)) {
+        gModManager.Log("the scenario editor: a place in a row refused: a gap below 0 (%g), or a control not above 0 "
+                        "wide (%g)", inGap, theOwn.GetWidth());
+        return false;
+    }
+    const GERectangle theRow = this->GetBandRow(inTab, 0);
+    float theLeft;
+    unsigned long theTaken = this->mPanelBands[inTab].TakePlace(inRow, theOwn.GetWidth(), inGap, theRow.GetLeft(),
+                                                                theRow.GetRight(), theLeft);
+    if (theTaken == kSENoBandRow) {
+        gModManager.Log("the scenario editor: a place in a row refused: no row %lu on the tab %ld, or a control "
+                        "%g wide, wider than a row", inRow, inTab, theOwn.GetWidth());
+        return false;
+    }
+    const GERectangle theIn = this->GetBandRow(inTab, theTaken);
+    ioControl->SetLocation(GE2DPoint(theLeft, theIn.GetTop() + (theIn.GetHeight() - theOwn.GetHeight()) * 0.5f));
+    ioControl->SetMapAnchor(kAnchorLeft | kAnchorBottom);
+    return true;
+}
+
+float EEUIFScenarioEditor::GetBandHeight(long inTab) const
+{
+    return inTab >= 0 && inTab < kEditorBandTabCount ? this->mPanelBands[inTab].GetHeight() : 0.0f;
+}
+
+GERectangle EEUIFScenarioEditor::GetPanelRectangle() const
+{
+    return GERectangle(this->mR1F0.GetLeft(), this->mR1F0.GetTop() - this->GetBandHeight(this->mCurrentTab),
+                       this->mR1F0.GetRight(), this->mR1F0.GetBottom());
+}
+
+bool EEUIFScenarioEditor::AddBeside(UIControl* ioControl, const UIControl* inReference, unsigned long inSide,
+                                    float inGap, float inAlong)
+{
+    if (!EESEIsTabsMoment(EEUIFScenarioEditor::sModMoment, "a place beside a control"))
+        return false;
+    if (inReference == NULL || ioControl == NULL
+        || (inSide != kAnchorLeft && inSide != kAnchorRight && inSide != kAnchorTop && inSide != kAnchorBottom)) {
+        gModManager.Log("the scenario editor: a place beside a control refused: no control, no reference, or no "
+                        "side (%lu)", inSide);
+        return false;
+    }
+    // (a side the game moves: the unit list's bottom, EESEUnit::LayOutPane)
+    bool theMovesBottom = false;
+    if (inSide == kAnchorBottom && this->GetUnitScreen() != NULL
+        && this->GetUnitScreen()->GetRoleControl("unit_list", &theMovesBottom) == inReference && theMovesBottom) {
+        gModManager.Log("the scenario editor: a place below units.unit_list refused: the game moves that side");
+        return false;
+    }
+    UIAnchor::PlaceBeside(ioControl, inReference, inSide, inGap, inAlong);
+    // (past the controls placed beside the same side before: they stack outward)
+    const GERectangle& theReference = inReference->GetRectangle();
+    EESEBeside* theBeside = NULL;
+    for (size_t i = 0; i < this->mBesides.size(); i++)
+        if (this->mBesides[i].mReference == inReference && this->mBesides[i].mSide == inSide)
+            theBeside = &this->mBesides[i];
+    if (theBeside != NULL) {
+        const GERectangle& theOwn = ioControl->GetRectangle();
+        float theX = theOwn.GetLeft();
+        float theY = theOwn.GetTop();
+        if (inSide == kAnchorLeft)
+            theX += theBeside->mEdge - theReference.GetLeft();
+        else if (inSide == kAnchorRight)
+            theX += theBeside->mEdge - theReference.GetRight();
+        else if (inSide == kAnchorTop)
+            theY += theBeside->mEdge - theReference.GetTop();
+        else
+            theY += theBeside->mEdge - theReference.GetBottom();
+        ioControl->SetLocation(GE2DPoint(theX, theY));
+    } else {
+        EESEBeside theNew;
+        theNew.mReference = inReference;
+        theNew.mSide = inSide;
+        theNew.mEdge = 0.0f;
+        this->mBesides.push_back(theNew);
+        theBeside = &this->mBesides.back();
+    }
+    const GERectangle& thePlaced = ioControl->GetRectangle();
+    theBeside->mEdge = inSide == kAnchorLeft ? thePlaced.GetLeft()
+                       : inSide == kAnchorRight ? thePlaced.GetRight()
+                       : inSide == kAnchorTop ? thePlaced.GetTop()
+                       : thePlaced.GetBottom();
+    return true;
+}
+
+bool EEUIFScenarioEditor::AddTriggerEvent(UIControl* ioControl, unsigned long inTrigger, UIEvent* inEvent)
+{
+    if (inEvent == NULL)
+        return false;
+    if (EEUIFScenarioEditor::sModMoment != kSEModMomentKeys || ioControl == NULL) {
+        gModManager.Log("the scenario editor: a control event refused: no control, or not in editor_made");
+        inEvent->Dereference();
+        return false;
+    }
+    UIEvent* theFirst = ioControl->GetTriggerEvent(inTrigger);
+    if (theFirst != NULL)
+        theFirst->Reference();
+    UIEvent* theChain = new EESEEChain(theFirst, inEvent);
+    ioControl->SetTriggerEvent(inTrigger, theChain);
+    theChain->Dereference();
+    return true;
+}
+
+bool EEUIFScenarioEditor::AddModHotKey(unsigned long inKey, unsigned long inModifier1, unsigned long inModifier2,
+                                       unsigned long inModifier3, UIEvent* inJustPressed, UIEvent* inPressed,
+                                       UIEvent* inJustUnpressed)
+{
+    UIEvent* const theEvents[3] = {inJustPressed, inPressed, inJustUnpressed};
+    // (the modifiers in one order, kKeyNone last: one key and its modifiers is one binding whatever order they are
+    // given in, as the form fires it)
+    unsigned long theModifiers[3] = {inModifier1, inModifier2, inModifier3};
+    std::sort(theModifiers, theModifiers + 3);
+    bool theRefused = EEUIFScenarioEditor::sModMoment != kSEModMomentKeys || inKey >= kKeyNone
+                      || (inJustPressed == NULL && inPressed == NULL && inJustUnpressed == NULL);
+    if (theRefused)
+        gModManager.Log("the scenario editor: a key refused: no key or no event, or not in editor_made");
+    // (a key of a higher group fires first and keeps group 0 from running: the same key and modifiers there never
+    // reach the mods' group 0)
+    if (!theRefused && this->GetHasHotKey(1, inKey, inModifier1, inModifier2, inModifier3)) {
+        gModManager.Log("the scenario editor: the key %lu (modifiers %lu %lu %lu) refused: the editor holds it in a "
+                        "higher group, which keeps the mods' keys from running", inKey, inModifier1, inModifier2,
+                        inModifier3);
+        theRefused = true;
+    }
+    if (theRefused) {
+        for (long i = 0; i < 3; i++)
+            if (theEvents[i] != NULL)
+                theEvents[i]->Dereference();
+        return false;
+    }
+    EESEModHotKey* theKey = NULL;
+    for (size_t i = 0; i < this->mModHotKeys.size(); i++)
+        if (this->mModHotKeys[i].mKey == inKey && this->mModHotKeys[i].mModifiers[0] == theModifiers[0]
+            && this->mModHotKeys[i].mModifiers[1] == theModifiers[1]
+            && this->mModHotKeys[i].mModifiers[2] == theModifiers[2])
+            theKey = &this->mModHotKeys[i];
+    if (theKey == NULL) {
+        // one hot key of the form's for each key and modifiers, always fired: the mods' events of it in a list keep
+        // the order they were bound in (the form's sort says nothing of two equal keys' order)
+        EESEModHotKey theNew;
+        theNew.mKey = inKey;
+        for (long i = 0; i < 3; i++) {
+            theNew.mModifiers[i] = theModifiers[i];
+            theNew.mEvents[i] = new EESEEModHotKey;   // (the form's hot key holds them: AddHotKey takes the reference)
+        }
+        this->AddHotKey(inKey, theModifiers[0], theModifiers[1], theModifiers[2], theNew.mEvents[0], theNew.mEvents[1],
+                        theNew.mEvents[2], NULL, 0, true);
+        this->mModHotKeys.push_back(theNew);
+        theKey = &this->mModHotKeys.back();
+    }
+    for (long i = 0; i < 3; i++)
+        if (theEvents[i] != NULL)
+            theKey->mEvents[i]->Add(theEvents[i]);
+    return true;
+}
+
+void EEUIFScenarioEditor::RemoveModControls(const EEMod& inMod, long inTab, bool inIsDeletedByEditor)
+{
+    for (size_t i = 0; i < this->mModNames.size(); i++) {
+        EESEModName& theName = this->mModNames[i];
+        if (theName.mControl == NULL || theName.mIsDeletedByEditor != inIsDeletedByEditor || theName.mTab != inTab
+            || PlatStrICmp(theName.mModID.c_str(), inMod.mID.c_str()) != 0)
+            continue;
+        this->RemoveControl(theName.mControl, this->GetTabEntityGroup(inTab));
+        if (inIsDeletedByEditor)
+            delete theName.mControl;
+        theName.mControl = NULL;
+        theName.mName.clear();
+    }
+}
+
+void EEUIFScenarioEditor::CreateMapAgain()
+{
+    static_cast<EEUIFSEMap*>(this->mTabGroups[kEditorTabMap])->CreateMap();
+}
+
+// The selection of a list box of the line type T -> false for none
+template <class T> static bool EESEGetSelection(const UIListBox<T>* inList, unsigned long& outLine)
+{
+    return inList->GetCurrentSelection(outLine) == kErrorOK && outLine < inList->GetLineCount();
+}
+
+bool EEUIFScenarioEditor::GetListSelection(const UIControl* inControl, unsigned long& outLine)
+{
+    if (const UIComboBox* theCombo = dynamic_cast<const UIComboBox*>(inControl))
+        return EESEGetSelection(theCombo->GetListBox(), outLine);
+    if (const UILBString* theList = dynamic_cast<const UILBString*>(inControl))
+        return EESEGetSelection(theList, outLine);
+    if (const EESEUITerrainColorLB* theColors = dynamic_cast<const EESEUITerrainColorLB*>(inControl))
+        return EESEGetSelection(theColors, outLine);
+    if (const EESEUITerrainTypeLB* theTypes = dynamic_cast<const EESEUITerrainTypeLB*>(inControl))
+        return EESEGetSelection(theTypes, outLine);
+    return false;
+}
+
+EESEEChain::~EESEEChain()
+{
+    if (this->mFirst != NULL)
+        this->mFirst->Dereference();
+    this->mThen->Dereference();
+}
+
+long EESEEChain::InitializeEvent()
+{
+    if (this->mFirst != NULL)
+        this->mFirst->Initialize();
+    this->mThen->Initialize();
+    return kErrorOK;
+}
+
+long EESEEChain::UninitializeEvent()
+{
+    if (this->mFirst != NULL)
+        this->mFirst->Uninitialize();
+    this->mThen->Uninitialize();
+    return kErrorOK;
+}
+
+long EESEEChain::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
+{
+    long theResult = kErrorOK;
+    if (this->mFirst != NULL)
+        theResult = this->mFirst->ProcessEvent(inForm, inEntity);
+    this->mThen->ProcessEvent(inForm, inEntity);
+    return theResult;
+}
+
+EESEEModHotKey::~EESEEModHotKey()
+{
+    for (size_t i = 0; i < this->mEvents.size(); i++)
+        this->mEvents[i]->Dereference();
+}
+
+void EESEEModHotKey::Add(UIEvent* inEvent)
+{
+    this->mEvents.push_back(inEvent);
+    if (this->GetIsInitialized())
+        inEvent->Initialize();
+}
+
+long EESEEModHotKey::InitializeEvent()
+{
+    for (size_t i = 0; i < this->mEvents.size(); i++)
+        this->mEvents[i]->Initialize();
+    return kErrorOK;
+}
+
+long EESEEModHotKey::UninitializeEvent()
+{
+    for (size_t i = 0; i < this->mEvents.size(); i++)
+        this->mEvents[i]->Uninitialize();
+    return kErrorOK;
+}
+
+long EESEEModHotKey::ProcessEvent(UIForm* inForm, UIEntity* inEntity)
+{
+    // (a control that has the keyboard has the keys: an edit box's are its own)
+    if (inForm != NULL && inForm->GetIsKeyboardCaptured())
+        return kErrorOK;
+    for (size_t i = 0; i < this->mEvents.size(); i++)
+        this->mEvents[i]->ProcessEvent(inForm, inEntity);
+    return kErrorOK;
 }

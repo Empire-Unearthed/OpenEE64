@@ -90,6 +90,7 @@ static EEGameOptionsPlayer sEmptyPlayer;
 
 #include "ee/EEStartingResources.h"
 #include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
+#include "ee/EEScenarioEditorIDs.h"   // DEVIATION: the scenario editor's mod map sizes (EESEGetModMapDimensions)
 #include "ee/EEGamePreferences.h"   // DEVIATION (the epochs are a chain): the last game's options (EEEpochChoicesChanged)
 
 // DEVIATION (the epochs are a chain): the game options were made with the original's number of epochs before the
@@ -351,6 +352,9 @@ void EEGameOptions::GetMapDimensions(long& outWidth, long& outHeight)
         theSize = 220;
         break;
     default:
+        // DEVIATION: a size a mod added to the scenario editor's list (EEUIFSEMap::AddModMapSize) is the sides it gave
+        if (EESEGetModMapDimensions(this->mMapSize, outWidth, outHeight))
+            return;
         outWidth = 0;
         outHeight = 0;
         return;

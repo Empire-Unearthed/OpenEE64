@@ -194,6 +194,36 @@ void UIHotKey::SetModifier(unsigned long inKey, unsigned char inIndex)
     this->CalculateKeyCount();
 }
 
+// DEVIATION: not in the original (UIHotKey.h)
+bool UIHotKey::GetIsKey(unsigned long inKey, unsigned long inModifier1, unsigned long inModifier2,
+                        unsigned long inModifier3) const
+{
+    ISEntity* theKey = NULL;
+    gISKeyboard->GetEntity(inKey, theKey);
+    if (theKey != this->mKey)
+        return false;
+    const unsigned long theAsked[3] = {inModifier1, inModifier2, inModifier3};
+    ISEntity* theModifiers[3] = {NULL, NULL, NULL};
+    for (long i = 0; i < 3; i++)
+        if (theAsked[i] < kKeyNone)
+            gISKeyboard->GetEntity(theAsked[i], theModifiers[i]);
+    // (each of the hot key's modifiers among the ones asked, and as many)
+    long theCount = 0;
+    for (long i = 0; i < 3; i++) {
+        if (this->mModifiers[i] == NULL)
+            continue;
+        theCount++;
+        if (this->mModifiers[i] != theModifiers[0] && this->mModifiers[i] != theModifiers[1]
+            && this->mModifiers[i] != theModifiers[2])
+            return false;
+    }
+    long theAskedCount = 0;
+    for (long i = 0; i < 3; i++)
+        if (theModifiers[i] != NULL)
+            theAskedCount++;
+    return theCount == theAskedCount;
+}
+
 // FUNCTION: LLE 0x100773b6
 // Fires the first matching event (double press, press, held, release) when enabled and the modifiers are down;
 // true if one fired

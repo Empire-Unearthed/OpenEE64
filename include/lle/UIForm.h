@@ -176,6 +176,10 @@ public:
     // DEVIATION: ours. The keyboard taken from the control that has it, as tabbing away from it does (its TabbedFrom:
     // an edit box stops its caret and puts its background back); nothing when none has it
     void ReleaseKeyboard();
+    // DEVIATION: ours. Whether a hot key of the groups from inFirstGroup up is the key inKey with those modifiers
+    // (UIHotKey::GetIsKey)
+    bool GetHasHotKey(unsigned long inFirstGroup, unsigned long inKey, unsigned long inModifier1,
+                      unsigned long inModifier2, unsigned long inModifier3) const;
     bool GetIsMouseCaptured() const { return this->mMouseCaptured != NULL; }
     bool GetUseExclusiveCoords() const { return this->mUseExclusiveCoords; }
     UIManager* GetManager() const { return this->mManager; }  // ICF-folded (0x100633b1)

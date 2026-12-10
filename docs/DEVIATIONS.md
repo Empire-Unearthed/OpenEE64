@@ -1733,6 +1733,142 @@ it (`EEModDropRegistrations`), and so do the running mods that require it.
   not ask it.
 - **Off switch:** no running mod with a handler of the event.
 
+### `editor_map_made`
+
+- **Where:** `EEUIFScenarioEditor::EEUIFScenarioEditor` (`src/Empire Earth/Scenario Editor/EEUIFScenarioEditor.cpp`), at its end, after its last control of its own.
+- **The original's behaviour:** the scenario editor's form builds its controls, the seven tabs' among them, and is
+  done.
+- **What we do:** the running mods are walked in load order (`EEModAnnounceEditorMapMade`, `Mods/EEModEvents.cpp`):
+  for each mod, the rows, map sizes and controls its scripts declared for the map tab are made
+  (`ee.ui.editor_row`, `editor_map_size`, `editor_control`: `EEModUIMakeEditorTab`), then its handlers are called with
+  the tab, the editor and the next control index. A mod gives rows of the tab's band, places in them or beside a
+  control, its controls and its map sizes only in these made events (the editor refuses and logs them at another
+  time). The mods' controls come after every control of the editor's own, whose indices, anchors and order stay the
+  original's. A mod's control whose index is past the form's 1000 control slots is refused and logged.
+- **Consequences:** none without a mod (no call: the test also asks `EEModUIHasEditorDeclarations`).
+- **Off switch:** no running mod with a handler of the event or a declaration for the editor.
+
+### `editor_elevation_made`
+
+- **Where:** `EEUIFScenarioEditor::EEUIFScenarioEditor` (`src/Empire Earth/Scenario Editor/EEUIFScenarioEditor.cpp`), at its end, after `editor_map_made`.
+- **The original's behaviour:** as `editor_map_made`'s.
+- **What we do:** as `editor_map_made`, for the elevation tab (no map sizes).
+- **Consequences:** none without a mod.
+- **Off switch:** no running mod with a handler of the event or a declaration for the editor.
+
+### `editor_terrain_made`
+
+- **Where:** `EEUIFScenarioEditor::EEUIFScenarioEditor` (`src/Empire Earth/Scenario Editor/EEUIFScenarioEditor.cpp`), at its end, after `editor_elevation_made`.
+- **The original's behaviour:** as `editor_map_made`'s.
+- **What we do:** as `editor_map_made`, for the terrain tab (no map sizes).
+- **Consequences:** none without a mod.
+- **Off switch:** no running mod with a handler of the event or a declaration for the editor.
+
+### `editor_units_made`
+
+- **Where:** `EEUIFScenarioEditor::EEUIFScenarioEditor` (`src/Empire Earth/Scenario Editor/EEUIFScenarioEditor.cpp`), at its end, after `editor_terrain_made`.
+- **The original's behaviour:** as `editor_map_made`'s.
+- **What we do:** as `editor_map_made`, for the unit tab (no map sizes).
+- **Consequences:** none without a mod.
+- **Off switch:** no running mod with a handler of the event or a declaration for the editor.
+
+### `editor_made`
+
+- **Where:** `EEUIFScenarioEditor::EEUIFScenarioEditor` (`src/Empire Earth/Scenario Editor/EEUIFScenarioEditor.cpp`), at its end, after the four tabs' made events.
+- **The original's behaviour:** the form's own hot keys and its controls' events are all it has.
+- **What we do:** mod by mod in load order, the keys its scripts declared (`ee.ui.editor_key`) are bound and its
+  scripts' `ee.ui.on` handlers on editor controls put on them (`EEModUIMakeEditorKeys`), then its handlers are called
+  with the editor and the index. A mod binds keys (`EEUIFScenarioEditor::AddModHotKey`: one always-fired hot key of the
+  form for each key, the mods' events in a list in the order bound, none while a control has the keyboard) and puts
+  events on controls (`AddTriggerEvent`: the control's own event first, then the mod's) only here.
+- **Consequences:** none without a mod. A mod's key that is also one of the game's runs before the game's.
+- **Off switch:** no running mod with a handler of the event or a declaration for the editor.
+
+### `editor_units_closed`
+
+- **Where:** `EEUIFScenarioEditor::~EEUIFScenarioEditor` (`src/Empire Earth/Scenario Editor/EEUIFScenarioEditor.cpp`), at its start, before anything of the editor's is let
+  go: units first, then terrain, elevation and map.
+- **The original's behaviour:** the form deletes its tabs and their controls.
+- **What we do:** first, mod by mod in reverse load order, the controls its native module added to the tab are
+  taken from the form and from the names, so that no later handler finds them; its handlers are called with the
+  unit tab and the editor (the module deletes the controls it made); then the controls its scripts declared on the
+  tab are taken from the form and deleted (`EEUIFScenarioEditor::RemoveModControls`).
+- **Consequences:** none without a mod.
+- **Off switch:** no running mod with a handler of the event or a declaration for the editor.
+
+### `editor_terrain_closed`
+
+- **Where:** `EEUIFScenarioEditor::~EEUIFScenarioEditor` (`src/Empire Earth/Scenario Editor/EEUIFScenarioEditor.cpp`), at its start, before anything of the editor's is let
+  go: units first, then terrain, elevation and map.
+- **The original's behaviour:** the form deletes its tabs and their controls.
+- **What we do:** first, mod by mod in reverse load order, the controls its native module added to the tab are
+  taken from the form and from the names, so that no later handler finds them; its handlers are called with the
+  terrain tab and the editor (the module deletes the controls it made); then the controls its scripts declared on the
+  tab are taken from the form and deleted (`EEUIFScenarioEditor::RemoveModControls`).
+- **Consequences:** none without a mod.
+- **Off switch:** no running mod with a handler of the event or a declaration for the editor.
+
+### `editor_elevation_closed`
+
+- **Where:** `EEUIFScenarioEditor::~EEUIFScenarioEditor` (`src/Empire Earth/Scenario Editor/EEUIFScenarioEditor.cpp`), at its start, before anything of the editor's is let
+  go: units first, then terrain, elevation and map.
+- **The original's behaviour:** the form deletes its tabs and their controls.
+- **What we do:** first, mod by mod in reverse load order, the controls its native module added to the tab are
+  taken from the form and from the names, so that no later handler finds them; its handlers are called with the
+  elevation tab and the editor (the module deletes the controls it made); then the controls its scripts declared on the
+  tab are taken from the form and deleted (`EEUIFScenarioEditor::RemoveModControls`).
+- **Consequences:** none without a mod.
+- **Off switch:** no running mod with a handler of the event or a declaration for the editor.
+
+### `editor_map_closed`
+
+- **Where:** `EEUIFScenarioEditor::~EEUIFScenarioEditor` (`src/Empire Earth/Scenario Editor/EEUIFScenarioEditor.cpp`), at its start, before anything of the editor's is let
+  go: units first, then terrain, elevation and map.
+- **The original's behaviour:** the form deletes its tabs and their controls.
+- **What we do:** first, mod by mod in reverse load order, the controls its native module added to the tab are
+  taken from the form and from the names, so that no later handler finds them; its handlers are called with the
+  map tab and the editor (the module deletes the controls it made); then the controls its scripts declared on the
+  tab are taken from the form and deleted (`EEUIFScenarioEditor::RemoveModControls`). Last, a Create Map a mod
+  holds back (`editor_create_map`) is let go, so that no later editor makes it.
+- **Consequences:** none without a mod.
+- **Off switch:** no running mod with a handler of the event or of `editor_create_map`, or a declaration for the
+  editor.
+
+### `editor_units_update`
+
+- **Where:** `EESEUnit::Update` (`src/Empire Earth/Scenario Editor/EESEUnit.cpp`), after the pane is laid out.
+- **The original's behaviour:** every frame the unit tab previews a placement under the pointer.
+- **What we do:** first, the handlers are called with the tab and the editor (a script's: whether a unit type, a wall
+  or a gate is being placed, `EESEUnit::mPlacing`).
+- **Consequences:** none without a handler (one test a frame).
+- **Off switch:** no running mod with a handler of the event.
+
+### `editor_unit_listed`
+
+- **Where:** `EESEUnit::RefreshUnitList` (`src/Empire Earth/Scenario Editor/EESEUnit.cpp`), before a class is added to
+  the list.
+- **The original's behaviour:** a unit class the scenario may hold and the owner (World or Players) may place is
+  listed when it belongs to the palette chosen.
+- **What we do:** the handlers are asked, in load order, given the class, the palette, the owner and the answer so
+  far (the game's first); the last answer lists it or not. `EESEUnit::RefillUnitList` (ours; a script's
+  `ee.ui.refill("units.unit_list")`) fills the list again though nothing the game knows changed; as the original's
+  refresh it then cancels a wall or gate placement and selects the first line (refused from a handler of the event).
+- **Consequences:** none without a handler. Not the simulation's.
+- **Off switch:** no running mod with a handler of the event.
+
+### `editor_create_map`
+
+- **Where:** `EEUIFSEMap::CreateMap` (`src/Empire Earth/Scenario Editor/EEUIFSEMap.cpp`), at its start.
+- **The original's behaviour:** Create Map makes the map at once: a blank map, or a random map of one of six sizes.
+- **What we do:** the handlers are asked in load order given the kind (0 blank, 1 random, 2 random with the typed
+  seed) and the size list's line; the first that answers false holds the map back, and nothing is made. That mod lets
+  it go later (`EEModResumeEditorCreateMap`, a script's `ee.ui.create_map()`): the map tab's `CreateMap` runs again
+  and the mods after it are asked, so the map is made once, when none holds it. A size a mod appended to the list
+  (`EEUIFSEMap::AddModMapSize`) is made by the game's own generator at the mod's sides (see "The game options' map
+  sides include the scenario editor's mod sizes").
+- **Consequences:** none without a handler.
+- **Off switch:** no running mod with a handler of the event.
+
 ## Art of Conquest as a mod
 
 ### A variable of the game a native mod uses is marked EE_DATA
@@ -9445,6 +9581,20 @@ nothing else and are gone.
 - **Consequences:** none in play: the camera is the player's own.
 - **Off switch:** `Grab Scroll Holds Ground = 0`, the default, for the grab itself; none for the rest.
 
+### The scenario editor's bottom panel grows up by the mods' rows (2026-12-10)
+
+- **Code:** `EEUIFScenarioEditor::DrawBackground`, `GetIsOverPanel` (ours), `GetPanelRectangle`, `AddBandRow`,
+  `FindBandRow`, `GetBandRow`, `FlowInBandRow`, `GetBandHeight` (ours) (`EEUIFScenarioEditor.cpp`);
+  `EESEUnit::LayOutPane` (ours) (`EESEUnit.cpp`); `EESEPanelBand` (a new unit, `EESEPanelBand.cpp`).
+- **The original's behaviour:** the bottom panel is the design's rows 438 to 599 on every tab that has it.
+- **What we do:** on the map, elevation, terrain and unit tabs the mods may add rows to a band standing on the panel,
+  stacked upward in the order asked (load order). The panel grows up by the current tab's band: its top edge and its
+  texture are drawn from the band's top (the same `DrawPanel`, the same even scale), and the rows lie inside it. A
+  click on the band is a click on the panel. The unit tab's pane and its unit list end at the band's top; the list
+  keeps at least two lines (logged once when the band would take more).
+- **Consequences:** none without a mod's row: the band is 0 high and the editor is the original's.
+- **Off switch:** none.
+
 ### An edit box lets go of the keyboard at a click beside it, in every form (2026-12-10)
 
 - **Code:** `UIManager::UpdateMouse` (`UIManager.cpp`); `EEUIEKeyboardScroll::ProcessEvent`
@@ -9460,6 +9610,17 @@ nothing else and are gone.
 - **Consequences:** a change without mods: the chat box, the menus' boxes and the editor's lose the keyboard on a
   click beside them; the camera stays while the player moves the caret with the arrows.
 - **Off switch:** none.
+
+### The game options' map sides include the scenario editor's mod sizes (2026-12-10)
+
+- **Code:** `EEGameOptions::GetMapDimensions` (`EEGameOptions.cpp`); `EEUIFSEMap::AddModMapSize`, `IsModMapSize`,
+  `EESEGetModMapDimensions` (ours) (`EEUIFSEMap.cpp`; declared in `ee/EEScenarioEditorIDs.h`).
+- **The original's behaviour:** the six map sizes give their sides (42 to 220 tiles); any other size gives 0 x 0.
+- **What we do:** a size past the six that a mod appended to the scenario editor's size list, while the editor is
+  open, gives the sides the mod gave it (42 to 220 tiles each, what the random map generator's size classes take).
+- **Consequences:** none without a mod's size. A mod that overrides the function (it is opened for override) answers
+  for itself.
+- **Off switch:** no mod size.
 
 ## A full-screen background can be one whole picture
 

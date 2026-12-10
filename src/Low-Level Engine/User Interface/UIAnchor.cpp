@@ -446,6 +446,27 @@ GERectangle UIAnchor::MapToWindow(const UIForm* inForm, unsigned long inAnchor, 
                        inRectangle.GetRight() * theScale + theX, inRectangle.GetBottom() * theScale + theY);
 }
 
+// Places a control beside another (UIAnchor.h): its own width and height kept, its rectangle's corner set by the
+// reference's edge, and the reference's anchor given it
+void UIAnchor::PlaceBeside(UIControl* ioControl, const UIControl* inReference, unsigned long inSide, float inGap,
+                           float inAlong)
+{
+    const GERectangle& theReference = inReference->GetRectangle();
+    const GERectangle& theOwn = ioControl->GetRectangle();
+    float theLeft, theTop;
+    if (inSide == kAnchorLeft || inSide == kAnchorRight) {
+        theLeft = inSide == kAnchorLeft ? theReference.GetLeft() - inGap - theOwn.GetWidth()
+                                        : theReference.GetRight() + inGap;
+        theTop = theReference.GetTop() + inAlong;
+    } else {
+        theLeft = theReference.GetLeft() + inAlong;
+        theTop = inSide == kAnchorTop ? theReference.GetTop() - inGap - theOwn.GetHeight()
+                                      : theReference.GetBottom() + inGap;
+    }
+    ioControl->SetLocation(GE2DPoint(theLeft, theTop));
+    ioControl->SetMapAnchor(inReference->GetMapAnchor());
+}
+
 // Maps what is drawn in 2D from now on as a mapped form's control with this anchor is (the rasterizer's 2D mode
 // takes the mapping: GetDrawMapping), until EndMapping
 void UIAnchor::BeginMapping(const UIForm* inForm, unsigned long inAnchor)

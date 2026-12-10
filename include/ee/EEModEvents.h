@@ -77,6 +77,11 @@
 class EEComplexUnit;
 class EEMod;
 class EESEGamePage;
+class EESEUnit;
+class EEUIFScenarioEditor;
+class EEUIFSEElevation;
+class EEUIFSEMap;
+class EEUIFSETerrain;
 class GE2DPoint;
 class UIForm;
 class EEPlayer;
@@ -130,6 +135,18 @@ enum EEModEventID {
     kModEventGameSaving,
     kModEventTickEnd,
     kModEventAgeGate,
+    kModEventEditorMapMade,
+    kModEventEditorMapClosed,
+    kModEventEditorElevationMade,
+    kModEventEditorElevationClosed,
+    kModEventEditorTerrainMade,
+    kModEventEditorTerrainClosed,
+    kModEventEditorUnitsMade,
+    kModEventEditorUnitsClosed,
+    kModEventEditorUnitsUpdate,
+    kModEventEditorMade,
+    kModEventEditorUnitListed,
+    kModEventEditorCreateMap,
     kModEventCount
 };
 
@@ -177,6 +194,9 @@ bool EEModIsInScenarioEditor();
 // Whether the event inName's handlers run outside the simulation while the simulation takes their answers too: the
 // interface asks them as well (tech_cost, can_afford, can_convert, age_gate)
 bool EEModIsAskedBySimulationToo(const char* inName);
+// Whether the event inName is one of the scenario editor's (editor_map_made .. editor_create_map; not the game page's):
+// its script handlers may change the screens as ee.ui.on's do (Mods/EEModScript.cpp)
+bool EEModIsEditorEvent(const char* inName);
 
 // Announces an event its handlers are given nothing for (lobby_key_needed, players_created, the game's flow:
 // game_started, game_loaded, game_saving, tick_end): the running mods' handlers of it are called -> how many were
@@ -185,7 +205,8 @@ unsigned long EEModFireEvent(const char* inName);
 
 // The native module's function of each event (what EEModHandler::mFunction is, cast back) and the game's call that
 // announces it, at the place the event's DEVIATIONS.md entry names. The game calls these only when the event's list
-// is not empty (gModHandlers). A question's call gives back the answer the handlers left.
+// is not empty (gModHandlers; the scenario editor's made and closed ones also when a script declared something for the
+// editor: EEModUIHasEditorDeclarations). A question's call gives back the answer the handlers left.
 typedef void (*EEModLobbyKeyNeededFunction)();
 typedef void (*EEModUnitPlacedFunction)(EEUnit* inUnit);
 typedef void (*EEModUnitCompletedFunction)(EEComplexUnit* inUnit);
@@ -231,6 +252,84 @@ typedef void (*EEModUnitActionChangingFunction)(EEComplexUnit* inUnit, long inAc
 typedef void (*EEModEditorGamePageMadeFunction)(EESEGamePage* inPage, UIForm* inForm, unsigned long& ioIndex,
                                                 GE2DPoint& ioPlace);
 typedef void (*EEModEditorGamePageFunction)(EESEGamePage* inPage);
+// The scenario editor (ee/EEUIFScenarioEditor.h). Its tabs' made events come at the end of the editor's constructor,
+// every tab and every control of the game's own made, in the order map, elevation, terrain, units, then editor_made;
+// their closed events at the start of its destructor, units first. Each moment walks the running mods in load order
+// (the closed ones in reverse): for each mod, what its scripts declared for the moment is made first (ee.ui.editor_row,
+// editor_control, editor_map_size in the tabs' made events; editor_key and ee.ui.on on editor controls in editor_made:
+// ee/EEModUI.h), then its handlers run. Rows, places in them or beside a control, a mod's controls and map sizes are
+// given only in the tabs' made events, keys and control events only in editor_made (the editor refuses and logs them
+// at another time), so that the mods' things stack in load order. A made handler creates its controls at the index
+// ioIndex (UIControl's constructor), which it raises by one for each, and adds them with EEUIFScenarioEditor::
+// AddModControl; its closed handler deletes them, after the editor took them from the form and from its names just
+// before that mod's turn (a script's are the editor's to delete). The script handlers of these events may change the
+// screens as ee.ui.on's do (ee.ui.show, ee.ui.text, ...). None of it is the simulation's. A script's side:
+// ee/EEModUI.h, "the scenario editor". A native module's (its EEMod is the one its EEModMain was given, kept for its
+// handlers):
+//
+//     static const EEMod* sMod;            // EEModMain: sMod = &inMod; then inHost->mOn(inMod, "editor_units_made",
+//     static UICheckBox* sOnlyMine;        //     (EEModFunction)&MyUnitsMade), and the same for the others below
+//
+//     static void MyUnitsMade(EESEUnit* inPanel, EEUIFScenarioEditor* inEditor, unsigned long& ioIndex)
+//     {
+//         const unsigned long theRow = inEditor->AddBandRow(*sMod, "Tools", kEditorTabUnits, 18.0f, 4.0f);
+//         sOnlyMine = new UICheckBox(inEditor->NewControlID(), UWideString("Only mine"),
+//                                    inEditor->GetTabFont(kEditorTabUnits), GERectangle(GE2DPoint(0, 0), 140, 18),
+//                                    inEditor, ioIndex, 0, false);
+//         if (theRow == kSENoBandRow || !inEditor->FlowInBandRow(kEditorTabUnits, theRow, sOnlyMine, 4.0f)
+//             || !inEditor->AddModControl(*sMod, "OnlyMine", sOnlyMine, kEditorTabUnits)) {
+//             delete sOnlyMine;            // refused (logged): never on the form
+//             sOnlyMine = NULL;
+//             return;
+//         }
+//         ioIndex++;
+//     }
+//     static void MyUnitsClosed(EESEUnit* inPanel, EEUIFScenarioEditor* inEditor)
+//     {
+//         delete sOnlyMine;                // the editor took it from the form already
+//         sOnlyMine = NULL;
+//     }
+//     static void MyEditorMade(EEUIFScenarioEditor* inEditor, unsigned long& ioIndex)
+//     {
+//         // (a UIEvent of the module's; the form takes over the reference: the event deleted with the editor)
+//         inEditor->AddModHotKey(kKeyF9, kKeyControl, kKeyNone, kKeyNone, new MyToggleEvent, NULL, NULL);
+//         if (sOnlyMine != NULL)
+//             inEditor->AddTriggerEvent(sOnlyMine, kControlTriggerChecked, new MyRefillEvent);
+//         // (the editor's own control by its role name, another mod's as "modid:Name")
+//         inEditor->AddTriggerEvent(inEditor->FindModControl(*sMod, "map.random_map"), kControlTriggerButtonUp,
+//                                   new MyRandomMapEvent);
+//     }
+//     static bool MyUnitListed(long inUnitClass, long inPalette, long inOwner, bool inListed)
+//     {
+//         return inListed && (sOnlyMine == NULL || !sOnlyMine->GetIsChecked() || inOwner == 1);
+//     }
+//     static bool MyCreateMap(EEUIFSEMap* inPanel, long inKind, long inSize, bool inCreate)
+//     {
+//         if (inSize < 6)
+//             return inCreate;             // the game's own sizes
+//         // ... ask the player; once answered, EEModResumeEditorCreateMap(*sMod) makes the map (or the mods after)
+//         return false;
+//     }
+//
+// A map size is added in editor_map_made: inPanel->AddModMapSize(*sMod, UWideString("Wide"), 180, 120).
+typedef void (*EEModEditorMapMadeFunction)(EEUIFSEMap* inPanel, EEUIFScenarioEditor* inEditor, unsigned long& ioIndex);
+typedef void (*EEModEditorMapFunction)(EEUIFSEMap* inPanel, EEUIFScenarioEditor* inEditor);
+typedef void (*EEModEditorElevationMadeFunction)(EEUIFSEElevation* inPanel, EEUIFScenarioEditor* inEditor,
+                                                 unsigned long& ioIndex);
+typedef void (*EEModEditorElevationFunction)(EEUIFSEElevation* inPanel, EEUIFScenarioEditor* inEditor);
+typedef void (*EEModEditorTerrainMadeFunction)(EEUIFSETerrain* inPanel, EEUIFScenarioEditor* inEditor,
+                                               unsigned long& ioIndex);
+typedef void (*EEModEditorTerrainFunction)(EEUIFSETerrain* inPanel, EEUIFScenarioEditor* inEditor);
+typedef void (*EEModEditorUnitsMadeFunction)(EESEUnit* inPanel, EEUIFScenarioEditor* inEditor, unsigned long& ioIndex);
+// (closed, and editor_units_update: every frame the unit tab is shown, after it laid its pane out; inPanel->mPlacing
+// says whether a unit type, a wall or a gate is being placed)
+typedef void (*EEModEditorUnitsFunction)(EESEUnit* inPanel, EEUIFScenarioEditor* inEditor);
+typedef void (*EEModEditorMadeFunction)(EEUIFScenarioEditor* inEditor, unsigned long& ioIndex);
+// (inPalette: kUnitPalette*, ee/EEScenarioEditorIDs.h; inOwner: 0 World, 1 Players; inListed: the answer so far)
+typedef bool (*EEModEditorUnitListedFunction)(long inUnitClass, long inPalette, long inOwner, bool inListed);
+// (inKind: 0 blank, 1 random, 2 random with the typed seed; inSize: the size list's line, past 5 a mod's; inCreate:
+// the answer so far -> false holds the map: the mod lets it go later with EEModResumeEditorCreateMap)
+typedef bool (*EEModEditorCreateMapFunction)(EEUIFSEMap* inPanel, long inKind, long inSize, bool inCreate);
 // The game's flow: each is given nothing (the world is gWorld, the tick's time gPhysics->mGameTime)
 typedef void (*EEModGameStartedFunction)();
 typedef void (*EEModGameLoadedFunction)();
@@ -281,6 +380,28 @@ void EEModAnnounceEditorGamePageMade(EESEGamePage* inPage, UIForm* inForm, unsig
 void EEModAnnounceEditorGamePageLoaded(EESEGamePage* inPage);
 void EEModAnnounceEditorGamePageSaved(EESEGamePage* inPage);
 void EEModAnnounceEditorGamePageClosed(EESEGamePage* inPage);
+// The scenario editor (above). The made and closed ones are called by its constructor and destructor whenever a mod
+// listens or declared something for the editor (EEModUIHasEditorDeclarations)
+void EEModAnnounceEditorMapMade(EEUIFSEMap* inPanel, EEUIFScenarioEditor* inEditor, unsigned long& ioIndex);
+void EEModAnnounceEditorMapClosed(EEUIFSEMap* inPanel, EEUIFScenarioEditor* inEditor);
+void EEModAnnounceEditorElevationMade(EEUIFSEElevation* inPanel, EEUIFScenarioEditor* inEditor,
+                                      unsigned long& ioIndex);
+void EEModAnnounceEditorElevationClosed(EEUIFSEElevation* inPanel, EEUIFScenarioEditor* inEditor);
+void EEModAnnounceEditorTerrainMade(EEUIFSETerrain* inPanel, EEUIFScenarioEditor* inEditor, unsigned long& ioIndex);
+void EEModAnnounceEditorTerrainClosed(EEUIFSETerrain* inPanel, EEUIFScenarioEditor* inEditor);
+void EEModAnnounceEditorUnitsMade(EESEUnit* inPanel, EEUIFScenarioEditor* inEditor, unsigned long& ioIndex);
+void EEModAnnounceEditorUnitsClosed(EESEUnit* inPanel, EEUIFScenarioEditor* inEditor);
+void EEModAnnounceEditorUnitsUpdate(EESEUnit* inPanel, EEUIFScenarioEditor* inEditor);
+void EEModAnnounceEditorMade(EEUIFScenarioEditor* inEditor, unsigned long& ioIndex);
+bool EEModAskEditorUnitListed(long inUnitClass, long inPalette, long inOwner, bool inListed);
+// whether EEModAskEditorUnitListed is asking its handlers now (EESEUnit::RefillUnitList refuses a refill then)
+bool EEModIsAskingEditorUnitListed();
+// Create Map clicked (or let go: EEModResumeEditorCreateMap) -> false when a mod holds the map back. The handlers are
+// asked in load order from the first, or, when a mod that held it lets it go, from the mod after that one
+bool EEModAskEditorCreateMap(EEUIFSEMap* inPanel, long inKind, long inSize);
+// The map the mod inMod held back let go: the mods after it are asked, and the map made when none holds it -> false,
+// logged, when inMod holds none or the editor is not open
+bool EEModResumeEditorCreateMap(const EEMod& inMod);
 // The game's flow. game_started and game_loaded: exactly one of the two for every game that begins (a saved game:
 // game_loaded; a random map, a scenario, a campaign's scenario, the scenario editor's test: game_started), announced
 // where the game's load is over: gLoadingSavedGame, which the game sets for a scenario and a campaign too, is false

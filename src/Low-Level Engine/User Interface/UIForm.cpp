@@ -1254,6 +1254,17 @@ bool UIForm::GetIsEditBoxKeyboardCaptured() const
     return this->mKeyboardCaptured != NULL && this->mKeyboardCaptured->GetType() == kControlTypeEditBox;
 }
 
+// DEVIATION: not in the original (UIForm.h)
+bool UIForm::GetHasHotKey(unsigned long inFirstGroup, unsigned long inKey, unsigned long inModifier1,
+                          unsigned long inModifier2, unsigned long inModifier3) const
+{
+    for (unsigned long i = inFirstGroup; i < this->mHotKeys.size(); i++)
+        for (unsigned long j = 0; j < this->mHotKeys[i].size(); j++)
+            if (this->mHotKeys[i][j]->GetIsKey(inKey, inModifier1, inModifier2, inModifier3))
+                return true;
+    return false;
+}
+
 // DEVIATION: not in the original (UIForm.h). TabbedFrom releases the keyboard (UIControl::ReleaseCapturedKeyboard);
 // a control whose TabbedFrom keeps it is let go of here all the same
 void UIForm::ReleaseKeyboard()

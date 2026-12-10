@@ -57,6 +57,9 @@
 #include "ee/EEModEvents.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModUI.h"
+#include "ee/EEUIFSEMainGroup.h"
+#include "ee/EEUIFScenarioEditor.h"
+#include "ee/EESEUnit.h"
 
 #include "EEModDatabase.h"
 
@@ -189,6 +192,70 @@ const EEModEvent kModEvents[kModEventCount] = {
      "players), so the answer is never kept: a handler answers from the game's state (ee.properties, "
      "p:researched, p.computer), and the same on every machine. The interface asks it too, so its handlers are "
      "never the simulation's, as tech_cost's."},
+    {"editor_map_made", "",
+     "The scenario editor's map tab was built, with every other tab. A mod adds its controls here: in a row of the "
+     "tab's band above the bottom panel, which grows up by its rows (EEUIFScenarioEditor::AddBandRow and "
+     "FlowInBandRow, a script's ee.ui.editor_row and editor_control), or beside one of the tab's controls "
+     "(AddBeside, editor_control's beside) and its random map sizes (EEUIFSEMap::AddModMapSize, a script's ee.ui.editor_map_size: the game's generator makes them). The mods' turns follow the load order; a script's declarations "
+     "are made in its mod's turn, before the mod's handlers. Rows, places and controls are given only in these "
+     "made events."},
+    {"editor_map_closed", "",
+     "The scenario editor is going and its map tab with it (units first, then terrain, elevation, map; the mods "
+     "in reverse load order): a native module deletes the controls it made, which the editor took from the form "
+     "and its names just before the mod's turn (a script's are the editor's to delete, after its handlers)."},
+    {"editor_elevation_made", "",
+     "The scenario editor's elevation tab was built, with every other tab. A mod adds its controls here: in a row of the "
+     "tab's band above the bottom panel, which grows up by its rows (EEUIFScenarioEditor::AddBandRow and "
+     "FlowInBandRow, a script's ee.ui.editor_row and editor_control), or beside one of the tab's controls "
+     "(AddBeside, editor_control's beside). The mods' turns follow the load order; a script's declarations "
+     "are made in its mod's turn, before the mod's handlers. Rows, places and controls are given only in these "
+     "made events."},
+    {"editor_elevation_closed", "",
+     "The scenario editor is going and its elevation tab with it (units first, then terrain, elevation, map; the mods "
+     "in reverse load order): a native module deletes the controls it made, which the editor took from the form "
+     "and its names just before the mod's turn (a script's are the editor's to delete, after its handlers)."},
+    {"editor_terrain_made", "",
+     "The scenario editor's terrain tab was built, with every other tab. A mod adds its controls here: in a row of the "
+     "tab's band above the bottom panel, which grows up by its rows (EEUIFScenarioEditor::AddBandRow and "
+     "FlowInBandRow, a script's ee.ui.editor_row and editor_control), or beside one of the tab's controls "
+     "(AddBeside, editor_control's beside). The mods' turns follow the load order; a script's declarations "
+     "are made in its mod's turn, before the mod's handlers. Rows, places and controls are given only in these "
+     "made events."},
+    {"editor_terrain_closed", "",
+     "The scenario editor is going and its terrain tab with it (units first, then terrain, elevation, map; the mods "
+     "in reverse load order): a native module deletes the controls it made, which the editor took from the form "
+     "and its names just before the mod's turn (a script's are the editor's to delete, after its handlers)."},
+    {"editor_units_made", "",
+     "The scenario editor's unit tab was built, with every other tab. A mod adds its controls here: in a row of the "
+     "tab's band above the bottom panel, which grows up by its rows (EEUIFScenarioEditor::AddBandRow and "
+     "FlowInBandRow, a script's ee.ui.editor_row and editor_control), or beside one of the tab's controls "
+     "(AddBeside, editor_control's beside). The mods' turns follow the load order; a script's declarations "
+     "are made in its mod's turn, before the mod's handlers. Rows, places and controls are given only in these "
+     "made events."},
+    {"editor_units_closed", "",
+     "The scenario editor is going and its unit tab with it (units first, then terrain, elevation, map; the mods "
+     "in reverse load order): a native module deletes the controls it made, which the editor took from the form "
+     "and its names just before the mod's turn (a script's are the editor's to delete, after its handlers)."},
+    {"editor_units_update", "placing",
+     "Every frame the unit tab of the scenario editor is shown, after the tab laid its pane out: placing is whether "
+     "a unit type, a wall or a gate is being placed. A mod shows or hides what belongs to placing here. Nothing of "
+     "the scenario may change here."},
+    {"editor_made", "",
+     "The scenario editor was built, every tab and every mod's tab controls made. A mod binds its keys "
+     "(EEUIFScenarioEditor::AddModHotKey, a script's ee.ui.editor_key) and puts its events on editor controls "
+     "(AddTriggerEvent, a script's ee.ui.on on an editor name) here and only here, so that they run in load order."},
+    {"editor_unit_listed", "unit_class, palette, owner, listed -> listed",
+     "A question: whether the scenario editor's unit list shows a unit class as it fills the list (palette: the "
+     "palette chosen, 0 land, 1 air, 2 naval, 3 structures, 4 heroes, 5 resources; owner: 0 World, 1 Players), "
+     "listed the answer so far -> true or false. Asked for every class the scenario may hold that the owner may "
+     "place, so a mod hides one or shows one of another palette. ee.ui.refill(\"units.unit_list\") fills the list "
+     "again (as the game's refresh, it selects the first line, which starts placing it)."},
+    {"editor_create_map", "kind, size, create -> create",
+     "A question, when Create Map is clicked in the scenario editor (kind: 0 blank, 1 random, 2 random with the "
+     "typed seed; size: the size list's line, 0 .. 5 the game's, past them the mods' map sizes) -> false holds "
+     "the map back: a mod asks the player something first (its form: ee.ui.open) and then lets it go on with "
+     "ee.ui.create_map() (a native module: EEModResumeEditorCreateMap), which asks the mods after it and makes "
+     "the map when none holds it."},
 };
 
 EEModHandler* gModHandlers[kModEventCount];
@@ -224,6 +291,14 @@ bool EEModIsAskedBySimulationToo(const char* inName)
            strcmp(inName, kModEvents[kModEventCanAfford].mName) == 0 ||
            strcmp(inName, kModEvents[kModEventCanConvert].mName) == 0 ||
            strcmp(inName, kModEvents[kModEventAgeGate].mName) == 0;
+}
+
+bool EEModIsEditorEvent(const char* inName)
+{
+    for (unsigned long i = kModEventEditorMapMade; i <= kModEventEditorCreateMap; i++)
+        if (strcmp(inName, kModEvents[i].mName) == 0)
+            return true;
+    return false;
 }
 
 const EEModEvent* EEModFindEvent(const char* inName)
@@ -1002,6 +1077,275 @@ void EEModAnnounceEditorGamePageSaved(EESEGamePage* inPage)
 void EEModAnnounceEditorGamePageClosed(EESEGamePage* inPage)
 {
     EEModAnnounceEditorGamePage(kModEventEditorGamePageClosed, inPage);
+}
+
+// ---- the scenario editor (ee/EEModEvents.h). Outside the simulation: the editor runs no game
+
+// The call of a made handler of a tab, its function cast to the tab's own type (inPanel: the tab the editor gave)
+typedef void (*EEModEditorTabCall)(const EEModHandler& inHandler, void* inPanel, EEUIFScenarioEditor* inEditor,
+                                   unsigned long& ioIndex);
+
+static void EEModCallMapMade(const EEModHandler& inHandler, void* inPanel, EEUIFScenarioEditor* inEditor,
+                             unsigned long& ioIndex)
+{
+    ((EEModEditorMapMadeFunction)inHandler.mFunction)(static_cast<EEUIFSEMap*>(inPanel), inEditor, ioIndex);
+}
+
+static void EEModCallElevationMade(const EEModHandler& inHandler, void* inPanel, EEUIFScenarioEditor* inEditor,
+                                   unsigned long& ioIndex)
+{
+    ((EEModEditorElevationMadeFunction)inHandler.mFunction)(static_cast<EEUIFSEElevation*>(inPanel), inEditor,
+                                                            ioIndex);
+}
+
+static void EEModCallTerrainMade(const EEModHandler& inHandler, void* inPanel, EEUIFScenarioEditor* inEditor,
+                                 unsigned long& ioIndex)
+{
+    ((EEModEditorTerrainMadeFunction)inHandler.mFunction)(static_cast<EEUIFSETerrain*>(inPanel), inEditor, ioIndex);
+}
+
+static void EEModCallUnitsMade(const EEModHandler& inHandler, void* inPanel, EEUIFScenarioEditor* inEditor,
+                               unsigned long& ioIndex)
+{
+    ((EEModEditorUnitsMadeFunction)inHandler.mFunction)(static_cast<EESEUnit*>(inPanel), inEditor, ioIndex);
+}
+
+static void EEModCallEditorMade(const EEModHandler& inHandler, void* inPanel, EEUIFScenarioEditor* inEditor,
+                                unsigned long& ioIndex)
+{
+    ((EEModEditorMadeFunction)inHandler.mFunction)(inEditor, ioIndex);
+}
+
+// The scenario editor's made moment inEvent (inTab: the tab's, -1 for editor_made): mod by mod in load order, what the
+// mod's scripts declared for it made first (Mods/EEModUI.cpp), then the mod's handlers
+static void EEModAnnounceEditorMadeMoment(EEModEventID inEvent, long inTab, void* inPanel,
+                                          EEUIFScenarioEditor* inEditor, EEModEditorTabCall inCall,
+                                          unsigned long& ioIndex)
+{
+    EEModOutsideSimulation theOutside;
+    EEModUIEditorWalk theWalk(inEditor);   // (the handlers reach the editor by its names before gUIManager has it)
+    EEModScriptCall theCall;
+    for (unsigned long i = 0; i < gModManager.GetActiveCount(); i++) {
+        const EEMod& theMod = gModManager.GetActive(i);
+        // (a mod whose script failed has its handlers dropped already; its declarations are left out here)
+        if (gModDatabase.GetFailure(theMod.mID).empty()) {
+            if (inTab >= 0)
+                EEModUIMakeEditorTab(theMod, inTab, inEditor, ioIndex);
+            else
+                EEModUIMakeEditorKeys(theMod, inEditor);
+        }
+        for (EEModHandler* theHandler = gModHandlers[inEvent]; theHandler != NULL; theHandler = theHandler->mNext) {
+            if (PlatStrICmp(theHandler->mModID.c_str(), theMod.mID.c_str()) != 0)
+                continue;
+            if (theHandler->mFunction != NULL)
+                inCall(*theHandler, inPanel, inEditor, ioIndex);
+            else
+                EEModCallScript(*theHandler, kModEvents[inEvent].mName, theCall);
+        }
+    }
+}
+
+void EEModAnnounceEditorMapMade(EEUIFSEMap* inPanel, EEUIFScenarioEditor* inEditor, unsigned long& ioIndex)
+{
+    EEModAnnounceEditorMadeMoment(kModEventEditorMapMade, kEditorTabMap, inPanel, inEditor, &EEModCallMapMade, ioIndex);
+}
+
+void EEModAnnounceEditorElevationMade(EEUIFSEElevation* inPanel, EEUIFScenarioEditor* inEditor,
+                                      unsigned long& ioIndex)
+{
+    EEModAnnounceEditorMadeMoment(kModEventEditorElevationMade, kEditorTabElevation, inPanel, inEditor,
+                                  &EEModCallElevationMade, ioIndex);
+}
+
+void EEModAnnounceEditorTerrainMade(EEUIFSETerrain* inPanel, EEUIFScenarioEditor* inEditor, unsigned long& ioIndex)
+{
+    EEModAnnounceEditorMadeMoment(kModEventEditorTerrainMade, kEditorTabTerrain, inPanel, inEditor,
+                                  &EEModCallTerrainMade, ioIndex);
+}
+
+void EEModAnnounceEditorUnitsMade(EESEUnit* inPanel, EEUIFScenarioEditor* inEditor, unsigned long& ioIndex)
+{
+    EEModAnnounceEditorMadeMoment(kModEventEditorUnitsMade, kEditorTabUnits, inPanel, inEditor, &EEModCallUnitsMade,
+                                  ioIndex);
+}
+
+void EEModAnnounceEditorMade(EEUIFScenarioEditor* inEditor, unsigned long& ioIndex)
+{
+    EEModAnnounceEditorMadeMoment(kModEventEditorMade, -1, NULL, inEditor, &EEModCallEditorMade, ioIndex);
+}
+
+// The call of a closed handler of a tab
+typedef void (*EEModEditorClosedCall)(const EEModHandler& inHandler, void* inPanel, EEUIFScenarioEditor* inEditor);
+
+static void EEModCallMapClosed(const EEModHandler& inHandler, void* inPanel, EEUIFScenarioEditor* inEditor)
+{
+    ((EEModEditorMapFunction)inHandler.mFunction)(static_cast<EEUIFSEMap*>(inPanel), inEditor);
+}
+
+static void EEModCallElevationClosed(const EEModHandler& inHandler, void* inPanel, EEUIFScenarioEditor* inEditor)
+{
+    ((EEModEditorElevationFunction)inHandler.mFunction)(static_cast<EEUIFSEElevation*>(inPanel), inEditor);
+}
+
+static void EEModCallTerrainClosed(const EEModHandler& inHandler, void* inPanel, EEUIFScenarioEditor* inEditor)
+{
+    ((EEModEditorTerrainFunction)inHandler.mFunction)(static_cast<EEUIFSETerrain*>(inPanel), inEditor);
+}
+
+static void EEModCallUnitsClosed(const EEModHandler& inHandler, void* inPanel, EEUIFScenarioEditor* inEditor)
+{
+    ((EEModEditorUnitsFunction)inHandler.mFunction)(static_cast<EESEUnit*>(inPanel), inEditor);
+}
+
+// The scenario editor's closed moment inEvent of the tab inTab: mod by mod in reverse load order, its module's controls
+// of the tab taken from the form (the module deletes them in its handler), its handlers, then its scripts' controls of
+// the tab taken and deleted (Mods/EEModUI.cpp)
+static void EEModAnnounceEditorClosedMoment(EEModEventID inEvent, long inTab, void* inPanel,
+                                            EEUIFScenarioEditor* inEditor, EEModEditorClosedCall inCall)
+{
+    EEModOutsideSimulation theOutside;
+    EEModScriptCall theCall;
+    for (unsigned long i = gModManager.GetActiveCount(); i-- > 0;) {
+        const EEMod& theMod = gModManager.GetActive(i);
+        inEditor->RemoveModControls(theMod, inTab, false);
+        for (EEModHandler* theHandler = gModHandlers[inEvent]; theHandler != NULL; theHandler = theHandler->mNext) {
+            if (PlatStrICmp(theHandler->mModID.c_str(), theMod.mID.c_str()) != 0)
+                continue;
+            if (theHandler->mFunction != NULL)
+                inCall(*theHandler, inPanel, inEditor);
+            else
+                EEModCallScript(*theHandler, kModEvents[inEvent].mName, theCall);
+        }
+        inEditor->RemoveModControls(theMod, inTab, true);
+    }
+}
+
+// (Create Map's chain, below: a map held back in this editor is never made in a later one)
+static std::string sCreateMapResumeAfter;
+static std::string sCreateMapHeldBy;
+
+void EEModAnnounceEditorMapClosed(EEUIFSEMap* inPanel, EEUIFScenarioEditor* inEditor)
+{
+    EEModAnnounceEditorClosedMoment(kModEventEditorMapClosed, kEditorTabMap, inPanel, inEditor, &EEModCallMapClosed);
+    sCreateMapHeldBy.clear();
+    sCreateMapResumeAfter.clear();
+}
+
+void EEModAnnounceEditorElevationClosed(EEUIFSEElevation* inPanel, EEUIFScenarioEditor* inEditor)
+{
+    EEModAnnounceEditorClosedMoment(kModEventEditorElevationClosed, kEditorTabElevation, inPanel, inEditor,
+                                    &EEModCallElevationClosed);
+}
+
+void EEModAnnounceEditorTerrainClosed(EEUIFSETerrain* inPanel, EEUIFScenarioEditor* inEditor)
+{
+    EEModAnnounceEditorClosedMoment(kModEventEditorTerrainClosed, kEditorTabTerrain, inPanel, inEditor,
+                                    &EEModCallTerrainClosed);
+}
+
+void EEModAnnounceEditorUnitsClosed(EESEUnit* inPanel, EEUIFScenarioEditor* inEditor)
+{
+    EEModAnnounceEditorClosedMoment(kModEventEditorUnitsClosed, kEditorTabUnits, inPanel, inEditor,
+                                    &EEModCallUnitsClosed);
+}
+
+void EEModAnnounceEditorUnitsUpdate(EESEUnit* inPanel, EEUIFScenarioEditor* inEditor)
+{
+    EEModOutsideSimulation theOutside;
+    EEModScriptCall theCall;
+    EEModGiveYesNo(theCall, inPanel->mPlacing);
+    for (EEModHandler* theHandler = gModHandlers[kModEventEditorUnitsUpdate]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL)
+            ((EEModEditorUnitsFunction)theHandler->mFunction)(inPanel, inEditor);
+        else
+            EEModCallScript(*theHandler, "editor_units_update", theCall);
+    }
+}
+
+static bool sAskingUnitListed;   // EEModAskEditorUnitListed is asking its handlers
+
+bool EEModIsAskingEditorUnitListed()
+{
+    return sAskingUnitListed;
+}
+
+bool EEModAskEditorUnitListed(long inUnitClass, long inPalette, long inOwner, bool inListed)
+{
+    EEModScriptCall theCall;
+    EEModGive(theCall, inUnitClass);
+    EEModGive(theCall, inPalette);
+    EEModGive(theCall, inOwner);
+    EEModGiveYesNo(theCall, inListed);
+    theCall.mAnswerKind = EEModScriptCall::kYesNo;
+    bool theListed = inListed;
+    EEModOutsideSimulation theOutside;
+    sAskingUnitListed = true;
+    for (EEModHandler* theHandler = gModHandlers[kModEventEditorUnitListed]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL) {
+            theListed = ((EEModEditorUnitListedFunction)theHandler->mFunction)(inUnitClass, inPalette, inOwner,
+                                                                               theListed);
+        } else {
+            theCall.mArguments[3] = theListed ? 1.0 : 0.0;
+            theCall.mAnswer = theListed ? 1.0 : 0.0;
+            EEModCallScript(*theHandler, "editor_unit_listed", theCall);
+            theListed = theCall.mAnswer != 0.0;
+        }
+    }
+    sAskingUnitListed = false;
+    return theListed;
+}
+
+// Create Map's chain (EEModAskEditorCreateMap): sCreateMapResumeAfter, the mod a resume asks after (empty: ask from
+// the first), and sCreateMapHeldBy, the mod that holds the map back now (empty: none); both let go as the editor
+// closes (EEModAnnounceEditorMapClosed)
+
+bool EEModAskEditorCreateMap(EEUIFSEMap* inPanel, long inKind, long inSize)
+{
+    const std::string theAfter = sCreateMapResumeAfter;
+    sCreateMapResumeAfter.clear();
+    sCreateMapHeldBy.clear();
+    EEModScriptCall theCall;
+    EEModGive(theCall, inKind);
+    EEModGive(theCall, inSize);
+    EEModGiveYesNo(theCall, true);
+    theCall.mAnswerKind = EEModScriptCall::kYesNo;
+    const unsigned long theFirst = theAfter.empty() ? 0 : EEModLoadPlace(theAfter) + 1;
+    EEModOutsideSimulation theOutside;
+    for (EEModHandler* theHandler = gModHandlers[kModEventEditorCreateMap]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (EEModLoadPlace(theHandler->mModID) < theFirst)
+            continue;
+        bool theCreate;
+        if (theHandler->mFunction != NULL) {
+            theCreate = ((EEModEditorCreateMapFunction)theHandler->mFunction)(inPanel, inKind, inSize, true);
+        } else {
+            theCall.mAnswer = 1.0;
+            EEModCallScript(*theHandler, "editor_create_map", theCall);
+            theCreate = theCall.mAnswer != 0.0;
+        }
+        if (!theCreate) {
+            sCreateMapHeldBy = theHandler->mModID;
+            return false;
+        }
+    }
+    return true;
+}
+
+bool EEModResumeEditorCreateMap(const EEMod& inMod)
+{
+    EEUIFScenarioEditor* theEditor = gUIManager != NULL ? gUIManager->GetScenarioEditorForm() : NULL;
+    if (theEditor == NULL || sCreateMapHeldBy.empty()
+        || PlatStrICmp(sCreateMapHeldBy.c_str(), inMod.mID.c_str()) != 0) {
+        gModManager.Log("%s: the scenario editor: Create Map let go, but the mod holds no map back", inMod.mID.c_str());
+        return false;
+    }
+    sCreateMapHeldBy.clear();
+    sCreateMapResumeAfter = inMod.mID;
+    theEditor->CreateMapAgain();
+    sCreateMapResumeAfter.clear();
+    return true;
 }
 
 bool EEModWantLobbyKey(std::string& outBytes)

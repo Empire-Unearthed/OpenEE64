@@ -83,6 +83,10 @@ public:
     unsigned long GetKeyCount() const { return this->mKeyCount; }
     // DEVIATION: not in the original: the key (EEUIEKeyboardScroll: the renderer scrolls while it is down)
     ISEntity* GetKey() const { return this->mKey; }
+    // DEVIATION: not in the original: whether it is the key inKey with the modifiers given (kKeyNone: none), in any
+    // order (EEUIFScenarioEditor::AddModHotKey: a mod's key the form holds in a higher group)
+    bool GetIsKey(unsigned long inKey, unsigned long inModifier1, unsigned long inModifier2,
+                  unsigned long inModifier3) const;
 #ifdef LOWLEVELENGINE_EXPORTS
     static unsigned long GetPressedPollAmount() { return UIHotKey::sPressedPollAmount; }
 #endif

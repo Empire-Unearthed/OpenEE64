@@ -16,6 +16,9 @@ game's own code where a moment is announced is an opening in that code, so for e
     its entry names each of those functions (`EEPlayer::CanAffordScaled`);
   - an entry of its own in DEVIATIONS.md under the section "## Hooks": a line "### `<the event's name>`".
 
+And the key words of the scenario editor's keys (ee.ui.editor_key): the table between "(the key words: start)" and
+"(the key words: end)" in src/Empire Earth/Mods/EEModUI.cpp names every key of include/lle/ISKeyCode.h but kKeyNone.
+
 And the other way round: no entry under "## Hooks" for an event the table does not have, and no
 EEModFireEvent("<name>") or EEModAnnounceGameBegins("<name>") anywhere for a name that is not in the table. `check`
 runs with every build (tools/build.py, tools/xbuild.py) and refuses anything else.
@@ -30,6 +33,8 @@ HEADER = ROOT / 'include' / 'ee' / 'EEModEvents.h'
 MODS = ROOT / 'src' / 'Empire Earth' / 'Mods'
 DEVIATIONS = ROOT / 'docs' / 'DEVIATIONS.md'
 HOOKS = '## Hooks'
+KEY_CODES = ROOT / 'include' / 'lle' / 'ISKeyCode.h'
+KEY_WORDS = ROOT / 'src' / 'Empire Earth' / 'Mods' / 'EEModUI.cpp'
 MARK = re.compile(r'// DEVIATION( \([^)]*\))?:')
 LITERALS = r'(?:\s*"(?:[^"\\]|\\.)*")+'
 
@@ -148,8 +153,20 @@ def problems():
     return out
 
 
+def key_problems():
+    keys = set(re.findall(r'^\s*(kKey\w+)\s*=', KEY_CODES.read_text(encoding='latin-1'), re.M)) - {'kKeyNone'}
+    text = KEY_WORDS.read_text(encoding='latin-1')
+    start, end = text.find('(the key words: start)'), text.find('(the key words: end)')
+    if start < 0 or end < start:
+        return ['%s: no key word table between "(the key words: start)" and "(the key words: end)"'
+                % KEY_WORDS.relative_to(ROOT)]
+    named = set(re.findall(r'\{\s*"[^"]+"\s*,\s*(kKey\w+)\s*\}', text[start:end]))
+    return ['%s: the key %s of %s has no key word' % (KEY_WORDS.relative_to(ROOT), key, KEY_CODES.name)
+            for key in sorted(keys - named)]
+
+
 def check_or_exit():
-    found = problems()
+    found = problems() + key_problems()
     if found:
         for line in found:
             print(line)

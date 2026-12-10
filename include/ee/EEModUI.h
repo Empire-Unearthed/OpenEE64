@@ -16,6 +16,19 @@
 // buttons on its left, always there, as the game's civilization builder's is. EEModUIPlaceLines (in
 // EEModUIWriteEvents) lays the lines out.
 //
+// The scenario editor (the section "the scenario editor" below) is laid out in code, not by the tables: a script
+// declares its rows (ee.ui.editor_row), controls (ee.ui.editor_control, a kind and a place: a band row of a tab, or
+// beside a control of the game's by its role name), map sizes (ee.ui.editor_map_size, width and height) and keys
+// (ee.ui.editor_key) while the scripts first run, and the editor makes them each time it opens, mod by mod in load
+// order, in its made events (ee/EEModEvents.h). The band of the bottom panel grows up by the rows (EESEPanelBand). A
+// handler on an editor control is ee.ui.on with the control's name ("Name" its own, "modid:Name" a mod's loaded
+// before it) or a role name ("units.unit_list"): it runs after the control's own event. ee.ui.value reads an editor
+// control, ee.ui.text writes an edit box (and a label, a button, a check box), ee.ui.refill fills the unit list again
+// (editor_unit_listed) and ee.ui.create_map lets go of a map a mod's editor_create_map handler held back. A native
+// module does the same through the editor's own functions (EEUIFScenarioEditor::AddBandRow, AddModControl, AddBeside,
+// AddTriggerEvent, AddModHotKey; EEUIFSEMap::AddModMapSize), from its handlers of the made events alone (an example:
+// ee/EEModEvents.h, the scenario editor's events).
+//
 // A handler is the interface's, never the simulation's: it runs on the interface's thread (a form's "command" ones too:
 // EEModUIRunCommandHandlers), on this machine alone, and changes nothing of the game (EEModIsOutsideSimulation). What
 // it may change is what is on the screen (the functions below), and they are taken from such a handler alone: from the
@@ -207,5 +220,128 @@ struct EEModUIEventValue {
 };
 // The handler inHandler run (Mods/EEModScript.cpp): its mod's script state locked, outside the simulation
 void EEModCallUIHandler(const EEModUIHandler& inHandler, const EEModUIEventValue& inValue = EEModUIEventValue());
+
+// ---- the scenario editor (ee/EEUIFScenarioEditor.h; the editor events of ee/EEModEvents.h)
+//
+// The editor is built in code, not from the UI tables, so a script declares what it adds to it while it first runs
+// (ee.ui.editor_row, editor_control, editor_map_size, editor_key) and the editor makes it in the mod's turn of its made
+// walk: rows, controls and map sizes in the tab's made moment, keys and the handlers of ee.ui.on on editor controls in
+// editor_made's; the editor deletes a script's controls in the tab's closed walk. Nothing of one editor is kept for
+// the next: each opening makes them anew from the declarations, which stay until the scripts run again.
+//
+// The names: the editor's own controls by role ("map.seed", "units.unit_list", "editor.mini_map":
+// EEUIFScenarioEditor::GetRoleControl); a mod's rows and controls by the name it gave, its own ("Search"), or a mod's
+// loaded before it as "modid:Name" (a native module's too). ee.ui.show, text, value, open, close and ee.ui.on reach
+// them by these names, from an editor event's handler or ee.ui.on's.
+//
+// A whole small mod (its script; the string keys are its own strings'):
+//
+//     -- a row above the unit tab's panel, with a search box and a check box in it
+//     ee.ui.editor_row("Tools", { tab = "units" })
+//     ee.ui.editor_control("Search", { kind = "edit_box", width = 120, row = "Tools" })
+//     ee.ui.editor_control("OnlyMine", { kind = "check_box", text = "only_mine", width = 140, row = "Tools" })
+//     -- a button beside the game's own unit list, on its free top side
+//     ee.ui.editor_control("Refresh", { kind = "button", text = "refresh", width = 60, height = 18,
+//                                     beside = "units.unit_list", side = "top" })
+//     -- a random map size of 180 x 120 tiles after the game's six
+//     ee.ui.editor_map_size("Wide", { text = "wide_map", width = 180, height = 120 })
+//     ee.ui.editor_key("ctrl+f9", "press", function(key, what) ee.ui.show("Search", true) end)
+//
+//     ee.ui.on("Search", "enter", function(name, what) ee.ui.refill("units.unit_list") end)
+//     ee.ui.on("OnlyMine", "checked", function(name, what) ee.ui.refill("units.unit_list") end)
+//     ee.ui.on("Refresh", "click", function(name, what) ee.ui.refill("units.unit_list") end)
+//     ee.ui.on("map.random_map", "click", function(name, what) ee.ui.text("map.seed", "seed_default") end)
+//     ee.on("editor_unit_listed", function(unit_class, palette, owner, listed)
+//         return listed and (ee.ui.value("OnlyMine") ~= true or owner == 1)
+//     end)
+//     -- the map held back for a question of the mod's form, then let go
+//     ee.on("editor_create_map", function(kind, size, create)
+//         if size < 6 then return create end   -- the game's own sizes
+//         ee.ui.open("WideMapAsk")
+//         return false
+//     end)
+//     ee.ui.on("WideMapAskYes", "click", function(name, what) ee.ui.close("WideMapAsk") ee.ui.create_map() end)
+
+class EEMod;
+class EEUIFScenarioEditor;
+
+struct EEModUIEditorRow {
+    std::string mModID;
+    std::string mName;
+    long mTab = -1;                         // kEditorTab* (ee/EEScenarioEditorIDs.h): map .. units
+    float mHeight = 0;                      // 0: the tab's font's height + 4
+    float mGap = 4;
+};
+
+struct EEModUIEditorControl {
+    std::string mModID;
+    std::string mName;
+    std::string mKind;                      // "button", "check_box", "edit_box", "label", "combo_box"
+    std::string mText;                      // its text's string key (empty: none)
+    std::vector<std::string> mItems;        // a combo box's lines' string keys
+    std::string mRow;                       // the row it flows in ("Row", "modid:Row"), or
+    std::string mBeside;                    // the control it is placed beside (a role name, "Name", "modid:Name")
+    unsigned long mSide = 0;                // beside's side (kAnchorLeft, kAnchorRight, kAnchorTop, kAnchorBottom)
+    long mTab = -1;                         // the row's or the reference's tab, or the one the script named
+    float mWidth = 0;
+    float mHeight = 0;                      // 0: the row's height, or the tab's font's height + 4 beside
+    float mGap = -1;                        // -1: 4 in a row, 2 beside
+    float mAlong = 0;
+};
+
+struct EEModUIEditorMapSize {
+    std::string mModID;
+    std::string mName;
+    std::string mText;                      // the size's name's string key (empty: the name itself)
+    long mWidth = 0;
+    long mHeight = 0;
+};
+
+// A key of ee.ui.editor_key: its handler (mTarget the key's words, "ctrl+f9"; mWhat "press", "held" or "release")
+struct EEModUIEditorKey {
+    EEModUIHandler mHandler;
+    unsigned long mKey = 0;                 // lle/ISKeyCode.h
+    unsigned long mModifiers[3] = {0x7fff, 0x7fff, 0x7fff};   // kKeyNone for none
+};
+
+// Each declaration kept (while the scripts first run) -> false with outError: a name the mod declared already, a tab
+// or a word that is none
+bool EEModUIAddEditorRow(const EEModUIEditorRow& inRow, std::string& outError);
+bool EEModUIAddEditorControl(const EEModUIEditorControl& inControl, std::string& outError);
+bool EEModUIAddEditorMapSize(const EEModUIEditorMapSize& inSize, std::string& outError);
+bool EEModUIAddEditorKey(const EEModUIEditorKey& inKey, std::string& outError);
+// The key words "ctrl+shift+f9" -> the key and its modifiers (kKeyNone for none); false with outError
+bool EEModUIFindKey(const std::string& inWords, unsigned long& outKey, unsigned long outModifiers[3],
+                    std::string& outError);
+// A tab's word ("map", "elevation", "terrain", "units") -> its kEditorTab*, -1 for another
+long EEModUIFindEditorTab(const std::string& inWord);
+// A side's word ("left", "right", "top", "bottom") -> its anchor side (lle/UIAnchor.h); false for another
+bool EEModUIFindSide(const std::string& inWord, unsigned long& outSide);
+// Whether a script declared anything for the editor, or put a handler on one of its controls (the editor's made and
+// closed moments are announced then, though no mod has a handler of the event)
+bool EEModUIHasEditorDeclarations();
+// The editor being made while in scope (its made walk: gUIManager has it only once its constructor returned)
+struct EEModUIEditorWalk {
+    explicit EEModUIEditorWalk(EEUIFScenarioEditor* inEditor);
+    ~EEModUIEditorWalk();
+    EEUIFScenarioEditor* mOuter;
+};
+// The walk's steps (Mods/EEModEvents.cpp): what inMod's scripts declared for the tab inTab made (rows, map sizes,
+// controls), and its keys and its handlers on editor controls put on the editor
+void EEModUIMakeEditorTab(const EEMod& inMod, long inTab, EEUIFScenarioEditor* inEditor, unsigned long& ioIndex);
+void EEModUIMakeEditorKeys(const EEMod& inMod, EEUIFScenarioEditor* inEditor);
+// From a handler: the list inList filled again ("units.unit_list": EESEUnit::RefillUnitList), the Create Map the
+// running mod held back let go (EEModResumeEditorCreateMap) -> false, no error, when the editor is not open
+bool EEModUIRefill(const std::string& inList, std::string& outError);
+bool EEModUICreateMap(std::string& outError);
+// What ee.ui.value gives for an editor control: a check box's state, an edit box's text, a list's or a combo box's
+// selected line from 0 (nil for none), a slider's value; mKind kNotEditor for a name that is not the editor's
+struct EEModUIEditorRead {
+    enum { kNotEditor, kNil, kYesNo, kText, kWhole } mKind = kNotEditor;
+    bool mYes = false;
+    std::string mText;                      // UTF-8
+    long mWhole = 0;
+};
+void EEModUIReadEditorControl(const std::string& inControl, EEModUIEditorRead& outRead);
 
 #endif
