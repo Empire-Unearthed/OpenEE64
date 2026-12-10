@@ -16,6 +16,7 @@
 #include "ee/EEModCivilizations.h"
 #include "ee/EEModEvents.h"
 #include "ee/EEModManager.h"
+#include "ee/EEModCamera.h"
 #include "ee/EEModMapSizes.h"
 #include "ee/EEModOverride.h"
 #include "ee/EEModProperties.h"
@@ -530,6 +531,7 @@ void EEModDropRegistrations(const std::string& inModID)
     EEModDropProperties(inModID);        // its fields of the saved property store, its script's and its module's
     EEModDropCivilizations(inModID);     // its script's civilization tags and traits
     EEModDropMapSizes(inModID);          // its map sizes, its script's and its native module's
+    EEModDropCameraShapes(inModID);      // its camera shapes, its script's and its native module's
     EEModDropSaveLayout(inModID);        // its native module's save layout: the game writes its own again
     EEModDropOwnState(inModID);          // its native module's writer and reader of its own saved state
     EEModDropOverrides(inModID);         // its module's overrides: what lay under them again (ee/EEModOverride.h)

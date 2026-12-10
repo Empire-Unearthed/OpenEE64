@@ -71,6 +71,8 @@
 #include "ee/EEMiniMap.h"
 #include "ee/EEUnit.h"
 #include "ee/EEAreaUtilities.h"
+#include "ee/EEModCamera.h"   // DEVIATION: a mod's camera shape
+#include "ee/EEModEvents.h"   // DEVIATION (mods): the mods' events
 
 // FUNCTION: EXE 0x527584
 // FUNCTION: EXE 0x52758e
@@ -295,9 +297,12 @@ void EECameraControl::SetClippingDistances()
         if (gFreeCamera)
             theFront = kCameraFrontMinimum;
         gViewport.SetFrontClippingDistance(theFront);
-        // DEVIATION: Max Zoom (was kCameraRearNormal)
+        // DEVIATION: Max Zoom, and a mod's view distance (ee/EEModCamera.h) (was kCameraRearNormal)
+        float theViewDistance = EEModGetCameraShape().mViewDistance;
+        if (theViewDistance == 0.0f)
+            theViewDistance = kCameraRearNormal;
         if (this->mMode != 3 && !gFreeCamera && !gFarRearClipping)
-            theRear = kCameraRearNormal * EECameraZoomOutScale(this->mMode);
+            theRear = theViewDistance * EECameraZoomOutScale(this->mMode);
         else
             theRear = kCameraRearFree;
     } else {
@@ -531,7 +536,7 @@ void EECameraControl::GetUnitPoint(EEUnit* inUnit, GE3DPoint& outPoint)
 void EECameraControl::GetUnitTurn(EEUnit* inUnit, GETransformation& outTransformation)
 {
     EEComplexUnit* theUnit = inUnit->mComplexUnit;
-    float thePitch = EECameraControl::GetPitch(this->mZoom, this->mMode);
+    float thePitch = this->GetViewPitch(this->mZoom);   // DEVIATION: a mod's camera pitch (was GetPitch)
     if (theUnit != NULL && !inUnit->mUnitClass->mFacesCamera) {
         GETransformation theLocation(false);
         theLocation = theUnit->mPhysicalModel.GetLocation();
@@ -574,6 +579,16 @@ float EECameraControl::GetPitch(float inZoom, long inMode)
             theResult = -theResult;
     }
     return theResult;
+}
+
+// DEVIATION: not in the original. The camera's pitch for a zoom in its mode: GetPitch's, or the mods' answer to it
+float EECameraControl::GetViewPitch(float inZoom)
+{
+    float thePitch = EECameraControl::GetPitch(inZoom, this->mMode);
+    // DEVIATION: the hook camera_pitch (ee/EEModEvents.h)
+    if (gModHandlers[kModEventCameraPitch] != NULL)
+        thePitch = EEModAskCameraPitch(inZoom, this->mMode, thePitch);
+    return thePitch;
 }
 
 // FUNCTION: EXE 0x5286fa
@@ -748,14 +763,14 @@ void EECameraControl::MoveTo(EEUnit* inUnitA, GE3DPoint inLocationA, bool inFlag
                 if (this->mMode == 3 || gFreeCamera)
                     theKey.mFocus.SetZ(theKey.mFocus.GetZ() + theKey.mOffset.GetY() * kCameraFollowRise);
                 this->mZoom = inZoom;
-                float thePitch = EECameraControl::GetPitch(inZoom, this->mMode);
+                float thePitch = this->GetViewPitch(inZoom);   // DEVIATION: a mod's camera pitch (was GetPitch)
                 theKey.mT40.SetOrientationYPR(kCameraDefaultYaw, thePitch, 0.0f);
             }
             theTurn = true;
         }
     } else {
         if ((this->mMode != 2 || EEIsIsometricView(this->mMode)) && inZoom >= -1.0f) {   // DEVIATION (isometric zoom)
-            float thePitch = EECameraControl::GetPitch(inZoom, this->mMode);
+            float thePitch = this->GetViewPitch(inZoom);   // DEVIATION: a mod's camera pitch (was GetPitch)
             if (this->mTurnYaw == 0.0f)
                 theKey.mT40.SetOrientationYPR(kCameraDefaultYaw, thePitch, 0.0f);
             else
@@ -814,7 +829,7 @@ void EECameraControl::Scroll(float inDX, float inDY)
     EEMap* theMap = gWorld.mMap;
     double theMinimum = this->mMode != 3 ? kCameraMinimumHeight : kCameraMinimumHeightFree;
     float theLength = (float)sqrt(inDX * inDX + inDY * inDY);
-    float thePitch = EECameraControl::GetPitch(this->mZoom, this->mMode);
+    float thePitch = this->GetViewPitch(this->mZoom);   // DEVIATION: a mod's camera pitch (was GetPitch)
     float theT;
     if (this->mLocked)
         return;
@@ -1196,7 +1211,11 @@ theUpdate:
         gViewport.SetOrthographicRectangle(theRectangle);
     }
     gWorld.SetCameraTransformation(this->mView);
-    gViewport.SetFieldOfView(EEHorPlusAngle(gViewport, sCameraFieldOfView));   // DEVIATION: Hor+ (was sCameraFieldOfView)
+    // DEVIATION: Hor+, and a mod's field of view (ee/EEModCamera.h) (was sCameraFieldOfView)
+    float theFieldOfView = kCameraDegreesToRadians * EEModGetCameraShape().mFieldOfView;
+    if (theFieldOfView == 0.0f)
+        theFieldOfView = sCameraFieldOfView;
+    gViewport.SetFieldOfView(EEHorPlusAngle(gViewport, theFieldOfView));
     this->SetClippingDistances();
     if (gMiniMap != NULL)
         gMiniMap->RefreshView();

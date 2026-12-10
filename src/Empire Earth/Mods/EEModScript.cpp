@@ -244,6 +244,12 @@
 //                                                every list of sizes: the set-up screen, the lobbies, the scenario
 //                                                editor's; its sides 42 to 500 tiles, its shown name the string of
 //                                                text (else the name). A simulation mod's
+//     ee.camera_shape{field_of_view = 50, view_distance = 100, fog_start = 0.5}   the camera's shape
+//                                                (ee/EEModCamera.h): its angle in degrees (the game's 30), how far it
+//                                                sees at the normal zoom (the game's 35, grown by Max Zoom), where the
+//                                                haze begins as a fraction of how far it sees (in the free camera
+//                                                too); a field left out is the game's, and for each field the last
+//                                                mod in load order that gave it wins
 //     ee.store.get("Lobby", "CDKey")             what the mod keeps for this player in its Mods\<folder>.ini, by
 //     ee.store.set("Lobby", "CDKey", text)       section and name (nil when there is none)             [this machine]
 //     local s = ee.machine.serials()             this machine's hardware serial numbers as the system reports them:
@@ -252,6 +258,9 @@
 //     local c, why = ee.net.connect(host, port)  a TCP connection, or nil and why not (8 seconds at most; another
 //                                                number of seconds as a third argument)                 [asks first]
 //     c:send(bytes)   c:receive(count)   c:close()   true / the bytes, or nil and why not               [this machine]
+//     local s = ee.sound.statistics()            the sound manager's counts (ee/EEModSound.h): s.channels,
+//                                                s.in_use, and s.samples[id].asked, played, replaced, paused, dropped
+//                                                for each sample asked to play                          [this machine]
 //
 // [asks first]: the first time a mod reads the machine's serial numbers or opens a connection, the player is asked
 // once whether the mod may ([Permissions] Reason in its mod.ini says what for), and the answer is kept in the mod's
@@ -299,9 +308,11 @@
 #include "lle/GETextureLayers.h"
 #include "ee/EEModEvents.h"
 #include "ee/EEModManager.h"
+#include "ee/EEModCamera.h"
 #include "ee/EEModMapSizes.h"
 #include "ee/EEModPlayers.h"
 #include "ee/EEModProperties.h"
+#include "ee/EEModSound.h"
 #include "ee/EEModUI.h"
 #include "ee/EEResourceType.h"
 #include "ee/EEModCommands.h"
@@ -1962,6 +1973,69 @@ static int EEModScript_EditorActionsIndex(lua_State* inState)
 static int EEModScript_EditorActionsWritten(lua_State* inState)
 {
     return luaL_error(inState, "ee.editor_actions are the game's: nothing is written into them");
+}
+
+// ee.camera_shape{field_of_view = 50, view_distance = 100, fog_start = 0.5}: the camera's shape (ee/EEModCamera.h),
+// each field left out the game's (or an earlier mod's), while the mod's scripts first run; a cosmetic mod's too
+static int EEModScript_CameraShape(lua_State* inState)
+{
+    static const char* const kFields[3] = {"field_of_view", "view_distance", "fog_start"};
+    luaL_checktype(inState, 1, LUA_TTABLE);
+    EEModCheckFirstRun(inState, "ee.camera_shape");
+    float theValues[3] = {0.0f, 0.0f, 0.0f};
+    for (int i = 0; i < 3; i++) {
+        const int theType = lua_getfield(inState, 1, kFields[i]);
+        if (theType == LUA_TNUMBER)
+            theValues[i] = (float)lua_tonumber(inState, -1);
+        else if (theType != LUA_TNIL)
+            return luaL_error(inState, "ee.camera_shape: %s is a number", kFields[i]);
+        lua_pop(inState, 1);
+    }
+    const EEModCameraShape theShape = {theValues[0], theValues[1], theValues[2]};
+    std::string theWhy;
+    if (!EEModDeclareCameraShape(sRunningMod->mID, theShape, true, theWhy))
+        return luaL_error(inState, "ee.camera_shape: %s", theWhy.c_str());
+    gModManager.Log("%s: declares the camera's shape: field of view %g, view distance %g, fog start %g (0: the game's)",
+                    sRunningMod->mFolder.c_str(), theValues[0], theValues[1], theValues[2]);
+    return 0;
+}
+
+// ee.sound.statistics(): { channels =, in_use =, samples = { [id] = { asked =, played =, replaced =, paused =,
+// dropped = } } }, the sound manager's counts of this machine (ee/EEModSound.h): the samples asked to play at least
+// once, by id; nil when the game has no sound
+static int EEModScript_SoundStatistics(lua_State* inState)
+{
+    EEModCheckThisMachine(inState, "ee.sound.statistics");
+    std::vector<EEModSoundSample> theSamples;
+    unsigned long theChannels;
+    unsigned long theInUse;
+    if (!EEModReadSoundStatistics(theSamples, theChannels, theInUse)) {
+        lua_pushnil(inState);
+        return 1;
+    }
+    lua_createtable(inState, 0, 3);
+    lua_pushinteger(inState, (lua_Integer)theChannels);
+    lua_setfield(inState, -2, "channels");
+    lua_pushinteger(inState, (lua_Integer)theInUse);
+    lua_setfield(inState, -2, "in_use");
+    lua_createtable(inState, 0, (int)theSamples.size());
+    for (size_t i = 0; i < theSamples.size(); i++) {
+        const EEModSoundSample& theSample = theSamples[i];
+        lua_createtable(inState, 0, 5);
+        lua_pushinteger(inState, (lua_Integer)theSample.mAsked);
+        lua_setfield(inState, -2, "asked");
+        lua_pushinteger(inState, (lua_Integer)theSample.mPlayed);
+        lua_setfield(inState, -2, "played");
+        lua_pushinteger(inState, (lua_Integer)theSample.mReplaced);
+        lua_setfield(inState, -2, "replaced");
+        lua_pushinteger(inState, (lua_Integer)theSample.mPaused);
+        lua_setfield(inState, -2, "paused");
+        lua_pushinteger(inState, (lua_Integer)theSample.mDropped);
+        lua_setfield(inState, -2, "dropped");
+        lua_rawseti(inState, -2, (lua_Integer)theSample.mSampleID);
+    }
+    lua_setfield(inState, -2, "samples");
+    return 1;
 }
 
 // ee.mod.use("AoC"): a folder of the mod that holds content of its own (Data, Config) is used on top of the mod's
@@ -5258,6 +5332,10 @@ static lua_State* EEModNewState(const EEMod& inMod)
     lua_setfield(theState, -2, "connect");
     lua_setfield(theState, -2, "net");
     lua_newtable(theState);
+    lua_pushcfunction(theState, EEModScript_SoundStatistics);
+    lua_setfield(theState, -2, "statistics");
+    lua_setfield(theState, -2, "sound");
+    lua_newtable(theState);
     lua_pushcfunction(theState, EEModScript_EpochAdd);
     lua_setfield(theState, -2, "add");
     lua_newtable(theState);
@@ -5296,6 +5374,8 @@ static lua_State* EEModNewState(const EEMod& inMod)
     lua_setfield(theState, -2, "upgrade_line");
     lua_pushcfunction(theState, EEModScript_MapSize);
     lua_setfield(theState, -2, "map_size");
+    lua_pushcfunction(theState, EEModScript_CameraShape);
+    lua_setfield(theState, -2, "camera_shape");
     lua_newtable(theState);
     lua_pushcfunction(theState, EEModScript_CivBuilderCategory);
     lua_setfield(theState, -2, "category");
@@ -5372,6 +5452,7 @@ void EEModCloseScripts()
     EEModDropScriptProperties();   // (the saved properties the scripts declared, with their values)
     EEModDropScriptCivilizations();   // (the civilization tags and traits the scripts declared)
     EEModDropScriptMapSizes();   // (the map sizes the scripts added)
+    EEModDropScriptCameraShapes();   // (the camera shapes the scripts declared)
     EEModDropUpgradeLines();   // (whose lines the mods made)
 }
 

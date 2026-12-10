@@ -90,6 +90,7 @@
 #include "ee/EEUIFMGStatusButton.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEModEvents.h"   // DEVIATION (mods): the mods' events
 extern float& gSavedGameSpeed;               // 0x5318b0 (the cinematic's end time) (provisional name)
 // 0x20d571 / 0x20da86: EEGetConversionCost / EECanConvert (ee/EEAreaUtilities.h; EEUCBasicPriest.cpp)
 
@@ -1284,8 +1285,12 @@ long EEModeNormal(void* inLocation, void* inForm)
             theForm->mCurrentGroup = 0;
             theForm->SetEntityGroup(1);
         }
-        gWorld.mCameraControl.ClearUnitA();
-        gWorld.mCameraControl.ClearUnitB();
+        // DEVIATION: the hook camera_follow_ends (ee/EEModEvents.h)
+        if (gWorld.mCameraControl.mUnitA == NULL || gModHandlers[kModEventCameraFollowEnds] == NULL ||
+            EEModAskCameraFollowEnds(gWorld.mCameraControl.mUnitA, true)) {
+            gWorld.mCameraControl.ClearUnitA();
+            gWorld.mCameraControl.ClearUnitB();
+        }
         if (theInView) {
             if (EEPointUnitOrTile(theLocation, theTarget, thePoint, true)) {
                 theTile.SetX(thePoint.GetX());
@@ -1385,7 +1390,10 @@ long EEModeCamera(void* inLocation, void* inForm)
     if (theForm->GetIsMouseCaptured())
         return false;
     if (UIManager::GetLMouseButton()->JustPressed()) {
-        gWorld.mCameraControl.Follow(NULL, false, 1.0f, 0.0f, 0.0f);
+        // DEVIATION: the hook camera_follow_ends (ee/EEModEvents.h)
+        if (gWorld.mCameraControl.mUnitA == NULL || gModHandlers[kModEventCameraFollowEnds] == NULL ||
+            EEModAskCameraFollowEnds(gWorld.mCameraControl.mUnitA, true))
+            gWorld.mCameraControl.Follow(NULL, false, 1.0f, 0.0f, 0.0f);
         if (theInView)
             (static_cast<EEUICSelectUnits*>(theForm->GetControl(kMainGameSelectUnits)))->StartSelection(theLocation);
     } else if (!UIManager::GetLMouseButton()->GetValue()) {

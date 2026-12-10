@@ -159,6 +159,9 @@ enum EEModEventID {
     kModEventEditorPaintTile,
     kModEventEditorRightDrag,
     kModEventEditorAction,
+    kModEventCameraFollowEnds,
+    kModEventCameraPitch,
+    kModEventFrameShown,
     kModEventCount
 };
 
@@ -354,6 +357,57 @@ typedef void (*EEModGameSavingFunction)();
 typedef void (*EEModTickEndFunction)();
 // (inGated: true, the game's own answer: the technology's age is the player's next one or later)
 typedef bool (*EEModAgeGateFunction)(EETechTreeNode* inTechnology, bool inGated);
+// The events below, a script's side (each ee.on while its scripts first run; a question's handler returns its answer,
+// nothing leaving the answer so far):
+//
+//     ee.on("selection_card", function(unit, unit_class, family, category, card)
+//         return unit_class                -- one card for the selected units of each class
+//     end)
+//     ee.on("selection_card_number", function(unit, count, number) return count end)   -- 1 shown too
+//     ee.on("production_number", function(unit, technology, queued, making, number)
+//         if making then return queued + 1 end   -- the one being made counted
+//     end)
+//     ee.on("command_marker", function(unit, command, shown) return shown or command == 0 end)
+//     ee.on("unit_limit_step", function(limit, step) if limit >= 1000 then return 250 end end)
+//     ee.on("can_buy_civ_attribute", function(player, civ_attribute, can_buy)
+//         if ee.game.kind == "random_map" and civ_attribute == 30 then return false end
+//     end)
+//     ee.on("editor_can_place", function(unit_class, player, x, y, can_place) return can_place and x > 10 end)
+//     ee.on("editor_paint_tile", function(x, y, height, slope, cliff, paint) return paint and not cliff end)
+//     ee.on("editor_action", function(kind, done)
+//         if kind == ee.editor_actions.paint_terrain and not done then
+//             -- keep the ground the stroke will change, for an undo of the mod's
+//         end
+//     end)
+//     ee.on("camera_follow_ends", function(unit, ends) return false end)   -- a press keeps the follow
+//     ee.on("camera_pitch", function(zoom, mode, pitch) if mode == 0 then return pitch * 1.2 end end)
+//     local frames, time = 0, 0
+//     ee.on("frame_shown", function(milliseconds) frames, time = frames + 1, time + milliseconds end)
+//
+// A native module's, each registered from its EEModMain with inHost->mOn(inMod, "selection_card",
+// (EEModFunction)&MyCard) and the same for the others:
+//
+//     static long MyCard(const EEComplexUnit* inUnit, long inUnitClass, long inFamily, long inCategory, long inCard)
+//     {
+//         return inUnitClass;
+//     }
+//     static bool MyCanBuy(long inPlayer, long inAttribute, bool inCanBuy)
+//     {
+//         unsigned long theCategory;
+//         unsigned long theLevel;
+//         gCivilizationManager.SplitAttribute((unsigned short)inAttribute, &theCategory, &theLevel);
+//         return inCanBuy && theCategory != 30;
+//     }
+//     static void MyEditorAction(EEAction* inAction, long inKind, bool inDone)
+//     {
+//         if (inKind == kModEditorActionPaintTerrain && !inDone)
+//             ...;                         // the stroke is inAction: static_cast<EESEAPaintTerrain*>(inAction)
+//     }
+//     static float MyPitch(float inZoom, long inMode, float inPitch)
+//     {
+//         return inMode == 0 ? inPitch * 1.2f : inPitch;
+//     }
+//
 // The unit bar's cards and the production buttons' numbers (presentation). selection_card: inCard the answer so far
 // (-1, the game's: a card of the unit's own); a number 0 or more puts the unit on the card of the units the same
 // handler gave that number. selection_card_number: inUnit the card's first unit, inCount its units, inNumber the answer
@@ -392,6 +446,15 @@ typedef void (*EEModEditorRightDragFunction)(float inX, float inY, float inFacin
 // the four targets' linkers keep apart; inAction is given for its members. An action a handler posts runs after this
 // one, in the same loop
 typedef void (*EEModEditorActionFunction)(EEAction* inAction, long inKind, bool inDone);
+// The camera and the frames (presentation). camera_follow_ends: a left press of the main game's normal or camera mouse
+// mode while the camera follows inUnit, inEnds the answer so far (true, the game's) -> false keeps it following.
+// camera_pitch: the pitch the camera looks down at, in radians as the game's (below 0: down), for the zoom inZoom (0
+// near .. 1 far; the free camera's -1 .. 1) in the camera's mode inMode (0 normal, 1 epic, 2 world: the player's
+// isometric view outside the free camera and the cinematics, 3 free), inPitch the answer so far (the game's,
+// EECameraControl::GetPitch). frame_shown: the milliseconds the frame before took, as the clock measured them
+typedef bool (*EEModCameraFollowEndsFunction)(const EEUnit* inUnit, bool inEnds);
+typedef float (*EEModCameraPitchFunction)(float inZoom, long inMode, float inPitch);
+typedef void (*EEModFrameShownFunction)(float inMilliseconds);
 
 // The scenario editor's actions as editor_action tells them (a script's ee.editor_actions, by the names below), each by
 // its class exactly (typeid: a class derived from one is not of its kind); any other is kModEditorActionOther
@@ -505,6 +568,12 @@ bool EEModAskEditorCanPlace(long inUnitClass, long inPlayer, long inX, long inY,
 bool EEModAskEditorPaintTile(long inX, long inY, bool inPaint);
 void EEModAnnounceEditorRightDrag(float inX, float inY, float inFacing);
 void EEModAnnounceEditorAction(EEAction* inAction, bool inDone);
+// The camera and the frames (above): whether a left press stops the camera following the unit; the camera's pitch
+// (EECameraControl::GetViewPitch), whose last answer is kept while the zoom, the mode and the game's pitch stay those
+// it was asked for, until a handler comes or goes; the time the frame before took (EEGraphics::FrameStarting)
+bool EEModAskCameraFollowEnds(const EEUnit* inUnit, bool inEnds);
+float EEModAskCameraPitch(float inZoom, long inMode, float inPitch);
+void EEModAnnounceFrameShown(float inMilliseconds);
 // The game's flow. game_started and game_loaded: exactly one of the two for every game that begins (a saved game:
 // game_loaded; a random map, a scenario, a campaign's scenario, the scenario editor's test: game_started), announced
 // where the game's load is over: gLoadingSavedGame, which the game sets for a scenario and a campaign too, is false

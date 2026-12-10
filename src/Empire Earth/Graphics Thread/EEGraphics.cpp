@@ -51,6 +51,7 @@
 #include "lle/TMPoll.h"
 #include "ee/EEAction.h"
 #include "ee/EEAScroll.h"   // DEVIATION: EEScrollEdges
+#include "ee/EEModEvents.h"   // DEVIATION (mods): the mods' events
 // chain at 0x50972b (wrapper, no dtor): an object whose inline ctor clears one bool (provisional type and name)
 struct EEGraphicsU8E8EB4 {
     EEGraphicsU8E8EB4() : mB00(false) {}
@@ -106,8 +107,8 @@ EEGraphics::~EEGraphics()
 // frames' times apart: the display's refresh while the frames keep up with it), as many as the time gone since the
 // frame before covers, the rest carried to the next frame: the time a frame starts wanders by a few milliseconds (the
 // locks, the thread's turn) while the display shows frames at a steady pace, and moved by the time gone the view
-// juddered
-static float FrameSeconds()
+// juddered. outGone: the seconds measured since the frame before started
+static float FrameSeconds(double& outGone)
 {
     static const unsigned long kFrameTimes = 31;
     static double sLastClock = 0.0;
@@ -119,6 +120,7 @@ static float FrameSeconds()
     sLastClock = gRTSFrameClock;
     std::chrono::steady_clock::time_point theNow = std::chrono::steady_clock::now();
     double theGone = std::chrono::duration<double>(theNow - sLast).count();
+    outGone = theGone;
     sLast = theNow;   // (kept under a limit too: the first frame after it is timed from the one before)
     if (gRTSFrameLimited) {
         sCarry = 0.0;
@@ -175,7 +177,8 @@ void EEGraphics::FrameStarting()
     // EEPhysics::Tick moved it once a tick by the tick's seconds, and at a higher refresh rate the view stepped. The
     // free camera's is the interface thread's still (EEUserInterface::RunPass); the held arrow keys and the screen
     // edges scroll first
-    float theElapsed = FrameSeconds();
+    double theGone;
+    float theElapsed = FrameSeconds(theGone);
     if (gWorld.mMap != NULL) {
         EEScrollHeldKeys(theElapsed);
         EEScrollEdges(theElapsed);
@@ -183,6 +186,9 @@ void EEGraphics::FrameStarting()
         if (!gFreeCamera)
             gWorld.mCameraControl.Update(theElapsed);
     }
+    // DEVIATION: the hook frame_shown (ee/EEModEvents.h): the time measured, not the time the camera moved by
+    if (gModHandlers[kModEventFrameShown] != NULL)
+        EEModAnnounceFrameShown((float)(theGone * 1000.0));
     RTSGraphics::FrameStarting();
     if (this->mLockMode == 0) {
         gWorld.mLock->ReadUnlock();

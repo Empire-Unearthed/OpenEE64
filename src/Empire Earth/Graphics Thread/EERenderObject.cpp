@@ -74,6 +74,7 @@
 #include "ee/EEAreaEffectKindIDs.h"
 #include "ee/EEModEvents.h"
 #include "ee/EEModOverride.h"   // DEVIATION (AoC as a mod): the mark EE_OVERRIDABLE
+#include "ee/EEModCamera.h"   // DEVIATION: a mod's fog start
 
 // the space-cliff textures (0x4e8ef0; loaded once by LoadCliffTextures, handed to the terrain mesh) (provisional name)
 // DEVIATION (AoC as a mod): Art of Conquest's list, in both games (EEGraphicsShutdown releases it): only Art of
@@ -2111,9 +2112,12 @@ void SetSceneFog()
     if (!gOrthographicView) {
         gRasterizer->SetFog(1, theScreen);
         gRasterizer->SetFogColor(theColor, theScreen);
-        gRasterizer->SetFogRange(gViewport.GetRearClippingDistance()
-                                 - (kEERenderObject_F441364 * gZoomLock + kEERenderObject_F441368),
-                                 gViewport.GetRearClippingDistance(), theScreen);
+        // DEVIATION: a mod's fog start (ee/EEModCamera.h), a fraction of the rear clipping distance
+        float theStart = gViewport.GetRearClippingDistance() * EEModGetCameraShape().mFogStart;
+        if (theStart == 0.0f)
+            theStart = gViewport.GetRearClippingDistance()
+                       - (kEERenderObject_F441364 * gZoomLock + kEERenderObject_F441368);
+        gRasterizer->SetFogRange(theStart, gViewport.GetRearClippingDistance(), theScreen);
         gRasterizer->SetFogType(1, theScreen);
     } else {
         gRasterizer->SetFog(0, theScreen);

@@ -985,6 +985,11 @@ SESMInstanceNode* SESoundManager::PlayAndReturnReferencedNode(unsigned long inSa
         (inVolume == 0.0f && !inLooping))
         return NULL;
     this->mLock->Enter();
+    // DEVIATION: the play counted (GetStatistics): asked, then what became of it
+    if (this->mStatistics.size() <= inSampleID)
+        this->mStatistics.resize(inSampleID + 1);
+    SESoundStatistics& theStatistics = this->mStatistics[inSampleID];
+    theStatistics.mAsked++;
     if (this->GetNumberOfInstances(inSampleID) >= this->GetMaxInstances(inSampleID) ||
         this->GetNumberOfCategoryInstances(inSampleID) >= this->GetMaxCategoryInstances(inSampleID))
         this->DumpNonPlayingChannels();
@@ -996,19 +1001,32 @@ SESMInstanceNode* SESoundManager::PlayAndReturnReferencedNode(unsigned long inSa
         if (UIsNone32(theChannel))
             theChannel = this->DumpLowerPrioritySample(inSampleID, inLooping);
         if (UIsNone32(theChannel)) {
-            if (inLooping == true)
+            if (inLooping == true) {
                 this->AddNewSampleToPausedQueue(inSampleID, inVolume, inPan, inPitch, theNode);
-        } else
+                theStatistics.mPaused++;   // DEVIATION: ours
+            } else
+                theStatistics.mDropped++;   // DEVIATION: ours
+        } else {
             this->ReallyPlayIt(theChannel, inSampleID, inVolume, inPan, inPitch, inLooping, theNode);
-    } else if (inLooping == true)
+            if (theNode != NULL)   // DEVIATION: ours
+                theStatistics.mPlayed++;
+            else
+                theStatistics.mDropped++;
+        }
+    } else if (inLooping == true) {
         this->AddNewSampleToPausedQueue(inSampleID, inVolume, inPan, inPitch, theNode);
-    else {
+        theStatistics.mPaused++;   // DEVIATION: ours
+    } else {
         if (this->GetNumberOfInstances(inSampleID) >= this->GetMaxInstances(inSampleID))
             theChannel = this->ReplaceNonLoopingInstance(inSampleID);
         else
             theChannel = this->ReplaceCategoryInstance(inSampleID);
         if (!UIsNone32(theChannel))
             this->ReallyPlayIt(theChannel, inSampleID, inVolume, inPan, inPitch, inLooping, theNode);
+        if (theNode != NULL)   // DEVIATION: ours
+            theStatistics.mReplaced++;
+        else
+            theStatistics.mDropped++;
     }
     this->mLock->Leave();
     return theNode;
@@ -1717,6 +1735,21 @@ long SESoundManager::Unload(unsigned long inSampleID)
     this->mLock->Leave();
     return kErrorOK;
     return kErrorFailed;
+}
+
+// DEVIATION: not in the original. The plays of every sample counted so far (PlayAndReturnReferencedNode), by sample
+// id, the channels and how many of them hold an instance, read under the lock the plays are counted under
+void SESoundManager::GetStatistics(std::vector<SESoundStatistics>& outSamples, unsigned long& outChannels,
+                                   unsigned long& outInUse)
+{
+    this->mLock->Enter();
+    outSamples = this->mStatistics;
+    outChannels = this->mAvailableChannels;
+    outInUse = 0;
+    for (unsigned long i = 0; i < this->mAvailableChannels; i++)
+        if (this->mChannels[i] != NULL)
+            outInUse++;
+    this->mLock->Leave();
 }
 
 // FUNCTION: LLE 0x100521cc

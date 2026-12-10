@@ -65,6 +65,9 @@ public:
     void GetUnitPoint(EEUnit* inUnit, GE3DPoint& outPoint);  // 0x12844f: the point to look at on a unit
     void GetUnitTurn(EEUnit* inUnit, GETransformation& outTransformation);  // 0x12851e
     static float GetPitch(float inZoom, long inMode);   // 0x1285ec (cdecl): the pitch for a zoom
+    // DEVIATION: not in the original. The pitch for a zoom in the camera's mode: GetPitch's, or a mod's answer to it
+    // (camera_pitch, ee/EEModEvents.h)
+    float GetViewPitch(float inZoom);
     void StartPath();                       // 0x1286fa: plays the key list
     void GoTo(const EECameraKey& inKey);        // 0x12935b: moves towards a key
     void KeepPose();                        // 0x12976f: the current state becomes the start

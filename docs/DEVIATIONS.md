@@ -2053,6 +2053,50 @@ do the running mods that require it.
 - **Consequences:** none without a handler (one test for each action). Not the simulation's.
 - **Off switch:** no running mod with a handler of the event.
 
+### `camera_follow_ends`
+
+- **Where:** `EEModeNormal` and `EEModeCamera` (`src/Empire Earth/User Interface Thread/EEUIFMGStatusButton.cpp`, one
+  text of both games: Art of Conquest's main game form uses them), at a left press.
+- **The original's behaviour:** a left press in the game's normal mouse mode drops the units the camera follows
+  (`ClearUnitA`, `ClearUnitB`); in its camera mode it drops them through `EECameraControl::Follow(NULL, ...)`.
+- **What we do:** presentation, a question: while the camera follows a unit (`mUnitA`), the handlers are given that
+  unit (as const) and the answer so far (true), in load order; a last answer of false keeps the follow (the press
+  still starts its selection). With no unit followed nothing is asked and the press does what it did. The camera's
+  own moves (a scroll by the screen's edges or the arrow keys, a jump to a place, a path) and a unit's death or
+  conversion still end a follow.
+- **Consequences:** none without a handler (one test while a unit is followed). Not the simulation's.
+- **Off switch:** no running mod with a handler of the event.
+
+### `camera_pitch`
+
+- **Where:** `EECameraControl::GetViewPitch` (ours, `src/Empire Earth/Empire Earth/EECameraControl.cpp`), which the
+  four callers of `GetPitch` call in its place (`GetUnitTurn`, `MoveTo` twice, `Scroll`), and `EEMiniMap::Refresh`
+  with handlers (its own entry, "The minimap's outline takes a mod's camera pitch").
+- **The original's behaviour:** the camera's pitch is a function of its zoom and its mode (`GetPitch`: -5 degrees near
+  to -35 far, linear or curved; the world camera's own; the free camera's), read as the camera follows a unit, moves,
+  zooms or scrolls; the mini map's outline of the view is tilted 30 degrees whatever the camera's pitch.
+- **What we do:** presentation, a question: `GetViewPitch` gives `GetPitch`'s pitch, or with handlers asks them, in load
+  order, given the zoom, the camera's mode and the answer so far (the game's), and gives the last answer. The answer is
+  kept while the zoom, the mode and the game's pitch stay those it was asked for, until a handler comes or goes
+  (`EEModAskCameraPitch`: the camera moves at every frame on the drawing's thread; two threads asking at once cost one
+  ask more). With handlers the mini map's outline takes the camera's answer too (see "The minimap's outline takes a
+  mod's camera pitch").
+- **Consequences:** none without a handler (one test where the pitch is read). Not the simulation's.
+- **Off switch:** no running mod with a handler of the event.
+
+### `frame_shown`
+
+- **Where:** `EEGraphics::FrameStarting` (`src/Empire Earth/Graphics Thread/EEGraphics.cpp`), after the camera's
+  scrolls and move of the frame, before `RTSGraphics::FrameStarting`.
+- **The original's behaviour:** a frame starts: the interface is redrawn when needed and the frame's data copied under
+  the world's lock.
+- **What we do:** presentation, a notification at every frame (not while a saved game loads): the handlers are told
+  the milliseconds the frame before took, as `FrameSeconds` (ours) measured them on its clock (`theGone`, handed out
+  by an out argument), not the time the camera moves by (whole refresh periods, at most a tenth of a second), which
+  would hide the hitches a frame log is for. On the drawing's thread.
+- **Consequences:** none without a handler (one test each frame). Not the simulation's.
+- **Off switch:** no running mod with a handler of the event.
+
 ## Art of Conquest as a mod
 
 ### A variable of the game a native mod uses is marked EE_DATA
@@ -9978,6 +10022,54 @@ nothing else and are gone.
   the generator.
 - **Off switch:** no running mod that adds a size.
 
+### The minimap's outline takes a mod's camera pitch (2026-12-10)
+
+- **Code:** `EEMiniMap::Refresh` (`src/Empire Earth/Map/EEMiniMap.cpp`).
+- **The original's behaviour:** the outline of the view on the mini map is the ground the screen's corners see from
+  a copy of the camera tilted 30 degrees down (`kMinusSixthPi`), whatever the camera's own pitch.
+- **What we do:** with a handler of `camera_pitch`, the copy is tilted by the camera's pitch,
+  `EECameraControl::GetViewPitch` at its zoom (the mods' answer), so a mod's steeper or flatter camera has its
+  outline; without, by 30 degrees as before.
+- **Consequences:** none without a handler of `camera_pitch`. Not the simulation's.
+- **Off switch:** no running mod with a handler of `camera_pitch`.
+
+### A mod's camera shape: field of view, view distance, fog start (2026-12-10)
+
+- **Code:** `EECameraControl::SetClippingDistances` and `EECameraControl::Update`
+  (`src/Empire Earth/Empire Earth/EECameraControl.cpp`); `SetSceneFog`
+  (`src/Empire Earth/Graphics Thread/EERenderObject.cpp`); the registry (ours, `ee/EEModCamera.h`,
+  `Mods/EEModCamera.cpp`), a script's `ee.camera_shape` and a native module's `EEModHost::mSetCameraShape`.
+- **The original's behaviour:** the camera's field of view is 30 degrees (`sCameraFieldOfView`, widened by Hor+ for a
+  wide window); its rear clipping at the normal zoom is 35 (`kCameraRearNormal`, grown by Max Zoom); the fog runs from
+  a band of fixed depth before the rear clipping distance to it.
+- **What we do:** a mod declares any of the three as it starts (`ee.camera_shape{field_of_view = 50, view_distance =
+  100, fog_start = 0.5}`: degrees, the distance at the normal zoom, the fog's start as a fraction of the rear clipping
+  distance), a cosmetic mod too; for each field the last mod in load order that gave it wins. The field of view is
+  taken in place of 30 degrees (Hor+ still widens it), the view distance in place of 35 (Max Zoom still grows it),
+  and the fog starts at the fraction of the rear clipping distance. The free camera, the far rear clipping and the
+  cinematics' camera mode keep their own distances (the fog's fraction is of those there), and the orthographic view
+  its own.
+- **Consequences:** none without a mod that declares a shape: 30 degrees, 35 and the game's fog. Not the simulation's:
+  what is drawn, and what the pointer picks on the screen.
+- **Off switch:** no running mod that declares a camera shape.
+
+### The sound manager counts what it plays and drops (2026-12-10)
+
+- **Code:** `SESoundManager::PlayAndReturnReferencedNode`, `SESoundManager::GetStatistics` (ours) and the member
+  `mStatistics` (ours) (`src/Low-Level Engine/Sound Engine/SESoundManager.cpp`, `lle/SESoundManager.h`, whose class is
+  0x98 bytes no more); the reader (ours, `ee/EEModSound.h`, `Mods/EEModSound.cpp`: the scripts' unit includes no
+  Low-Level Engine header) and a script's `ee.sound.statistics()`.
+- **The original's behaviour:** a play of a sample under the manager's lock is played on a free channel (or one it
+  frees), played in place of another instance at the sample's or its category's limit, queued paused (a looping one
+  with no channel) or dropped; nothing counts which.
+- **What we do:** under the lock the play already holds, the manager counts for each sample the plays asked and what
+  became of each: played, replaced, paused, dropped (a silent play or one of no sample returns before the lock, as
+  before, uncounted). `GetStatistics` copies the counts, the channels and how many hold an instance, under the same
+  lock; a native module calls it on `gSoundManager`, a script reads them with `ee.sound.statistics()` (the samples
+  asked at least once, by id), from a handler that is not the simulation's (the counts are this machine's alone).
+- **Consequences:** a few counts for each play; no sound plays, stops or waits otherwise (the silent loops' fix stays
+  unapproved).
+- **Off switch:** none (the counts change nothing that is heard).
 
 ## A full-screen background can be one whole picture
 

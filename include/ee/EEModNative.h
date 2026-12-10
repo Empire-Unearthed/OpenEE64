@@ -33,9 +33,9 @@
 //     ee/EEModTables.h), its fields of the saved property store (mDeclareProperty, ee/EEModProperties.h), its
 //     mod's save layout (mRegisterSaveLayout, ee/EEModSaveLayout.h), its categories of civilization upgrades
 //     (mAddCivilizationCategory, ee/EEModCivilizations.h), the writer and the reader of its own saved state
-//     (mKeepSavedState, ee/EEModSavedState.h) and its map sizes (mAddMapSize, ee/EEModMapSizes.h). Its overrides of
-//     the game's marked functions are no call: the module defines them, its build lists them, and the game sets them
-//     once EEModMain succeeded
+//     (mKeepSavedState, ee/EEModSavedState.h), its map sizes (mAddMapSize, ee/EEModMapSizes.h) and its camera's
+//     shape (mSetCameraShape, ee/EEModCamera.h). Its overrides of the game's marked functions are no call: the
+//     module defines them, its build lists them, and the game sets them once EEModMain succeeded
 //     (ee/EEModOverride.h).
 //   - The scenario editor's controls, band rows and keys of a mod (ee/EEModUI.h, "the scenario editor") are not
 //     registrations: they are made by the module's handlers of the editor's made events each time the editor opens
@@ -187,6 +187,11 @@ struct EEModHost {
     // is not from inMod's EEModMain (above), inMod was left out or is cosmetic (the map's sides are the
     // simulation's), a side outside 42 .. 500, a name the mod gave a size already)
     bool (*mAddMapSize)(const EEMod& inMod, const char* inName, const char* inText, long inWidth, long inHeight);
+    // The camera's shape the mod declares (ee/EEModCamera.h): inFieldOfView in degrees, inViewDistance at the normal
+    // zoom, inFogStart a fraction of the rear clipping distance, each 0 to leave it to the game (or an earlier mod) ->
+    // false when it is refused (logged: the call is not from inMod's EEModMain (above), inMod was left out, a field
+    // out of its range). A cosmetic mod's too: it is what is drawn
+    bool (*mSetCameraShape)(const EEMod& inMod, float inFieldOfView, float inViewDistance, float inFogStart);
 };
 
 // A module's registration of its function for a kind, in the registry's own form F (EEModHost::mRegisterClass)

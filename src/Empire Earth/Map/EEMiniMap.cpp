@@ -47,6 +47,8 @@
 #include "ee/EEUIMiniMap.h"
 #include "lle/GERenderState.h"
 #include "ee/EEModOverride.h"   // DEVIATION (Age of AI, 2026-12-05): the mark EE_OVERRIDABLE
+#include "ee/EECameraControl.h"   // DEVIATION: a mod's camera pitch (GetViewPitch)
+#include "ee/EEModEvents.h"       // DEVIATION (mods): the mods' events
 
 extern GEViewport gViewport;                // 0x5308f0 (Empire Earth.cpp)
 extern bool& gOrthographicView;              // 0x5308e2 (orthographic camera; EEGraphics)
@@ -639,7 +641,12 @@ void EEMiniMap::Refresh()
     GEVector theForward(0.0f, 1.0f, 0.0f);
     GEVector theDirection;
     theCamera.Apply(theForward, theDirection);
-    theCamera.SetOrientationYPR(UMArcTan2(-theDirection.mX, theDirection.mY), kMinusSixthPi, 0.0f);
+    // DEVIATION: tilted by the camera's own pitch while a mod answers it (DEVIATIONS.md, "The minimap's outline takes a
+    // mod's camera pitch"; was kMinusSixthPi alone)
+    float thePitch = kMinusSixthPi;
+    if (gModHandlers[kModEventCameraPitch] != NULL)
+        thePitch = gWorld.mCameraControl.GetViewPitch(gWorld.mCameraControl.GetZoom());
+    theCamera.SetOrientationYPR(UMArcTan2(-theDirection.mX, theDirection.mY), thePitch, 0.0f);
     if (theCamera.mMatrix[2][3] < kMinimumHeight)
         theCamera.mMatrix[2][3] = kMinimumHeight;
     theViewport.SetCamera(theCamera);

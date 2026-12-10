@@ -351,6 +351,22 @@ const EEModEvent kModEvents[kModEventCount] = {
      "and after (done true: in reverse load order). kind: its number, its name by ee.editor_actions "
      "(ee.editor_actions.paint_terrain; other for an action none of them names). A mod keeps what an undo of its "
      "own needs here; an action a handler posts (ee.ui.editor_place) runs after this one."},
+    {"camera_follow_ends", "unit, ends -> ends",
+     "Presentation, a question, as a left press of the game's view (its normal mouse mode, or its camera mode) "
+     "would stop the camera following a unit (unit: the unit it follows; ends: the answer so far, true) -> false "
+     "keeps the camera following it. The camera's own moves (a scroll by the screen's edges or the arrow keys, a "
+     "jump to a place) still end a follow. Nothing of the game's may change here."},
+    {"camera_pitch", "zoom, mode, pitch -> pitch",
+     "Presentation, a question: the angle the camera looks down at, in radians (below 0: down), for its zoom (0 "
+     "near to 1 far; the free camera's -1 to 1) in its mode (0 normal, 1 epic, 2 world: the player's isometric "
+     "view outside the free camera and the cinematics, 3 free; pitch: the answer so far, the game's) -> the pitch. "
+     "Asked on the drawing's thread only when the zoom, the mode or the game's pitch changed or a handler came or "
+     "went, the answer kept until then, so it may depend on nothing else. The mini map's outline of the view takes "
+     "the camera's answer. Nothing of the game's may change here."},
+    {"frame_shown", "milliseconds",
+     "Presentation: a frame is about to be drawn, and the one before was shown (milliseconds: the time the frame "
+     "before took, as the clock measured it). On the drawing's thread, at every frame (not while a saved game "
+     "loads): a handler keeps to sums and an occasional ee.log (a frame log, ee.sound.statistics)."},
 };
 
 EEModHandler* gModHandlers[kModEventCount];
@@ -418,6 +434,18 @@ unsigned long EEModLoadPlace(const std::string& inModID)
     return i;
 }
 
+// camera_pitch's last question and its answer (EEModAskCameraPitch): the camera reads its pitch at every frame, and the
+// handlers are asked again only when the zoom, the mode or the game's pitch changed, or a handler came or went (two
+// threads asking at once cost one ask more)
+struct EEModCameraPitchAsked {
+    bool mAsked;
+    float mZoom;
+    long mMode;
+    float mPitch;
+    float mAnswer;
+};
+static EEModCameraPitchAsked sCameraPitchAsked;
+
 bool EEModAddHandler(const EEMod& inMod, const char* inName, EEModFunction inFunction, void* inState, int inReference)
 {
     const EEModEvent* theEvent = EEModFindEvent(inName);
@@ -435,6 +463,7 @@ bool EEModAddHandler(const EEMod& inMod, const char* inName, EEModFunction inFun
         theLink = &(*theLink)->mNext;
     theHandler->mNext = *theLink;
     *theLink = theHandler;
+    sCameraPitchAsked.mAsked = false;
     return true;
 }
 
@@ -454,6 +483,7 @@ static void EEModDrop(const std::string* inModID, bool inScriptsOnly)
             delete theHandler;
         }
     }
+    sCameraPitchAsked.mAsked = false;
 }
 
 void EEModDropHandlers(const std::string& inModID)
@@ -1727,6 +1757,73 @@ void EEModAnnounceEditorAction(EEAction* inAction, bool inDone)
             if (PlatStrICmp(theHandler->mModID.c_str(), theMod.mID.c_str()) == 0)
                 EEModCallEditorAction(*theHandler, inAction, theKind, inDone, theCall);
         }
+    }
+}
+
+// ---- the camera and the frames
+
+bool EEModAskCameraFollowEnds(const EEUnit* inUnit, bool inEnds)
+{
+    EEModScriptCall theCall;
+    EEModGiveUnit(theCall, inUnit);
+    theCall.mAnswerKind = EEModScriptCall::kYesNo;
+    bool theEnds = inEnds;
+    EEModOutsideSimulation theOutside;
+    for (EEModHandler* theHandler = gModHandlers[kModEventCameraFollowEnds]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL) {
+            theEnds = ((EEModCameraFollowEndsFunction)theHandler->mFunction)(inUnit, theEnds);
+        } else {
+            theCall.mAnswer = theEnds ? 1.0 : 0.0;
+            EEModCallScript(*theHandler, "camera_follow_ends", theCall);
+            theEnds = theCall.mAnswer != 0.0;
+        }
+    }
+    return theEnds;
+}
+
+float EEModAskCameraPitch(float inZoom, long inMode, float inPitch)
+{
+    if (sCameraPitchAsked.mAsked && sCameraPitchAsked.mZoom == inZoom && sCameraPitchAsked.mMode == inMode &&
+        sCameraPitchAsked.mPitch == inPitch)
+        return sCameraPitchAsked.mAnswer;
+    EEModScriptCall theCall;
+    EEModGiveNumber(theCall, inZoom);
+    EEModGive(theCall, inMode);
+    theCall.mAnswerKind = EEModScriptCall::kNumber;
+    float thePitch = inPitch;
+    EEModOutsideSimulation theOutside;
+    for (EEModHandler* theHandler = gModHandlers[kModEventCameraPitch]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL) {
+            thePitch = ((EEModCameraPitchFunction)theHandler->mFunction)(inZoom, inMode, thePitch);
+        } else {
+            theCall.mAnswer = thePitch;
+            EEModCallScript(*theHandler, "camera_pitch", theCall);
+            thePitch = (float)theCall.mAnswer;
+        }
+    }
+    sCameraPitchAsked.mAnswer = thePitch;
+    sCameraPitchAsked.mZoom = inZoom;
+    sCameraPitchAsked.mMode = inMode;
+    sCameraPitchAsked.mPitch = inPitch;
+    sCameraPitchAsked.mAsked = true;
+    return thePitch;
+}
+
+void EEModAnnounceFrameShown(float inMilliseconds)
+{
+    if (gLoadingSavedGame)
+        return;
+    EEModScriptCall theCall;
+    EEModGiveNumber(theCall, inMilliseconds);
+    EEModOutsideSimulation theOutside;
+    for (EEModHandler* theHandler = gModHandlers[kModEventFrameShown]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL)
+            ((EEModFrameShownFunction)theHandler->mFunction)(inMilliseconds);
+        else
+            EEModCallScript(*theHandler, "frame_shown", theCall);
     }
 }
 

@@ -12,6 +12,7 @@
 #include "platform/PlatString.h"
 
 #include "ee/EEModCivilizations.h"
+#include "ee/EEModCamera.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModMapSizes.h"
 #include "ee/EEModNative.h"
@@ -312,11 +313,29 @@ static bool EEModHostAddMapSize(const EEMod& inMod, const char* inName, const ch
                     inHeight);
     return true;
 }
+
+static bool EEModHostSetCameraShape(const EEMod& inMod, float inFieldOfView, float inViewDistance, float inFogStart)
+{
+    static const std::string kWhat = "the camera's shape";
+    if (!EEModHostMayRegister(inMod, kWhat) || !EEModHostIsStarting(inMod, kWhat))
+        return false;
+    std::string theWhy;
+    const EEModCameraShape theShape = {inFieldOfView, inViewDistance, inFogStart};
+    if (!EEModDeclareCameraShape(inMod.mID, theShape, false, theWhy)) {
+        gModManager.Log("%s: its native module asked for %s: refused, %s", inMod.mFolder.c_str(), kWhat.c_str(),
+                        theWhy.c_str());
+        return false;
+    }
+    gModManager.Log("%s: its native module declares %s: field of view %g, view distance %g, fog start %g (0: the "
+                    "game's)", inMod.mFolder.c_str(), kWhat.c_str(), inFieldOfView, inViewDistance, inFogStart);
+    return true;
+}
+
 static const EEModHost kModHost = {EEModHostOn, EEModHostLog, EEModHostGetSetting, EEModHostRegisterClass,
                                    EEModHostDeclareProperty, EEModHostGetProperty, EEModHostSetProperty,
                                    EEModHostRegisterSaveLayout, EEModHostFindString, EEModHostAddCivilizationCategory,
                                    EEModHostKeepSavedState, EEModHostCountSyncedFiles, EEModHostGetSyncedFileName,
-                                   EEModHostReadSyncedFile, EEModHostAddMapSize};
+                                   EEModHostReadSyncedFile, EEModHostAddMapSize, EEModHostSetCameraShape};
 
 // TEST ONLY: the native probe's partners handed to its module, and the override probe's calls of the marked
 // functions once the modules started (EETestFixture.cpp)

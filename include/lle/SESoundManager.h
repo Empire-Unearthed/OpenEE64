@@ -34,6 +34,19 @@ struct SESMOneShotSound {                   // proven sizeof 0xc (vector at +0x1
     unsigned long mInstanceID;              // +0x08 (Stop)
 };
 
+// DEVIATION: not in the original. What became of a sample's plays (SESoundManager::GetStatistics): each play asked
+// under the manager's lock (one silent or of no sample returns before it) is played on a free channel, played in place
+// of another instance at the sample's or its category's limit, queued paused (a looping one with no channel), or
+// dropped
+struct SESoundStatistics {
+    unsigned long mAsked;
+    unsigned long mPlayed;
+    unsigned long mReplaced;
+    unsigned long mPaused;
+    unsigned long mDropped;
+};
+
+// DEVIATION: mStatistics (ours) past the original's 0x98 bytes
 class LLE_API SESoundManager {              // proven sizeof 0x98 (implicit copy ctor 0x4c54d)
     friend class SESMInstanceNode;          // LastDereference returns the node to sSoundsPool
     friend struct SESMPausedOrder;          // Scavenger's sort predicate (SESoundManager.cpp)
@@ -93,6 +106,10 @@ public:
     long Stop(SESMInstanceNode* inNode, bool inImmediately);
     long StopAllOneShotSounds();
     long Unload(unsigned long inSampleID);
+    // DEVIATION: not in the original. The plays of every sample counted so far, by sample id (ee.sound.statistics), the
+    // channels and how many of them hold an instance
+    void GetStatistics(std::vector<SESoundStatistics>& outSamples, unsigned long& outChannels,
+                       unsigned long& outInUse);
 protected:
     static long CreateSoundPoolLock();
     static void DestroySoundInstance(SESMInstanceNode* inNode);
@@ -150,6 +167,7 @@ private:
     unsigned long mSoundCount;              // +0x8c (Load: mSounds.size())
     unsigned long mNextInstanceID;          // +0x90
     bool mIsMuted;                          // +0x94
+    std::vector<SESoundStatistics> mStatistics;   // DEVIATION: ours (GetStatistics), by sample id
 
     static UMemoryPool<SESMInstanceNode> sSoundsPool;   // 0x1012de90 (defined in SESoundManager.cpp)
 protected:
