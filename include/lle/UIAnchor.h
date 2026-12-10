@@ -46,7 +46,9 @@ struct UIAnchorRule {
 };
 
 // The anchor of the controls mFirstID .. mLastID of another form (SetFormControlRules): kAnchorLeft, kAnchorCenter,
-// kAnchorRight or kAnchorStretch. Every control of such a form that no rule names is centred
+// kAnchorRight or kAnchorStretch, with kAnchorTop or kAnchorBottom to hold it at the window's top or bottom. Such a
+// control is held at the window's edges, not the design's, where the UI scale leaves margins around the design
+// (CalculateControlRectangle). Every control of such a form that no rule names is centred
 struct UIFormAnchorRule {
     unsigned long mFormID;
     unsigned long mFirstID;
@@ -62,9 +64,13 @@ public:
     static void AnchorForm(UILayoutUtility& ioLayout);
     static void CalculateFormRectangle(const UILayoutUtility& inLayout, const UIForm* inForm, const GERectangle& inScreen,
                                        GERectangle& outRectangle);
+    static void CalculateControlRectangle(const UILayoutUtility& inLayout, const UIForm* inForm,
+                                          unsigned long inControlID, const GERectangle& inScreen,
+                                          GERectangle& outRectangle, bool inExclusive);
     static void CalculateRectangle(const UILayoutUtility& inLayout, const UIForm* inForm, const GERectangle& inScreen,
                                    GERectangle& outRectangle, bool inExclusive);
     static GERectangle GetDesign(const UIForm* inForm);
+    static unsigned long GetFormControlAnchor(unsigned long inFormID, unsigned long inControlID);
     static bool GetHasMargins(const UIForm* inForm);
     static bool GetIsScale(float inScale, float inRulesScale)
     {

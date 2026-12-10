@@ -297,8 +297,10 @@ void UIControlsTable::CalculateControlRectangle(UIManager* inManager, GERectangl
     theParent.SetTop(0.0f);
     theParent.SetRight(theWindow->GetWidth() - theOffset);
     theParent.SetBottom(theWindow->GetHeight() - theOffset);
-    // DEVIATION: where the UI scale puts the form's design (was this->mLayout.CalculateRectangle)
-    UIAnchor::CalculateRectangle(this->mLayout, theForm, theParent, outRectangle, theForm->GetUseExclusiveCoords());
+    // DEVIATION: where the UI scale puts the form's design, or a control held at the window's edge (was
+    // this->mLayout.CalculateRectangle)
+    UIAnchor::CalculateControlRectangle(this->mLayout, theForm, this->mID, theParent, outRectangle,
+                                        theForm->GetUseExclusiveCoords());
     outFontRectangle = outRectangle;
     if (theForm->GetUseExclusiveCoords()) {
         outFontRectangle.SetRight(outFontRectangle.GetRight() + 1.0f);

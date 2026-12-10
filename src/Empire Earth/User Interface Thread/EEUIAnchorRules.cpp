@@ -33,9 +33,11 @@ const UIAnchorRule kMainGameControlAnchors[] = {
 const unsigned long kMainGameControlAnchorCount = sizeof(kMainGameControlAnchors) / sizeof(kMainGameControlAnchors[0]);
 
 // The other forms' controls that are held at an edge of the window, not centred with their form's composition
-// (DB\dbuicontrols.dat). The main menu (form 12): the build line lies in the design's top left corner
+// (DB\dbuicontrols.dat). The main menu (form 12): the build line in the window's top left corner, the copyright
+// notice at the middle of its bottom
 const UIFormAnchorRule kFormControlAnchors[] = {
-    {12, 356, 356, kAnchorLeft},   // the main menu's build line
+    {12, 356, 356, kAnchorLeft | kAnchorTop},          // the main menu's build line
+    {12, 3356, 3356, kAnchorCenter | kAnchorBottom},   // the main menu's copyright notice
 };
 const unsigned long kFormControlAnchorCount = sizeof(kFormControlAnchors) / sizeof(kFormControlAnchors[0]);
 

@@ -9,6 +9,7 @@
 #include <windows.h>
 #include <mbstring.h>
 #include <algorithm>
+#include <typeinfo>
 
 #include "lle/LowLevelEngine.h"
 #include "lle/GEColor.h"
@@ -42,6 +43,8 @@
 #include "lle/UIEMouseWheelScroll.h"
 #include "lle/UIEntityGroup.h"
 #include "lle/UIBackground.h"
+#include "lle/UITextureBackground.h"
+#include "lle/UIBFull.h"
 #include "lle/UIHotKey.h"
 #include "lle/UIIMECandidate.h"
 #include "lle/UIFormManager.h"
@@ -517,7 +520,15 @@ long UIForm::DrawBackground(const GERectangle& inRectangle)
     long theResult = kErrorOK;
     for (unsigned long i = 0; i < this->mBackgrounds.size(); i++) {
         UIBackground* theBackground = this->mBackgrounds[i];
-        if (theBackground->GetIsVisible() && inRectangle.Intersects(theBackground->GetRectangle()))
+        // DEVIATION: a full picture is drawn over its form's rectangle (UIBFull::DrawBackground), which at a UI scale
+        // is larger than its own (UIAnchor.h): a rectangle in the window's margins around the design is redrawn by it
+        // too, where the original tests its own rectangle, which was its form's
+        const GERectangle& theArea = typeid(*theBackground) == typeid(UIBFull)
+                                             && !UIAnchor::GetIsHeldBackground(this->GetFormID(),
+                                                                               theBackground->GetBackgroundID())
+                                         ? this->GetRectangle()
+                                         : theBackground->GetRectangle();
+        if (theBackground->GetIsVisible() && inRectangle.Intersects(theArea))
             theResult = theBackground->DrawBackground(inRectangle);
     }
     return theResult;

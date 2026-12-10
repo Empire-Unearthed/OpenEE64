@@ -466,7 +466,7 @@ is not listed (it goes back to the original's behaviour).
   rest go by where they lie. A strip that spans the window shows more tiles instead of wider ones, and the strip
   beside the resource bar runs to the right edge behind it. Every other form (menus, set-up screens, pop-ups) keeps
   its composition, centred, but for the controls listed as held at an edge (`kFormControlAnchors`,
-  `UIAnchor::SetFormControlRules`: the main menu's build line, at the window's left edge); a form that is itself a part of the window (a pop-up) is centred at its 4:3 width, so the
+  `UIAnchor::SetFormControlRules`: the main menu's build line in the window's top left corner and its copyright notice at the middle of its bottom, held at the window's edges even where the UI scale leaves margins around the design, `UIAnchor::CalculateControlRectangle`; `UIForm::DrawBackground` redraws a rectangle in those margins with the full picture, which draws over its form's rectangle, not only its own); a form that is itself a part of the window (a pop-up) is centred at its 4:3 width, so the
   picture drawn over it is not widened. The two areas of the view the game does not clear because the unit panel and
   the mini map cover them, and the margin unit labels keep from those panels, follow the panels. The message box,
   which the game lays out in code as fractions of the window, is laid out in the centred 4:3 part of it, and the room

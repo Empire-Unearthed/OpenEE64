@@ -97,11 +97,52 @@ void UIAnchor::AnchorControl(UILayoutUtility& ioLayout, unsigned long inFormID, 
     for (unsigned long i = 0; i < UIAnchor::sFormControlRuleCount; i++) {
         const UIFormAnchorRule& theRule = UIAnchor::sFormControlRules[i];
         if (inFormID == theRule.mFormID && inControlID >= theRule.mFirstID && inControlID <= theRule.mLastID) {
-            theAnchor = theRule.mAnchor;
+            theAnchor = theRule.mAnchor & 0xf;
             break;
         }
     }
     UIAnchor::Anchor(ioLayout, inFormID, inControlID, UIAnchor::sControlRules, UIAnchor::sControlRuleCount, theAnchor);
+}
+
+// Returns the anchor a rule gives a control of another form (SetFormControlRules), kAnchorNone when none does
+unsigned long UIAnchor::GetFormControlAnchor(unsigned long inFormID, unsigned long inControlID)
+{
+    for (unsigned long i = 0; i < UIAnchor::sFormControlRuleCount; i++) {
+        const UIFormAnchorRule& theRule = UIAnchor::sFormControlRules[i];
+        if (inFormID == theRule.mFormID && inControlID >= theRule.mFirstID && inControlID <= theRule.mLastID)
+            return theRule.mAnchor;
+    }
+    return kAnchorNone;
+}
+
+// Lays a control of a form out in the window (inScreen) as CalculateRectangle does. A control a rule holds at an
+// edge (SetFormControlRules) keeps its size at the UI scale, but where the UI scale leaves the design in the middle
+// of the window it moves from the design's edge to the window's: across by its anchor, up and down by kAnchorTop or
+// kAnchorBottom
+void UIAnchor::CalculateControlRectangle(const UILayoutUtility& inLayout, const UIForm* inForm,
+                                         unsigned long inControlID, const GERectangle& inScreen,
+                                         GERectangle& outRectangle, bool inExclusive)
+{
+    UIAnchor::CalculateRectangle(inLayout, inForm, inScreen, outRectangle, inExclusive);
+    unsigned long theAnchor = UIAnchor::GetFormControlAnchor(inForm->GetFormID(), inControlID);
+    if (theAnchor == kAnchorNone || inForm->GetFormID() == UIAnchor::sFormID)
+        return;
+    GERectangle theDesign = inScreen;
+    UIAnchor::GetScreen(inForm, theDesign);
+    float theX = 0.0f;
+    float theY = 0.0f;
+    if ((theAnchor & 0xf) == kAnchorLeft)
+        theX = inScreen.GetLeft() - theDesign.GetLeft();
+    else if ((theAnchor & 0xf) == kAnchorRight)
+        theX = inScreen.GetRight() - theDesign.GetRight();
+    if (theAnchor & kAnchorTop)
+        theY = inScreen.GetTop() - theDesign.GetTop();
+    else if (theAnchor & kAnchorBottom)
+        theY = inScreen.GetBottom() - theDesign.GetBottom();
+    outRectangle.SetLeft(outRectangle.GetLeft() + theX);
+    outRectangle.SetRight(outRectangle.GetRight() + theX);
+    outRectangle.SetTop(outRectangle.GetTop() + theY);
+    outRectangle.SetBottom(outRectangle.GetBottom() + theY);
 }
 
 // Anchors a background's layout. A filled strip is made of more tiles, of the width they had
