@@ -73,6 +73,10 @@
 #                writer called once, no reader (a new game is begun from no file).
 #   state_load   state_probe on, the game loaded from modprobe_state.ees: the module's reader given the 16 bytes the
 #                writer gave, no writer's call.
+#   research     research_probe on (a script's, tests/research_probe): at game_started p.computer, p.epoch, p:resource,
+#                p:spend, p:research of a technology and of an age, and what they refuse (ee/EEModPlayers.h); its handler
+#                of age_gate lifts the age for player 1 alone, and the 50th tick of player 1 says that it was asked of
+#                both players (ee/EEModEvents.h).
 # NOT covered by a session (no harness code for it): a second game started in the same process after the first (the
 # ai-game exercise plays one game and stops the session; every session is a fresh process, whose store starts empty).
 # So "a new game starts at the defaults" is shown here only for a process's first game; that the values are let go
@@ -152,6 +156,7 @@ EOF
 mkdir -p "$tree/Mods"
 cp -r build/clang-ee-test/mods/native_probe build/clang-ee-test/mods/override_probe build/clang-ee-test/mods/override_probe_over build/clang-ee-test/mods/state_probe "$tree/Mods/" || exit 1
 mkdir -p "$tree/Mods/props_probe" && cp tests/props_probe/mod.ini tests/props_probe/main.lua "$tree/Mods/props_probe/" || exit 1
+mkdir -p "$tree/Mods/research_probe" && cp tests/research_probe/mod.ini tests/research_probe/main.lua "$tree/Mods/research_probe/" || exit 1
 ls "$tree/Mods"/*
 treew=$(cygpath -w "$tree")
 stage="$root/build/boot/windowed_f_$inst"
@@ -167,7 +172,7 @@ session() {
   attrib -R "build\\boot\\windowed_f_$inst\\*" //S //D > /dev/null 2>&1
   rm -f "$S/modprobe_$run.log" "$S/modprobe_$run.mods.log" "$S/modprobe_$run.raw.txt"
   local pins=()
-  for f in native_probe override_probe override_probe_over props_probe state_probe; do
+  for f in native_probe override_probe override_probe_over props_probe state_probe research_probe; do
     case " $on " in *" $f "*) pins+=(--config-pin "[Mods]$f=1");; *) pins+=(--config-pin "[Mods]$f=0");; esac
   done
   echo "--- session $run ($on on)"
@@ -200,6 +205,7 @@ if [ -s "$state_save" ]; then
 else
   echo "session state_load: not run, state_save wrote no $state_save"; rm -f "$S/modprobe_state_load.mods.log" "$S/modprobe_state_load.raw.txt"
 fi
+session research research_probe --max-game-seconds 60
 
 # ---- the lines
 pat='TEST ONLY (override )?probe (PASS|FAIL)'
@@ -218,7 +224,7 @@ none() {
   [ "$n" -eq 0 ] && return
   echo "UNEXPECTED $1: $2 ($n line(s), want none)"; bad=1
 }
-for run in native override override_over props_save props_load props_new state_save state_load; do
+for run in native override override_over props_save props_load props_new state_save state_load research; do
   echo "=== $run: $S/modprobe_$run.mods.log"
   lines "$S/modprobe_$run.mods.log"
   echo "=== $run: debug strings ($S/modprobe_$run.raw.txt)"
@@ -287,8 +293,11 @@ none state_save "a reader's call (a new game is begun from no file)" 'saved stat
 need state_load "the reader given the save's 16 bytes" 1 'state_probe: TEST ONLY probe PASS saved state read back \(16 bytes, write [0-9]+\)'
 none state_load "the reader told none for a save that holds the state" 'saved state read: none'
 none state_load "a writer's call (nothing is saved in this session)" 'saved state written'
+# (a player's research and resources, the hook age_gate: tests/research_probe)
+need research "the checks at game_started, none failed" 1 'research_probe: TEST ONLY probe game_started: 0 failed'
+need research "the age_gate counts at the 50th tick, none failed" 1 'research_probe: TEST ONLY probe all: 0 failed'
 echo "=== counts"
-for probe in native:native override:"override override_over" props:"props_save props_load props_new" state:"state_save state_load"; do
+for probe in native:native override:"override override_over" props:"props_save props_load props_new" state:"state_save state_load" research:research; do
   name=${probe%%:*}; pass=0; fail=0
   for run in ${probe#*:}; do
     for f in "$S/modprobe_$run.mods.log" "$S/modprobe_$run.raw.txt"; do

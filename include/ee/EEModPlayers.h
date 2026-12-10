@@ -6,7 +6,8 @@
 //   - the premade civilization it is, by the premade's file name (dbpremadecivs: "Great Britain" in every language),
 //     which the civilization is when it has the premade's name and upgrades (EECivilizationManager's own test,
 //     MatchesPremadeCivilization); none for a civilization the player made;
-//   - a technology's state: whether the player researched it, and whether it is shown to the player.
+//   - a technology's state: whether the player researched it, whether it is shown to the player, and whether it is
+//     available to the player now.
 //
 // "Shown" is the scenario editor's switch of a technology for one player (EETechTreeNode::mScenEditorObsoleted, a
 // technology's obsoleted_by_default sets it at the start): a hidden technology is never available (GetIsAvailable),
@@ -21,6 +22,11 @@
 //     (ee/EEModCivilizations.h) left hidden, its unit made by the replaced one's technology.
 // And a mod converts a player's units of one unit class to another, as an upgrade's event does (its effect of kind
 // 19, ConvertEventUnits: the units, the queued ones and the upgrades bought for the class).
+//
+// And a mod researches a player's technology, as a research completes (the technology's prerequisites and age are
+// the mod's to judge: it is made available and researched), and takes the player to a later age, each age between
+// researched in turn as the game's age-up does (its event, the new buildings' looks, epoch_advanced). It reads the
+// player's stockpile of each resource and spends from it, and whether the player is a computer's.
 //
 // A change is the simulation's: refused from a handler that is not the simulation's (EEModIsOutsideSimulation,
 // ee/EEModEvents.h) and in the scenario editor, whose technologies are the scenario's.
@@ -42,8 +48,32 @@ bool EEModGetPremadeCivilization(long inPlayer, std::string& outFile);
 // The player's technology of that id: whether it is researched and whether it is shown -> false when the player has
 // no technology of that id
 bool EEModGetTechnologyState(long inPlayer, long inID, bool& outIsResearched, bool& outIsShown);
+// Whether the player's technology of that id is available now, to research or build, as the game's buttons ask it
+// (EETechTreeNode::GetIsAvailable: the mods' age_gate handlers asked too) -> false when the player has no technology
+// of that id
+bool EEModGetTechnologyAvailable(long inPlayer, long inID, bool& outIsAvailable);
 // The player's technology of that id hidden or shown (the header) -> false and why not when it is refused
 bool EEModShowTechnology(long inPlayer, long inID, bool inIsShown, std::string& outWhy);
+// The player's technology of that id researched now -> false and why not when it is refused (a unit's technology,
+// which is built, not researched: the hook age_gate makes one available early; a hidden or obsolete technology). One
+// already researched is no refusal
+bool EEModResearchTechnology(long inPlayer, long inID, std::string& outWhy);
+// The player taken to the epoch of that number in the game (its place in the chain), each epoch before it it has not
+// researched researched first -> false and why not when it is refused (an epoch past the game's last). The player's
+// own epoch or an earlier one is no refusal
+bool EEModResearchEpoch(long inPlayer, long inEpoch, std::string& outWhy);
+// A script's research: inID a technology's id or an epoch's number in the game, or an epoch's stable id
+// (inIsStableEpoch: a script's epoch, ee.epochs.iron) -> the two above
+bool EEModResearch(long inPlayer, long inID, bool inIsStableEpoch, std::string& outWhy);
+// The player's epoch, its number in the game -> -1 when there is no such player
+long EEModGetEpoch(long inPlayer);
+// Whether the player is a computer's (nature, player 0, is) -> false when there is no such player
+bool EEModIsComputer(long inPlayer);
+// The player's stockpile of the resource (kResourceFood .. kResourceIron) -> false when there is no such player
+bool EEModGetResource(long inPlayer, long inResource, long& outAmount);
+// The amounts inAmounts (food, wood, stone, gold, iron, each 0 or more) taken from the player's stockpiles, all or
+// none -> false and why not when it is refused (outIsShort: refused because one stockpile has too little)
+bool EEModSpendResources(long inPlayer, const long inAmounts[5], bool& outIsShort, std::string& outWhy);
 // The player's units of the unit class inFrom converted to inTo -> false and why not when it is refused (a player
 // with no unit of the class is no refusal: its queues and upgrades are still converted)
 bool EEModConvertUnits(long inPlayer, long inFrom, long inTo, std::string& outWhy);

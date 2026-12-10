@@ -261,6 +261,7 @@
 #include "ee/EEModPlayers.h"
 #include "ee/EEModProperties.h"
 #include "ee/EEModUI.h"
+#include "ee/EEResourceType.h"
 #include "ee/EEModCommands.h"
 #include "ee/EEUnitRoles.h"
 
@@ -3102,6 +3103,18 @@ static int EEModScript_PlayerTechShown(lua_State* inState)
     return 1;
 }
 
+// p:available(id): whether the player may research or build the technology now, as the game's buttons ask it
+static int EEModScript_PlayerAvailable(lua_State* inState)
+{
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
+    long theID = EEModScriptCheckWhole(inState, 2, "a technology's id");
+    bool theIsAvailable = false;
+    if (!EEModGetTechnologyAvailable(theHandle->mPlayer, theID, theIsAvailable))
+        return luaL_error(inState, "player:available(%d): the player has no technology of that id", (int)theID);
+    lua_pushboolean(inState, theIsAvailable);
+    return 1;
+}
+
 // p:hide_tech(id), p:show_tech(id): the scenario editor's switch, with its cascade (ee/EEModPlayers.h)
 static int EEModScriptShowTech(lua_State* inState, bool inIsShown)
 {
@@ -3217,7 +3230,84 @@ static int EEModScript_PlayerConvertUnits(lua_State* inState)
     return 0;
 }
 
+// p:research(id): the player's technology researched now, its prerequisites and age the mod's to judge; p:research(
+// epoch): the player taken to that epoch (ee.epochs.iron, or its number in the game, as epoch_advanced and p.epoch
+// give it), each epoch before it researched in turn (ee/EEModPlayers.h)
+static int EEModScript_PlayerResearch(lua_State* inState)
+{
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
+    EEModScriptCheckPlayerChange(inState, "player:research()");
+    long theID;
+    bool theIsStableEpoch = lua_type(inState, 2) != LUA_TNUMBER;
+    if (!theIsStableEpoch)
+        theID = EEModScriptCheckWhole(inState, 2, "player:research(id): a technology's id or an epoch's number");
+    else
+        theID = EEModEpochField(inState, EEModTechTree(inState), EEModCheckEpoch(inState, 2), "mID");
+    std::string theWhy;
+    if (!EEModResearch(theHandle->mPlayer, theID, theIsStableEpoch, theWhy))
+        return luaL_error(inState, "player:research(%d): %s (the handler of %s)", (int)theID, theWhy.c_str(),
+                          sRunningEvent != NULL ? sRunningEvent : "?");
+    return 0;
+}
+
+// The resources a script names, in the game's order from kResourceFood
+static const char* const kScriptResources[] = {"food", "wood", "stone", "gold", "iron"};
+
+// The resource the argument inArgument names -> its number (kResourceFood ..); a Lua error for anything else
+static long EEModScriptResource(lua_State* inState, int inArgument, const char* inWhat)
+{
+    const char* theName = luaL_checkstring(inState, inArgument);
+    for (long i = 0; i < 5; i++) {
+        if (strcmp(theName, kScriptResources[i]) == 0)
+            return kResourceFood + i;
+    }
+    return luaL_error(inState, "%s: no resource \"%s\" (food, wood, stone, gold, iron)", inWhat, theName);
+}
+
+// p:resource("gold"): the player's stockpile of the resource
+static int EEModScript_PlayerResource(lua_State* inState)
+{
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
+    long theResource = EEModScriptResource(inState, 2, "player:resource(name)");
+    long theAmount = 0;
+    if (!EEModGetResource(theHandle->mPlayer, theResource, theAmount))
+        return luaL_error(inState, "player:resource(): the game has no such player");
+    lua_pushinteger(inState, theAmount);
+    return 1;
+}
+
+// p:spend{ food = 100, gold = 50 }: the amounts taken from the player's stockpiles, all or none -> true, or false when
+// one has too little (nothing is taken then)
+static int EEModScript_PlayerSpend(lua_State* inState)
+{
+    EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
+    luaL_checktype(inState, 2, LUA_TTABLE);
+    EEModScriptCheckPlayerChange(inState, "player:spend()");
+    long theAmounts[5] = {0, 0, 0, 0, 0};
+    lua_pushnil(inState);
+    while (lua_next(inState, 2) != 0) {
+        long theResource = EEModScriptResource(inState, -2, "player:spend{...}");
+        theAmounts[theResource - kResourceFood] = EEModScriptCheckWhole(inState, -1, "player:spend{...}: an amount");
+        lua_pop(inState, 1);
+    }
+    bool theIsShort = false;
+    std::string theWhy;
+    if (!EEModSpendResources(theHandle->mPlayer, theAmounts, theIsShort, theWhy)) {
+        if (!theIsShort)
+            return luaL_error(inState, "player:spend(): %s (the handler of %s)", theWhy.c_str(),
+                              sRunningEvent != NULL ? sRunningEvent : "?");
+        lua_pushboolean(inState, 0);
+        return 1;
+    }
+    lua_pushboolean(inState, 1);
+    return 1;
+}
+
 static const luaL_Reg kPlayerMethods[] = {
+    {"available", EEModScript_PlayerAvailable},
+    {"research", EEModScript_PlayerResearch},
+    {"resource", EEModScript_PlayerResource},
+    {"spend", EEModScript_PlayerSpend},
     {"researched", EEModScript_PlayerResearched},
     {"tech_shown", EEModScript_PlayerTechShown},
     {"hide_tech", EEModScript_PlayerHideTech},
@@ -3229,7 +3319,7 @@ static const luaL_Reg kPlayerMethods[] = {
     {"replace_unit", EEModScript_PlayerReplaceUnit},
     {NULL, NULL}};
 
-// p.civilization, p.premade, p.tags and the methods (the upvalue: a table of kPlayerMethods)
+// p.civilization, p.premade, p.tags, p.computer, p.epoch and the methods (the upvalue: a table of kPlayerMethods)
 static int EEModScript_PlayerGet(lua_State* inState)
 {
     EEModScriptPlayer* theHandle = (EEModScriptPlayer*)luaL_checkudata(inState, 1, kPlayerType);
@@ -3246,6 +3336,14 @@ static int EEModScript_PlayerGet(lua_State* inState)
             lua_pushnil(inState);
         return 1;
     }
+    if (strcmp(theKey, "computer") == 0) {
+        lua_pushboolean(inState, EEModIsComputer(theHandle->mPlayer));
+        return 1;
+    }
+    if (strcmp(theKey, "epoch") == 0) {
+        lua_pushinteger(inState, EEModGetEpoch(theHandle->mPlayer));
+        return 1;
+    }
     if (strcmp(theKey, "tags") == 0) {
         std::vector<std::string> theTags;
         EEModGetPlayerTags(theHandle->mPlayer, theTags);
@@ -3257,8 +3355,9 @@ static int EEModScript_PlayerGet(lua_State* inState)
         return 1;
     }
     if (lua_getfield(inState, lua_upvalueindex(1), theKey) == LUA_TNIL)
-        return luaL_error(inState, "a player has no \"%s\" (civilization, premade, tags, researched, tech_shown, "
-                          "hide_tech, show_tech, convert_units, has_tag, add_tag, give_trait, replace_unit)", theKey);
+        return luaL_error(inState, "a player has no \"%s\" (civilization, premade, tags, computer, epoch, researched, "
+                          "available, tech_shown, hide_tech, show_tech, research, resource, spend, convert_units, has_tag, "
+                          "add_tag, give_trait, replace_unit)", theKey);
     return 1;
 }
 

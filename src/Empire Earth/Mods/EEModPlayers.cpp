@@ -128,6 +128,15 @@ bool EEModGetTechnologyState(long inPlayer, long inID, bool& outIsResearched, bo
     return true;
 }
 
+bool EEModGetTechnologyAvailable(long inPlayer, long inID, bool& outIsAvailable)
+{
+    EETechTreeNode* theNode = EEModFindTechnology(EEModFindPlayer(inPlayer), inID);
+    if (theNode == NULL)
+        return false;
+    outIsAvailable = theNode->GetIsAvailable();
+    return true;
+}
+
 bool EEModShowTechnology(long inPlayer, long inID, bool inIsShown, std::string& outWhy)
 {
     outWhy = EEModWhyNoChange();
@@ -208,4 +217,138 @@ bool EEModConvertUnits(long inPlayer, long inFrom, long inTo, std::string& outWh
     EEEventEffect theEffect = EEModConversionEffect(inFrom, inTo);
     ConvertEventUnits(&theEffect, inPlayer, 0, NULL);
     return true;
+}
+
+bool EEModResearchTechnology(long inPlayer, long inID, std::string& outWhy)
+{
+    outWhy = EEModWhyNoChange();
+    if (!outWhy.empty())
+        return false;
+    EEPlayer* thePlayer = EEModFindPlayer(inPlayer);
+    EETechTreeNode* theNode = EEModFindTechnology(thePlayer, inID);
+    if (theNode == NULL) {
+        outWhy = thePlayer == NULL ? "the game has no such player" : "the player has no technology of that id";
+        return false;
+    }
+    if (theNode->mIsResearched)
+        return true;
+    if (theNode->mData->mMakesUnit || theNode->mData->mKind == 3) {
+        outWhy = "a unit's technology is built, not researched (the hook age_gate makes one available before its age)";
+        return false;
+    }
+    if (theNode->GetScenEditorObsoleted()) {
+        outWhy = "the technology is hidden (player:show_tech shows it)";
+        return false;
+    }
+    if (theNode->GetIsObsolete()) {
+        outWhy = "the technology is obsolete";
+        return false;
+    }
+    // (as the scenario's effect that gives a technology does: EESMEffect, kSMPlayerActionModifyTechTree)
+    theNode->MakeAvailable();
+    if (theNode->NeedsUnitMedia() && !theNode->mIsUnitMediaLoaded) {
+        thePlayer->SetUnitClassMedia(theNode->mData->mUnitClass, 0x7f);
+        theNode->mIsUnitMediaLoaded = true;
+    }
+    thePlayer->GetTechTree()->Research(inID, NULL);
+    if (!theNode->mIsResearched) {
+        outWhy = "the game did not research it";
+        return false;
+    }
+    return true;
+}
+
+bool EEModResearchEpoch(long inPlayer, long inEpoch, std::string& outWhy)
+{
+    outWhy = EEModWhyNoChange();
+    if (!outWhy.empty())
+        return false;
+    EEPlayer* thePlayer = EEModFindPlayer(inPlayer);
+    if (thePlayer == NULL || thePlayer->GetTechTree() == NULL) {
+        outWhy = "the game has no such player";
+        return false;
+    }
+    EETechTree* theTree = thePlayer->GetTechTree();
+    if (inEpoch < kTechEpochPrehistoric || inEpoch >= gEpochCount) {
+        outWhy = "there is no epoch of that number";
+        return false;
+    }
+    if (inEpoch > theTree->mEndEpoch) {
+        outWhy = "the epoch is past the game's last";
+        return false;
+    }
+    for (long theEpoch = theTree->mCurrentEpoch + 1; theEpoch <= inEpoch; theEpoch++) {
+        EETechTreeNode* theNode = theTree->Get(theEpoch);
+        if (theNode == NULL)
+            break;
+        // (as the epoch's ResearchSelf: available, then researched)
+        theNode->mIsAvailable = true;
+        theTree->Research(theEpoch, NULL);
+        if (theTree->mCurrentEpoch != theEpoch) {
+            outWhy = "the game did not research an epoch on the way";
+            return false;
+        }
+    }
+    return true;
+}
+
+long EEModGetEpoch(long inPlayer)
+{
+    EEPlayer* thePlayer = EEModFindPlayer(inPlayer);
+    if (thePlayer == NULL || thePlayer->GetTechTree() == NULL)
+        return -1;
+    return thePlayer->GetTechTree()->mCurrentEpoch;
+}
+
+bool EEModIsComputer(long inPlayer)
+{
+    EEPlayer* thePlayer = EEModFindPlayer(inPlayer);
+    return thePlayer != NULL && !thePlayer->IsHuman();
+}
+
+bool EEModGetResource(long inPlayer, long inResource, long& outAmount)
+{
+    EEPlayer* thePlayer = EEModFindPlayer(inPlayer);
+    if (thePlayer == NULL || inResource < kResourceFood || inResource > kResourceIron)
+        return false;
+    outAmount = thePlayer->GetResource(inResource);
+    return true;
+}
+
+bool EEModSpendResources(long inPlayer, const long inAmounts[5], bool& outIsShort, std::string& outWhy)
+{
+    outIsShort = false;
+    outWhy = EEModWhyNoChange();
+    if (!outWhy.empty())
+        return false;
+    EEPlayer* thePlayer = EEModFindPlayer(inPlayer);
+    if (thePlayer == NULL) {
+        outWhy = "the game has no such player";
+        return false;
+    }
+    for (long i = 0; i < 5; i++) {
+        if (inAmounts[i] < 0) {
+            outWhy = "an amount is below 0";
+            return false;
+        }
+        if (thePlayer->GetResource(kResourceFood + i) < inAmounts[i]) {
+            outIsShort = true;
+            outWhy = "the player has too little";
+            return false;
+        }
+    }
+    for (long i = 0; i < 5; i++) {
+        if (inAmounts[i] > 0)
+            thePlayer->AddResource(kResourceFood + i, -inAmounts[i]);
+    }
+    return true;
+}
+
+bool EEModResearch(long inPlayer, long inID, bool inIsStableEpoch, std::string& outWhy)
+{
+    if (inIsStableEpoch)
+        return EEModResearchEpoch(inPlayer, EEEpochNumber(inID), outWhy);
+    if (inID >= kTechEpochPrehistoric && inID < gEpochCount)
+        return EEModResearchEpoch(inPlayer, inID, outWhy);
+    return EEModResearchTechnology(inPlayer, inID, outWhy);
 }

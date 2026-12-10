@@ -1714,6 +1714,23 @@ it (`EEModDropRegistrations`), and so do the running mods that require it.
 - **Consequences:** none without a handler (one test a tick).
 - **Off switch:** no running mod with a handler of the event.
 
+### `age_gate`
+
+- **Where:** `EETechTreeNode::GetIsAvailable` and `EETechTreeNode::ResearchNode`
+  (`src/Empire Earth/Tech Tree/EETechTreeNode.cpp`), through `EETechTreeNode::IsAgeGateLifted`, a new function.
+- **The original's behaviour:** a node is available only once its epoch is researched: its epoch's flag among its
+  prerequisites, and its epoch no later than the player's. `ResearchNode` researches only a node available so.
+- **What we do:** when that is all that keeps a node from its player (its list's prerequisites met, not hidden nor
+  obsolete, its epoch later than the player's, not an epoch itself), the running mods' handlers are asked whether
+  its age still keeps it (true, the game's answer). False makes it available and lets `ResearchNode` research it;
+  the player's epoch does not change. Nothing is kept: a node's availability is not saved, so the question is asked
+  again each time.
+- **Consequences:** none without a handler (one test). The interface asks it too (the buttons): its handlers are
+  never the simulation's, as `tech_cost`'s. The computer players' tests ask it as well: a mod that leaves them as
+  they are answers true for them (`p.computer`). Art of Conquest's text of `ResearchNode`, opened for override, does
+  not ask it.
+- **Off switch:** no running mod with a handler of the event.
+
 ## Art of Conquest as a mod
 
 ### A variable of the game a native mod uses is marked EE_DATA

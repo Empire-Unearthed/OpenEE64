@@ -129,6 +129,7 @@ enum EEModEventID {
     kModEventGameLoaded,
     kModEventGameSaving,
     kModEventTickEnd,
+    kModEventAgeGate,
     kModEventCount
 };
 
@@ -161,7 +162,7 @@ void EEModDropHandlers(const std::string& inModID);
 void EEModDropScriptHandlers();
 
 // Whether a handler that is not the simulation's runs on this thread: one of unit_opacity, command_buttons, can_gather, tech_cost,
-// can_afford, can_convert or lobby_key_needed (what it writes of the saved property store is refused:
+// can_afford, can_convert, age_gate or lobby_key_needed (what it writes of the saved property store is refused:
 // ee/EEModProperties.h; a script's handler may use ee.store, ee.machine and ee.net only then, never tech_cost's,
 // can_afford's or can_convert's: Mods/EEModScript.cpp)
 bool EEModIsOutsideSimulation();
@@ -174,7 +175,7 @@ struct EEModOutsideSimulation {
 // Whether the scenario editor is open: no game runs, and its players and their technologies are the scenario's
 bool EEModIsInScenarioEditor();
 // Whether the event inName's handlers run outside the simulation while the simulation takes their answers too: the
-// interface asks them as well (tech_cost, can_afford, can_convert)
+// interface asks them as well (tech_cost, can_afford, can_convert, age_gate)
 bool EEModIsAskedBySimulationToo(const char* inName);
 
 // Announces an event its handlers are given nothing for (lobby_key_needed, players_created, the game's flow:
@@ -235,6 +236,8 @@ typedef void (*EEModGameStartedFunction)();
 typedef void (*EEModGameLoadedFunction)();
 typedef void (*EEModGameSavingFunction)();
 typedef void (*EEModTickEndFunction)();
+// (inGated: true, the game's own answer: the technology's age is the player's next one or later)
+typedef bool (*EEModAgeGateFunction)(EETechTreeNode* inTechnology, bool inGated);
 
 void EEModAnnounceUnitPlaced(EEUnit* inUnit);
 void EEModAnnounceUnitCompleted(EEComplexUnit* inUnit);
@@ -268,6 +271,8 @@ bool EEModAskCanGather(const EEPlayer* inPlayer, const EEUnit* inTarget, bool in
 bool EEModAskCanAfford(EEPlayer* inPlayer, EETechTreeNode* inTechnology, long inUnitClass, float inScale, long inCount,
                        bool inOneResource, bool inCanAfford);
 bool EEModAskCanConvert(EEComplexUnit* inPriest, EEComplexUnit* inTarget, bool& outShielded, bool inCanConvert);
+// whether the technology's age still keeps it from its player (asked only when nothing else does) -> false lifts it
+bool EEModAskAgeGate(EETechTreeNode* inTechnology);
 // the unit's action now (EEComplexUnit::GetCommandType) and inNewAction, before the unit takes it
 void EEModAnnounceUnitActionChanging(EEComplexUnit* inUnit, long inNewAction);
 // the scenario editor's game page (above); announced while a scenario loads too: the editor fills its pages then

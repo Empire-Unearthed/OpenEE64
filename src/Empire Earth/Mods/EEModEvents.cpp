@@ -181,6 +181,14 @@ const EEModEvent kModEvents[kModEventCount] = {
      "Every tick of a game, after everything the tick does: the units moved, the scenario's triggers and the "
      "game's end were tested, and the units placed and killed in the tick were put in the world and taken out. "
      "Not once the game is over: a tick does nothing then."},
+    {"age_gate", "player, technology, gated -> gated",
+     "A question: whether a technology's age keeps it from the player, asked only when nothing else does (its "
+     "prerequisites met, it is not hidden nor obsolete) and its age is one the player has not reached: gated is "
+     "true, the game's answer -> false makes it available now, to research or build, its age unreached; the player "
+     "stays in its age. Asked whenever the game looks (the buttons, a research's start and end, the computer "
+     "players), so the answer is never kept: a handler answers from the game's state (ee.properties, "
+     "p:researched, p.computer), and the same on every machine. The interface asks it too, so its handlers are "
+     "never the simulation's, as tech_cost's."},
 };
 
 EEModHandler* gModHandlers[kModEventCount];
@@ -214,7 +222,8 @@ bool EEModIsAskedBySimulationToo(const char* inName)
 {
     return strcmp(inName, kModEvents[kModEventTechCost].mName) == 0 ||
            strcmp(inName, kModEvents[kModEventCanAfford].mName) == 0 ||
-           strcmp(inName, kModEvents[kModEventCanConvert].mName) == 0;
+           strcmp(inName, kModEvents[kModEventCanConvert].mName) == 0 ||
+           strcmp(inName, kModEvents[kModEventAgeGate].mName) == 0;
 }
 
 const EEModEvent* EEModFindEvent(const char* inName)
@@ -714,6 +723,28 @@ bool EEModAskPayment(EEPlayer* inPlayer, EETechTreeNode* inTechnology, long inUn
         }
     }
     return theIsPaid;
+}
+
+bool EEModAskAgeGate(EETechTreeNode* inTechnology)
+{
+    EEModScriptCall theCall;
+    EEModGivePlayer(theCall, inTechnology->mTree->GetPlayer());
+    EEModGive(theCall, inTechnology->mData->mID);
+    theCall.mAnswerKind = EEModScriptCall::kYesNo;
+    bool theIsGated = true;
+    // (the interface asks it too, for the buttons: its handlers are not the simulation's, as tech_cost's)
+    EEModOutsideSimulation theOutside;
+    for (EEModHandler* theHandler = gModHandlers[kModEventAgeGate]; theHandler != NULL;
+         theHandler = theHandler->mNext) {
+        if (theHandler->mFunction != NULL) {
+            theIsGated = ((EEModAgeGateFunction)theHandler->mFunction)(inTechnology, theIsGated);
+        } else {
+            theCall.mAnswer = theIsGated ? 1.0 : 0.0;
+            EEModCallScript(*theHandler, "age_gate", theCall);
+            theIsGated = theCall.mAnswer != 0.0;
+        }
+    }
+    return theIsGated;
 }
 
 float EEModAskUnitOpacity(const EEUnit* inUnit, float inOpacity)

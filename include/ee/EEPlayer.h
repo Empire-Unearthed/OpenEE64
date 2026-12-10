@@ -416,6 +416,8 @@ public:
         this->mPrerequisiteFlags[inIndex] = true;
     }
     bool HasAllPrerequisites() const;
+    // DEVIATION (new, a mod's hook): whether a mod makes the node available in an age before its own
+    bool IsAgeGateLifted();
     bool RequiresFirstEpoch();
     // DEVIATION (new, the start of a game): whether the start's research takes the node as a node of an epoch before
     // the start epoch (inIsStartEpoch false) or of the start epoch itself: ResearchNode's test and the start's own

@@ -302,10 +302,32 @@ long EETechTreeNode::Load(FSFile& inFile, EETechTree* inTree)
 // stays available once researched; no epoch or tech of Empire Earth's table is of the kind 3 (tools/adopt_facts.py)
 bool EETechTreeNode::GetIsAvailable()
 {
-    return this->mIsAvailable && !this->GetIsObsolete() && !this->mScenEditorObsoleted && this->mEpoch <= this->mTree->mCurrentEpoch
+    bool theIsReached = this->mIsAvailable && this->mEpoch <= this->mTree->mCurrentEpoch;
+    bool theResult = !this->GetIsObsolete() && !this->mScenEditorObsoleted
         && (this->mData->mMakesUnit || this->mData->mKind == 3 || !this->mIsResearched)
         && (this->mData->mKind != 4 || this->mTree->mCurrentEpoch == this->mTree->mEndEpoch
             || this->mTree->mCurrentEpoch - this->mTree->mStartEpoch >= this->mTree->mEpochsBeforeWonders);
+    // DEVIATION: the hook age_gate (ee/EEModEvents.h): a mod may make a node of an age not reached available
+    if (theResult && !theIsReached && gModHandlers[kModEventAgeGate] != NULL)
+        theIsReached = this->IsAgeGateLifted();
+    return theResult && theIsReached;
+}
+
+// DEVIATION (new, a mod's hook): whether a mod makes the node available in an age before its own: the node's
+// age the one thing that keeps it (an age not reached, every prerequisite of its list met; an epoch is never lifted)
+// and the mods' handlers' answer false. Never kept: asked again each time (a node's availability is not saved)
+bool EETechTreeNode::IsAgeGateLifted()
+{
+    if (this->mData->mID < gEpochCount || !(this->mEpoch > this->mTree->mCurrentEpoch))
+        return false;
+    unsigned long theCount = kPrerequisiteFirst + (unsigned long)this->mData->mPrerequisites.size();
+    if (this->mPrerequisiteFlags.size() < theCount)
+        return false;
+    for (unsigned long i = kPrerequisiteFirst; i < theCount; i++) {
+        if (!this->mPrerequisiteFlags[i])
+            return false;
+    }
+    return !EEModAskAgeGate(this);
 }
 
 // FUNCTION: EXE 0x5cf6e5
@@ -503,7 +525,9 @@ long EETechTreeNode::ResearchNode()
     if (this->mData->mKind != 5 && this->mData->mKind != 3 && this->mData->mID > gEpochCount && !this->mScenEditorObsoleted) {
         if (this->mIsResearched) {
             theResult = 2;
-        } else if (this->mIsAvailable) {
+        } else if (this->mIsAvailable
+                   // DEVIATION: the hook age_gate (ee/EEModEvents.h): a node of an age not reached, made available
+                   || (gModHandlers[kModEventAgeGate] != NULL && this->IsAgeGateLifted())) {
             this->mIsResearched = true;
             EEEvent::Trigger(this->mData->mResearchedEvent, this->mTree->mPlayerIndex, this->mData->mID, this->mTree->mPlayer, NULL);
             this->mTree->TellModDependents(this->mData->mID);   // DEVIATION: the techs a mod's script made need this one
