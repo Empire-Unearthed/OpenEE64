@@ -771,9 +771,9 @@ void EEPhysics::Tick()
     } else if (theResult == 0)
         this->EndGame(theNewResult == 1);
     this->FlushWorld();
-    // DEVIATION (Age of AI, 2026-12-05): the hook tick_end (ee/EEModEvents.h), after everything the tick does
-    if (gModHandlers[kModEventTickEnd] != NULL)
-        EEModAnnounceTickEnd();
+    // DEVIATION (Age of AI, 2026-12-05): the hook tick_end (ee/EEModEvents.h), after everything the tick does; and
+    // the tick counted for the open forms' "tick" handlers (ee/EEModUI.h), whether or not a mod listens for tick_end
+    EEModAnnounceTickEnd();
     unsigned long theStart = this->mTickStartTime;
     this->mTickWorkSum += TMGetTime() - theStart;
     this->mTickWorkCount++;

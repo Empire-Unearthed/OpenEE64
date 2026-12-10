@@ -1710,9 +1710,11 @@ it (`EEModDropRegistrations`), and so do the running mods that require it.
   tests the game's end, then places the queued and pending units, applies the unit swaps and removes the killed
   units.
 - **What we do:** after that, the running mods' handlers of the event are called, with nothing. Not while a saved
-  game loads, as `player_tick`; a tick of a game that is over returns before it.
-- **Consequences:** none without a handler (one test a tick).
-- **Off switch:** no running mod with a handler of the event.
+  game loads, as `player_tick`; a tick of a game that is over returns before it. The tick is also counted, with or
+  without a handler of the event, for the open forms' `tick` handlers (`ee.ui.on(form, "tick")`), which run on the
+  interface's thread after a pass in which the count moved.
+- **Consequences:** none without a handler (a test and an atomic count a tick).
+- **Off switch:** no running mod with a handler of the event or a form's `tick` handler.
 
 ### `age_gate`
 

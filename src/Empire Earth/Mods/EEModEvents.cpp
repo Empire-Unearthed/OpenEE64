@@ -920,7 +920,8 @@ void EEModAnnounceTickEnd()
 {
     if (gLoadingSavedGame)
         return;
-    EEModFireEvent("tick_end");
+    if (gModHandlers[kModEventTickEnd] != NULL)
+        EEModFireEvent("tick_end");
     EEModUITickEnded();
 }
 
