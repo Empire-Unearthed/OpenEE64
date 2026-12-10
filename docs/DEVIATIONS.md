@@ -9890,9 +9890,9 @@ nothing else and are gone.
 ### The icon bar's cards: a card stands for one or more units (2026-12-10)
 
 - **Code:** `EEUICUnitIconBar`'s constructor, destructor, `CopyData`, `GetUnit`, `GetUnitIDs`, `MouseLButtonUp`,
-  `MouseRButtonUp` and `Update`; `DrawTextA`, `ChangeFont`, `SetSpacing`, `FoldCards`, `GetSelectedUnit`,
-  `GetCardIDs`, `EEUICCardKey` and the members `mCardUnits`, `mNumbers`, `mCopiedNumbers`, `mNumberTexts`,
-  `mCardKeys`, `mIsFolded` (ours) (`EEUICUnitIconBar.cpp`, `EEUICUnitIconBar.h`).
+  `MouseRButtonUp` and `Update`; `DrawTextA`, `SetSpacing`, `FoldCards`, `GetSelectedUnit`, `GetCardIDs`,
+  `EEUICCardKey` and the members `mCardUnits`, `mNumbers`, `mCopiedNumbers`, `mNumberTexts`, `mCardKeys`, `mIsFolded`
+  (ours) (`EEUICUnitIconBar.cpp`, `EEUICUnitIconBar.h`).
 - **The original's behaviour:** each selected unit has an icon with its health bar; a click selects that unit (Ctrl:
   every shown unit of its type; Shift collects units for a selection), a right click drops it from the selection. The
   bar draws no text.
@@ -9901,9 +9901,10 @@ nothing else and are gone.
   stays selected; the units given the same card share the card of the first of them, which shows its picture and the
   plain average of their health. When some card holds two units or more the bar shows the cards, spaced as the icons are
   (`SetSpacing`: Update's lines), and each card's number (`selection_card_number`; the game's, its units when 2 or more)
-  at its top left in the bar's font and colour, as a command button its queue count, clipped to the part of the card the
-  next one leaves (each number's text made by `Update`, on the interface's thread as `ChangeFont` changes them;
-  `CopyData` only sets them). On a card a click selects its units still selected (`EEMSelectTheseUnits`, the Ctrl
+  at its top left as a production button its queue count, in that count's font and colour, clipped to the part of the
+  card the next one leaves (each number's text made by `Update`, on the interface's thread; `CopyData` sets it and
+  copies it the first production button's count's font and colour, of the latest window size: the bar's record has
+  no font). On a card a click selects its units still selected (`EEMSelectTheseUnits`, the Ctrl
   click's message), Ctrl every unit of the type on every card (each unit tested: a card may hold several types), Shift
   collects its units still selected, a right click selects the selection without them (`EEMSelectTheseUnits`, in place
   of `EEMRemoveUnitFromSelectedGroup`, which takes one). A lone transport's cargo is never folded.

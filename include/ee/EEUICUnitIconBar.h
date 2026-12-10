@@ -15,7 +15,6 @@ class EEButtonObject;
 class EEComplexUnit;
 class EESelectedGroup;
 class GEBitmap;
-class GEFont;
 class GEText;
 class UIControlsTable;
 
@@ -54,8 +53,6 @@ public:
     // DEVIATION: not in the original (live window resize). The icon sized and its frame stretched again for a new
     // rectangle, as the constructor makes them
     virtual void SetRectangle(const GERectangle& inRectangle);
-    // DEVIATION: not in the original (live window resize). The cards' numbers take the bar's new font
-    virtual void ChangeFont(GEFont* inFont);
 protected:
     // DEVIATION: not in the original (live window resize). The constructor's icon size, shared with SetRectangle
     void SetIconRectangle();
@@ -105,8 +102,8 @@ protected:
     std::vector<std::vector<long> > mCardUnits; // the ids of each card's units (empty while nothing is folded)
     std::vector<long> mNumbers;             // each card's number (below 0: none)
     std::vector<long> mCopiedNumbers;       // mNumbers as CopyData copied them for the drawing
-    std::vector<GEText*> mNumberTexts;      // the numbers' texts (the first made by the constructor, in the table's
-                                            // font and colour: the others copy it)
+    std::vector<GEText*> mNumberTexts;      // the numbers' texts (Update; CopyData gives them a production button's
+                                            // queue count's font and colour)
     std::map<long, EEUICCardKey> mCardKeys; // the selected units' cards by their ids, asked once while selected
     bool mIsFolded;                         // the icons are the cards
 };

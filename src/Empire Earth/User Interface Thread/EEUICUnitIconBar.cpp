@@ -66,6 +66,7 @@
 #include "lle/UIAnchor.h"
 #include "ee/EEUIAnchorRules.h"   // DEVIATION: the control group buttons' ids
 #include "ee/EEModEvents.h"   // DEVIATION: the mods' cards (Update)
+#include "ee/EEUIFMGStatusButton.h"   // DEVIATION: the cards' numbers' font and colour (Update, CopyData)
 
 unsigned long sIconBarUpSound;                  // 0x56458c (sound 0x208)
 unsigned long sIconBarDownSound;                // 0x564590 (sound 0x207)
@@ -97,11 +98,7 @@ EEUICUnitIconBar::EEUICUnitIconBar(UIControlsTable& inTable, const GERectangle& 
     this->mSelecting = false;
     this->mSpacing = 0.0f;
     this->mCopiedSpacing = 0.0f;
-    // DEVIATION: ours (the cards). Their first number's text, in the table's font and colour, as a command button's
-    // queue count (EEUIFMGStatusButton's constructor)
-    this->mIsFolded = false;
-    this->mNumberTexts.push_back(new GEText(inTable.GetFont()));
-    inTable.SetupGEText(this->mNumberTexts[0]);
+    this->mIsFolded = false;   // DEVIATION: ours (the cards)
 }
 
 // DEVIATION: not in the original (live window resize). Sizes one icon for the bar's rectangle: the constructor's
@@ -126,15 +123,6 @@ void EEUICUnitIconBar::SetRectangle(const GERectangle& inRectangle)
     this->SetIconRectangle();
     this->mBackground->ComputeStretchedCoordsAndScale(this->mIconRectangle, this->mIconRectangle,
                                                 this->mBackgroundTextureRectangle, this->GetScreenIndex());
-}
-
-// DEVIATION: not in the original (live window resize). Gives the cards' numbers the bar's new font, as a command
-// button's queue count takes its button's (EEUIFMGStatusButton::ChangeFont)
-void EEUICUnitIconBar::ChangeFont(GEFont* inFont)
-{
-    UIControl::ChangeFont(inFont);
-    for (unsigned long i = 0; i < this->mNumberTexts.size(); i++)
-        this->mNumberTexts[i]->SetFont(inFont);
 }
 
 // DEVIATION: not in the original (DEVIATIONS.md, "The icon bar shows every selected unit"). The layout gives the bar
@@ -296,13 +284,16 @@ long EEUICUnitIconBar::CopyData()
     this->mCopiedSpacing = this->mSpacing;
     this->mCopiedIconRectangle = this->mIconRectangle;
     // DEVIATION: the cards' numbers (DEVIATIONS.md, "The icon bar's cards"), each in a text of its own (Update made
-    // them)
+    // them), in the first production button's queue count's font and colour, copied each time: the bar's record has
+    // no font, and the count's follows the window size (EEUIFMGStatusButton::ChangeFont)
     this->mCopiedNumbers = this->mNumbers;
+    EEUIFMGStatusButton* theButton = static_cast<EEUIFMGStatusButton*>(this->GetForm()->GetControl(0x6e));
     for (unsigned long i = 0; i < this->mCopiedNumbers.size(); i++) {
         if (this->mCopiedNumbers[i] < 0)
             continue;
         UWideString theString;
         sprintf(theString, "%ld", this->mCopiedNumbers[i]);
+        *this->mNumberTexts[i] = *theButton->mBuildQueue;
         this->mNumberTexts[i]->SetText(theString);
     }
     return UIControl::CopyData();
@@ -742,12 +733,10 @@ void EEUICUnitIconBar::Update()
                 theNumber = EEModAskSelectionCardNumber(theFirsts[i], theUnits, theNumber);
             this->mNumbers.push_back(theNumber);
         }
-        // (a text for each card's number, made on this thread as ChangeFont changes them: CopyData only sets them)
-        while (this->mNumberTexts.size() < this->mNumbers.size()) {
-            GEText* theText = new GEText(this->mNumberTexts[0]->GetFont());
-            *theText = *this->mNumberTexts[0];
-            this->mNumberTexts.push_back(theText);
-        }
+        // (a text for each card's number, made on this thread in a production button's font: CopyData sets them)
+        GEText* theCount = static_cast<EEUIFMGStatusButton*>(this->GetForm()->GetControl(0x6e))->mBuildQueue;
+        while (this->mNumberTexts.size() < this->mNumbers.size())
+            this->mNumberTexts.push_back(new GEText(theCount->GetFont()));
     }
     this->SetDirty(true);
 }
