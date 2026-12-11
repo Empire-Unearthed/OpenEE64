@@ -75,6 +75,8 @@
 
 #include <string>
 
+#include "ee/EEModData.h"
+
 class EEAction;
 class EEComplexUnit;
 class EEMod;
@@ -183,7 +185,7 @@ struct EEModHandler {
 };
 
 // Each event's handlers, in load order: NULL when no running mod listens
-extern EEModHandler* gModHandlers[kModEventCount];
+extern EE_DATA EEModHandler* gModHandlers[kModEventCount];
 
 // A handler added to the event inName for inMod, after the handlers of the mods before it and its own: a native
 // module's inFunction, or a script's (inState, inReference) -> false when there is no such event
