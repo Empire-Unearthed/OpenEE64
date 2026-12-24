@@ -972,8 +972,12 @@ void EEUserInterface::RunPass()
         UMSetFloatingPointPrecision(kFPPrecision53);
     if (UMGetFloatingPointRoundingMode() != 0)
         UMSetFloatingPointRoundingMode(0);
-    if (this->mIsUpdating && !this->mIsQuitting)
+    if (this->mIsUpdating && !this->mIsQuitting) {
+        bool theMovie = gGraphics != NULL && gGraphics->GetIsMoviePlaying();
+        if (EEModPollInterfaceInput(theMovie) && theMovie)
+            gGraphics->PostStopMovie();
         this->UpdateInterface();
+    }
     // DEVIATION (mods): the open forms' "command" handlers, on this thread (ee/EEModUI.h)
     if (!this->mIsQuitting)
         EEModUIRunCommandHandlers();

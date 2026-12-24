@@ -1571,6 +1571,7 @@ bool EECreateInstanceMutex()
 }
 
 #include "lle/GEMovie.h"
+#include "ee/EEModEvents.h"
 #include "lle/ISEntity.h"
 
 void EEChangeGameScreen(unsigned long inWidth, unsigned long inHeight, bool inFullScreen); // defined below
@@ -1629,6 +1630,8 @@ void EEPlayIntroMovies(bool inSkipMovies)
                     theResult = 7;
                 gISMouse->GetEntity(kMouseLeftButton, theEntity);
                 if (theEntity->JustPressed())
+                    theResult = 7;
+                if (EEModPollInterfaceInput(true))
                     theResult = 7;
                 PlatSleep(1);
             } while (theResult != 7);

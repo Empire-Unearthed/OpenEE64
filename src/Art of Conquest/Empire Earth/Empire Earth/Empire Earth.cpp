@@ -121,6 +121,7 @@
 #include "ee/EEE3DParticle.h"
 #include "lle/TSReadWriteLock.h"
 #include "lle/GEMovie.h"
+#include "ee/EEModEvents.h"
 #include "lle/ISEntity.h"
 #include "ee/EEDisplayDevices.h"
 #include "ee/EECPILocation.h"
@@ -723,6 +724,8 @@ void EEPlayIntroMovies(bool inSkipMovies)
                     theResult = 7;
                 gISMouse->GetEntity(kMouseLeftButton, theEntity);
                 if (theEntity->JustPressed())
+                    theResult = 7;
+                if (EEModPollInterfaceInput(true))
                     theResult = 7;
                 PlatSleep(1);
             } while (theResult != 7);

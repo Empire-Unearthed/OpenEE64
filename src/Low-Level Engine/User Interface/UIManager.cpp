@@ -541,6 +541,7 @@ void UIManager::CreateIMECandidateWindow(GEFont* inFont)
 
 // FUNCTION: LLE 0x1007a602
 // Draws the snapshotted forms with alpha blending (their text too, unless drawn by GDI) and the candidate window
+extern void EEModDrawInterfaceOverlay(UIForm*, GERasterizer*, unsigned long);
 long UIManager::DrawPolygons()
 {
     unsigned long theSource;
@@ -566,6 +567,8 @@ long UIManager::DrawPolygons()
         if (!this->mCopiedForms[i]->GetUseGDIForText())
             theResult = this->mCopiedForms[i]->DrawTextA();
     }
+    if (!this->mCopiedForms.empty())
+        EEModDrawInterfaceOverlay(this->mCopiedForms.back(), this->mRasterizer, this->mScreen);
     if (this->mDrawCandidateWindow == true)
         theResult = this->mCandidateWindow->DrawPolygons();
     this->mDrawCriticalSection->Leave();

@@ -367,6 +367,10 @@ const EEModEvent kModEvents[kModEventCount] = {
      "Presentation: a frame is about to be drawn, and the one before was shown (milliseconds: the time the frame "
      "before took, as the clock measured it). On the drawing's thread, at every frame (not while a saved game "
      "loads): a handler keeps to sums and an occasional ee.log (a frame log, ee.sound.statistics)."},
+     {"interface_input", "movie -> skip",
+     "Native presentation input, on the UI thread. Return true to skip the current movie."},
+    {"interface_overlay", "form, rasterizer, screen",
+     "Native presentation drawing after the copied forms, under the draw lock."},
 };
 
 EEModHandler* gModHandlers[kModEventCount];
@@ -449,7 +453,8 @@ static EEModCameraPitchAsked sCameraPitchAsked;
 bool EEModAddHandler(const EEMod& inMod, const char* inName, EEModFunction inFunction, void* inState, int inReference)
 {
     const EEModEvent* theEvent = EEModFindEvent(inName);
-    if (theEvent == NULL)
+    if (theEvent == NULL || (inFunction == NULL &&
+        (theEvent == &kModEvents[kModEventInterfaceInput] || theEvent == &kModEvents[kModEventInterfaceOverlay])))
         return false;
     EEModHandler* theHandler = new EEModHandler;
     theHandler->mModID = inMod.mID;
@@ -1825,6 +1830,23 @@ void EEModAnnounceFrameShown(float inMilliseconds)
         else
             EEModCallScript(*theHandler, "frame_shown", theCall);
     }
+}
+
+bool EEModPollInterfaceInput(bool inMovie)
+{
+    bool theSkip = false;
+    EEModOutsideSimulation theOutside;
+    for (auto* theHandler = gModHandlers[kModEventInterfaceInput]; theHandler; theHandler = theHandler->mNext)
+        if (theHandler->mFunction != NULL)
+            theSkip |= reinterpret_cast<EEModInterfaceInputFunction>(theHandler->mFunction)(inMovie);
+    return theSkip;
+}
+
+void EEModDrawInterfaceOverlay(UIForm* inForm, GERasterizer* inRasterizer, unsigned long inScreen)
+{
+    EEModOutsideSimulation theOutside;
+    for (auto* theHandler = gModHandlers[kModEventInterfaceOverlay]; theHandler; theHandler = theHandler->mNext)
+        reinterpret_cast<EEModInterfaceOverlayFunction>(theHandler->mFunction)(inForm, inRasterizer, inScreen);
 }
 
 bool EEModWantLobbyKey(std::string& outBytes)

@@ -164,6 +164,8 @@ enum EEModEventID {
     kModEventCameraFollowEnds,
     kModEventCameraPitch,
     kModEventFrameShown,
+    kModEventInterfaceInput,
+    kModEventInterfaceOverlay,
     kModEventCount
 };
 
@@ -576,6 +578,14 @@ void EEModAnnounceEditorAction(EEAction* inAction, bool inDone);
 bool EEModAskCameraFollowEnds(const EEUnit* inUnit, bool inEnds);
 float EEModAskCameraPitch(float inZoom, long inMode, float inPitch);
 void EEModAnnounceFrameShown(float inMilliseconds);
+
+// Native input on the UI thread, once per UI pass or decoded startup frame.
+// A true result asks the caller to stop the current movie (if any).
+using EEModInterfaceInputFunction = bool (*)(bool inMovie);
+bool EEModPollInterfaceInput(bool inMovie);
+class GERasterizer;
+using EEModInterfaceOverlayFunction = void (*)(UIForm*, GERasterizer*, unsigned long);
+void EEModDrawInterfaceOverlay(UIForm*, GERasterizer*, unsigned long);
 // The game's flow. game_started and game_loaded: exactly one of the two for every game that begins (a saved game:
 // game_loaded; a random map, a scenario, a campaign's scenario, the scenario editor's test: game_started), announced
 // where the game's load is over: gLoadingSavedGame, which the game sets for a scenario and a campaign too, is false
