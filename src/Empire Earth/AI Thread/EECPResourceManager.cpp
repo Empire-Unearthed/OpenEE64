@@ -2,6 +2,7 @@
 // "EECPResourceManager-Data"). A computer player's resource manager: 0x8e702..0x9350f (the key chain first, then two
 // sort predicates, the members in address order, the sort/find_if COMDATs last).
 #include <windows.h>
+#include <stdint.h>
 #include <vector>
 #include <deque>
 #include <map>
@@ -1267,6 +1268,7 @@ void EECPResourceManager::Reset()
 // Refiles the citizens with a gather goal after loading and turns the saved relative timers absolute; returns 0
 long EECPResourceManager::Restore(unsigned long inMajorVersion, unsigned long inMinorVersion)
 {
+    // A saved delay is a 32-bit offset. Overdue deadlines wrap when the clock is added back.
     std::vector<EEComplexUnit*> theUnits;
     std::vector<EEComplexUnit*> theUnused;
     unsigned long theTime = gPhysics->mGameTime;
@@ -1279,10 +1281,10 @@ long EECPResourceManager::Restore(unsigned long inMajorVersion, unsigned long in
             this->AddGatherer(theUnit, theGoal->mResource->mResourceType);
     }
     this->mInitialized = false;
-    this->mTime170 += theTime;
-    this->mNextWantedGatherersTime += theTime;
-    this->mNextAssignGatherersTime += theTime;
-    this->mNextResourceCheckTime += theTime;
+    this->mTime170 = static_cast<uint32_t>(this->mTime170 + theTime);
+    this->mNextWantedGatherersTime = static_cast<uint32_t>(this->mNextWantedGatherersTime + theTime);
+    this->mNextAssignGatherersTime = static_cast<uint32_t>(this->mNextAssignGatherersTime + theTime);
+    this->mNextResourceCheckTime = static_cast<uint32_t>(this->mNextResourceCheckTime + theTime);
     return 0;
 }
 

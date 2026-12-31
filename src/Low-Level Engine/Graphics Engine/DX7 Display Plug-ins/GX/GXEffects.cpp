@@ -174,7 +174,7 @@ struct Caster {
 };
 @group(0) @binding(0) var<uniform> u: Caster;
 @group(0) @binding(1) var tex: texture_2d<f32>;
-@group(0) @binding(2) var smp: sampler;
+@group(1) @binding(0) var smp: sampler;
 struct VOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 @vertex fn vertex_main(@location(0) pos: vec3f, @location(1) uv: vec2f) -> VOut {
     return VOut(u.toShadowMap * vec4f(pos, 1.0), uv);
@@ -182,8 +182,8 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 // a model's part (GXDevice::DrawPart): its vertices in the parts' pool, 9 words each, and its instance, whose
 // transform is its world one (the uniform's then takes world space to the shadow map: the view's and the map's)
 struct Part { world: mat4x4f, diffuse: vec4f, ambient: vec4f, frames: vec4u };
-@group(1) @binding(0) var<storage, read> partVertices: array<u32>;
-@group(1) @binding(1) var<storage, read> parts: array<Part>;
+@group(2) @binding(0) var<storage, read> partVertices: array<u32>;
+@group(2) @binding(1) var<storage, read> parts: array<Part>;
 fn partWord(at: u32) -> f32 { return bitcast<f32>(partVertices[at]); }
 @vertex fn vertex_part(@builtin(vertex_index) index: u32, @builtin(instance_index) instance: u32) -> VOut {
     let p = parts[instance];
@@ -717,7 +717,7 @@ static WGPUBindGroup CreateGroup(WGPUBindGroupLayout inLayout, const WGPUBindGro
     theDescriptor.layout = inLayout;
     theDescriptor.entryCount = inCount;
     theDescriptor.entries = inEntries;
-    return wgpuDeviceCreateBindGroup(GXGetCore().mDevice, &theDescriptor);
+    return GXGetCore().CreateGroupChecked(theDescriptor);
 }
 
 static WGPUColorTargetState Target(WGPUTextureFormat inFormat, const WGPUBlendState* inBlend = NULL)
@@ -1080,6 +1080,40 @@ static WGPUBindGroup DarkenGroup(WGPUTextureView inOcclusion)
     return CreateGroup(s.mDarkenLayout[s.mSamples > 1 ? 1 : 0], theEntries, 6);
 }
 
+// Retry missing groups without reallocating the scene textures. MSAA must be able to copy in both
+// directions before Open clears any attachments. Lighting and shadows can each skip a pass.
+static bool SceneGroups()
+{
+    GXScene& s = sScene;
+    bool theMultisampled = s.mSamples > 1;
+    if (theMultisampled) {
+        if (!s.mCopyInGroup) {
+            WGPUBindGroupEntry theCopyIn[2] = {TextureBinding(0, s.mOwner->mView), TextureBinding(1, s.mOwnerZ->mView)};
+            s.mCopyInGroup = CreateGroup(s.mCopyInLayout, theCopyIn, 2);
+        }
+        if (!s.mCopyInGroup)
+            return false;
+        if (!s.mCopyOutGroup) {
+            WGPUBindGroupEntry theCopyOut = TextureBinding(0, s.mZView);
+            s.mCopyOutGroup = CreateGroup(s.mCopyOutLayout, &theCopyOut, 1);
+        }
+        if (!s.mCopyOutGroup)
+            return false;
+    }
+    if (!s.mOcclusionGroup && s.mShadowMapView && s.mShadowCompare)
+        s.mOcclusionGroup = DarkenGroup(s.mNoOcclusionView);
+    if (!s.mDarkenGroup && s.mShadowMapView && s.mShadowCompare)
+        s.mDarkenGroup = DarkenGroup(s.mOcclusionView);
+    if (!s.mLightenGroup) {
+        WGPUBindGroupEntry theLighten[3] = {{}, TextureBinding(1, s.mDepthView), TextureBinding(2, s.mNormalView)};
+        theLighten[0].binding = 0;
+        theLighten[0].buffer = GXGetCore().mUniformRing;
+        theLighten[0].size = sizeof(GXLightenUniform);
+        s.mLightenGroup = CreateGroup(s.mLightenLayout[theMultisampled ? 1 : 0], theLighten, 3);
+    }
+    return true;
+}
+
 // the scene's textures for a target and a sample count, made again when they are another's
 static bool Resources(GXSurfaceData* inTarget, unsigned long inSamples)
 {
@@ -1088,7 +1122,7 @@ static bool Resources(GXSurfaceData* inTarget, unsigned long inSamples)
     unsigned long theWidth = inTarget->mWidth, theHeight = inTarget->mHeight;
     if (s.mOwner == inTarget && s.mOwnerZ == theTargetZ && s.mWidth == theWidth && s.mHeight == theHeight &&
         s.mSamples == inSamples)
-        return true;
+        return SceneGroups();
     ReleaseResources();
     if (!theWidth || !theHeight)
         return false;
@@ -1112,21 +1146,8 @@ static bool Resources(GXSurfaceData* inTarget, unsigned long inSamples)
     s.mWidth = theWidth;
     s.mHeight = theHeight;
     s.mSamples = inSamples;
-    if (theMultisampled) {
-        WGPUBindGroupEntry theCopyIn[2] = {TextureBinding(0, inTarget->mView), TextureBinding(1, theTargetZ->mView)};
-        s.mCopyInGroup = CreateGroup(s.mCopyInLayout, theCopyIn, 2);
-        WGPUBindGroupEntry theCopyOut = TextureBinding(0, s.mZView);
-        s.mCopyOutGroup = CreateGroup(s.mCopyOutLayout, &theCopyOut, 1);
-    }
-    s.mOcclusionGroup = DarkenGroup(s.mNoOcclusionView);
-    s.mDarkenGroup = DarkenGroup(s.mOcclusionView);
-    WGPUBindGroupEntry theLighten[3] = {{}, TextureBinding(1, s.mDepthView), TextureBinding(2, s.mNormalView)};
-    theLighten[0].binding = 0;
-    theLighten[0].buffer = GXGetCore().mUniformRing;
-    theLighten[0].size = sizeof(GXLightenUniform);
-    s.mLightenGroup = CreateGroup(s.mLightenLayout[theMultisampled ? 1 : 0], theLighten, 3);
     GXLog("GX: scene textures %lux%lu, %lu sample%s", theWidth, theHeight, inSamples, theMultisampled ? "s" : "");
-    return true;
+    return SceneGroups();
 }
 
 // ---- opening the scene, and its passes
@@ -1640,7 +1661,7 @@ static void Steady(std::vector<GXLight>& ioLights)
 static void Lighten(GXSurfaceData* inTarget)
 {
     GXScene& s = sScene;
-    if (s.mGlows.empty() && s.mLines.empty())
+    if (!s.mLightenGroup || (s.mGlows.empty() && s.mLines.empty()))
         return;
     if (s.mLines.size() > kMaxLineLights) {
         std::partial_sort(s.mLines.begin(), s.mLines.begin() + kMaxLineLights, s.mLines.end(), Brighter);
@@ -1684,6 +1705,8 @@ static void Lighten(GXSurfaceData* inTarget)
 static void CopyOut(GXSurfaceData* inTarget)
 {
     GXScene& s = sScene;
+    if (!s.mCopyOutGroup)
+        return;
     WGPURenderPassColorAttachment thePicture = ColorAttachment(s.mPictureView, WGPULoadOp_Load);
     thePicture.resolveTarget = inTarget->mTargetView;
     thePicture.storeOp = WGPUStoreOp_Discard;
@@ -1963,7 +1986,11 @@ static bool DrawCasters(const GXShadowBox& inBox)
         for (size_t i = 0; i < theCount; i++) {
             const GXCaster& c = s.mCasters[i];
             GXSurfaceData* theTexture = c.mCutOut ? c.mCutOut->mData->Top() : NULL;
-            wgpuRenderPassEncoderSetBindGroup(thePass, 0, theCore.Group(theTexture, theSampler), 1, &theUniforms[i]);
+            GXGroups theGroups;
+            if (!theCore.ResolveGroups(theTexture, theSampler, theGroups))
+                continue;
+            wgpuRenderPassEncoderSetBindGroup(thePass, 0, theGroups.mTexture, 1, &theUniforms[i]);
+            wgpuRenderPassEncoderSetBindGroup(thePass, 1, theGroups.mSampler, 0, NULL);
             wgpuRenderPassEncoderSetVertexBuffer(thePass, 0, theCore.mVertexRing, theOffsets[i].mVertices,
                                                  c.mVertexCount * 36);
             if (c.mIndexCount) {
@@ -1975,9 +2002,9 @@ static bool DrawCasters(const GXShadowBox& inBox)
             if (theTexture)
                 theTexture->mUsedSerial = theCore.mSerial;
         }
-        if (thePartCount) {
+        if (thePartCount && theCore.mPartGroup) {
             wgpuRenderPassEncoderSetPipeline(thePass, s.mPartCasterPipeline);
-            wgpuRenderPassEncoderSetBindGroup(thePass, 1, theCore.mPartGroup, 0, NULL);
+            wgpuRenderPassEncoderSetBindGroup(thePass, 2, theCore.mPartGroup, 0, NULL);
             wgpuRenderPassEncoderSetIndexBuffer(thePass, theCore.mPartIndices, WGPUIndexFormat_Uint16, 0,
                                                 GXCore::kPartIndexSize);
             for (size_t i = 0; i < thePartCount;) {
@@ -1988,8 +2015,13 @@ static bool DrawCasters(const GXShadowBox& inBox)
                        s.mPartCasters[theOrder[theEnd]].mIndexCount == c.mIndexCount)
                     theEnd++;
                 GXSurfaceData* theTexture = c.mCutOut ? c.mCutOut->mData->Top() : NULL;
-                wgpuRenderPassEncoderSetBindGroup(thePass, 0, theCore.Group(theTexture, theSampler), 1,
-                                                  &thePartUniforms[i]);
+                GXGroups theGroups;
+                if (!theCore.ResolveGroups(theTexture, theSampler, theGroups)) {
+                    i = theEnd;
+                    continue;
+                }
+                wgpuRenderPassEncoderSetBindGroup(thePass, 0, theGroups.mTexture, 1, &thePartUniforms[i]);
+                wgpuRenderPassEncoderSetBindGroup(thePass, 1, theGroups.mSampler, 0, NULL);
                 wgpuRenderPassEncoderDrawIndexed(thePass, c.mIndexCount, (uint32_t)(theEnd - i), c.mIndexOffset / 2,
                                                  0, (uint32_t)(theFirstInstance + i));
                 if (theTexture)
@@ -2072,7 +2104,7 @@ static void Darken(GXSurfaceData* inTarget, bool inReceivers = false)
 {
     GXScene& s = sScene;
     if (inReceivers) {
-        if (!s.mHasShadows)
+        if (!s.mHasShadows || !s.mDarkenGroup)
             return;
         GXDarkenUniform theShadows = s.mShadows;
         theShadows.mOcclusion[0] = 0.0f;
@@ -2091,11 +2123,15 @@ static void Darken(GXSurfaceData* inTarget, bool inReceivers = false)
     theUniform.mViewport[2] = (float)s.mViewport.dwWidth;
     theUniform.mViewport[3] = (float)s.mViewport.dwHeight;
     // the maps of the shadows' level, and the bind groups that sample them, made again with them
-    if (sEffects.mSunShadows && ShadowMaps(sEffects.mSunShadows) && s.mDarkenGroup) {
+    if (sEffects.mSunShadows && s.mMapLevel != sEffects.mSunShadows) {
         Release(s.mOcclusionGroup);
         Release(s.mDarkenGroup);
-        s.mOcclusionGroup = DarkenGroup(s.mNoOcclusionView);
-        s.mDarkenGroup = DarkenGroup(s.mOcclusionView);
+        if (ShadowMaps(sEffects.mSunShadows))
+            SceneGroups();
+    }
+    if (!s.mDarkenGroup) {
+        s.mHasShadows = false;
+        return;
     }
     const GXShadowLevel& theLevel = kShadowLevels[(s.mMapLevel ? s.mMapLevel : GXSUNSHADOWS_STANDARD) - 1];
     GXShadowBox theBox;
@@ -2128,7 +2164,7 @@ static void Darken(GXSurfaceData* inTarget, bool inReceivers = false)
     }
     s.mHasShadows = theShadows;   // (kept for the receivers: GXSceneShade)
     s.mShadows = theUniform;
-    bool theOcclusion = sEffects.mAmbientOcclusion;
+    bool theOcclusion = sEffects.mAmbientOcclusion && s.mOcclusionGroup;
     if (theOcclusion) {
         theUniform.mOcclusion[0] = 1.0f;
         theUniform.mOcclusion[1] = kOcclusionStrength;
@@ -2160,10 +2196,16 @@ static void Smooth(GXSurfaceData* inTarget)
                                   WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst, s.mCopyView);
         if (!s.mCopy)
             return;
+    }
+    if (!s.mBlend)
+        return;
+    if (!s.mSmoothGroup) {
         WGPUBindGroupEntry theEntries[3] = {TextureBinding(0, s.mCopyView), {}, TextureBinding(2, s.mDepthView)};
         theEntries[1].binding = 1;
         theEntries[1].sampler = s.mBlend;
         s.mSmoothGroup = CreateGroup(s.mSmoothLayout, theEntries, 3);
+        if (!s.mSmoothGroup)
+            return;
     }
     WGPUTexelCopyTextureInfo theFrom = {}, theTo = {};
     theFrom.texture = inTarget->mTexture;
@@ -2189,6 +2231,8 @@ static bool IsWholeView(GXSurfaceData* inTarget)
 static void CopyIn(GXSurfaceData* inTarget)
 {
     GXScene& s = sScene;
+    if (!s.mCopyInGroup)
+        return;
     WGPURenderPassColorAttachment theColors[3] = {ColorAttachment(s.mPictureView, WGPULoadOp_Clear),
                                                   ColorAttachment(s.mDepthView, WGPULoadOp_Clear),
                                                   ColorAttachment(s.mNormalView, WGPULoadOp_Clear)};

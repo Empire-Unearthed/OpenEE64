@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -170,8 +171,8 @@ unsigned long GXFormat::FromBGRA(const unsigned char* inBGRA) const
 // says why
 static void OnError(WGPUDevice const* inDevice, WGPUErrorType inType, WGPUStringView inMessage, void*, void*)
 {
-    int theLength = (int)(inMessage.length == WGPU_STRLEN ? strlen(inMessage.data) : inMessage.length);
     const char* theText = inMessage.data ? inMessage.data : "";
+    int theLength = !inMessage.data ? 0 : (int)(inMessage.length == WGPU_STRLEN ? strlen(theText) : inMessage.length);
     GXLog("GX: wgpu error %d: %.*s", (int)inType, theLength, theText);
     ESReportMessage("GX: wgpu error %d: %.*s\n", (int)inType, theLength, theText);
 }
@@ -207,7 +208,7 @@ static const char* const kBlitShader = R"WGSL(
 struct B { dst: vec4f, src: vec4f, key: vec4f, color: vec4f, mode: vec4u, misc: vec4f };
 @group(0) @binding(0) var<uniform> b: B;
 @group(0) @binding(1) var t: texture_2d<f32>;
-@group(0) @binding(2) var s: sampler;
+@group(1) @binding(0) var s: sampler;
 struct V { @builtin(position) p: vec4f, @location(0) uv: vec2f };
 @vertex fn vertex_main(@builtin(vertex_index) i: u32) -> V {
     var c = array<vec2f, 6>(vec2f(0.0, 0.0), vec2f(1.0, 0.0), vec2f(0.0, 1.0), vec2f(0.0, 1.0), vec2f(1.0, 0.0),
@@ -418,10 +419,10 @@ static void RequestDevice(GXCore* inCore)
 
 bool GXCore::Start()
 {
-    if (this->mDevice)
-        return true;
     if (this->mFailed)
         return false;
+    if (this->mDevice)
+        return true;
     this->mFailed = true;
     if (const char* theFile = getenv("EE_GX_STDERR")) {   // debugging: wgpu's panic messages go to stderr
 #ifdef _WIN32
@@ -525,7 +526,7 @@ bool GXCore::Start()
     this->mIndexRing = CreateBuffer(kIndexRingSize, WGPUBufferUsage_Index);
     this->mUniformRing = CreateBuffer(kUniformRingSize, WGPUBufferUsage_Uniform);
 
-    WGPUBindGroupLayoutEntry theEntries[4] = {};
+    WGPUBindGroupLayoutEntry theEntries[3] = {};
     theEntries[0].binding = 0;
     theEntries[0].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
     theEntries[0].buffer.type = WGPUBufferBindingType_Uniform;
@@ -534,23 +535,28 @@ bool GXCore::Start()
     theEntries[1].visibility = WGPUShaderStage_Fragment;
     theEntries[1].texture.sampleType = WGPUTextureSampleType_Float;
     theEntries[1].texture.viewDimension = WGPUTextureViewDimension_2D;
-    theEntries[2].binding = 2;
-    theEntries[2].visibility = WGPUShaderStage_Fragment;
-    theEntries[2].sampler.type = WGPUSamplerBindingType_Filtering;
-    theEntries[3].binding = 3;   // the ground's fog of war (mGroundVisibility)
-    theEntries[3].visibility = WGPUShaderStage_Vertex;
-    theEntries[3].texture.sampleType = WGPUTextureSampleType_UnfilterableFloat;
-    theEntries[3].texture.viewDimension = WGPUTextureViewDimension_2D;
+    theEntries[2].binding = 3;   // the ground's fog of war
+    theEntries[2].visibility = WGPUShaderStage_Vertex;
+    theEntries[2].texture.sampleType = WGPUTextureSampleType_UnfilterableFloat;
+    theEntries[2].texture.viewDimension = WGPUTextureViewDimension_2D;
     WGPUBindGroupLayoutDescriptor theLayout = {};
-    theLayout.entryCount = 4;
+    theLayout.entryCount = 3;
     theLayout.entries = theEntries;
     this->mLayout = wgpuDeviceCreateBindGroupLayout(this->mDevice, &theLayout);
+    WGPUBindGroupLayoutEntry samplerEntry = {};
+    samplerEntry.binding = 0;
+    samplerEntry.visibility = WGPUShaderStage_Fragment;
+    samplerEntry.sampler.type = WGPUSamplerBindingType_Filtering;
+    theLayout.entryCount = 1;
+    theLayout.entries = &samplerEntry;
+    this->mSamplerLayout = wgpuDeviceCreateBindGroupLayout(this->mDevice, &theLayout);
+    WGPUBindGroupLayout layouts[3] = {this->mLayout, this->mSamplerLayout, NULL};
     WGPUPipelineLayoutDescriptor thePipelineLayout = {};
-    thePipelineLayout.bindGroupLayoutCount = 1;
-    thePipelineLayout.bindGroupLayouts = &this->mLayout;
+    thePipelineLayout.bindGroupLayoutCount = 2;
+    thePipelineLayout.bindGroupLayouts = layouts;
     this->mPipelineLayout = wgpuDeviceCreatePipelineLayout(this->mDevice, &thePipelineLayout);
 
-    // the models' parts: the pools, the instances' ring, and their group (the parts' pipelines' second)
+    // the models' parts: the pools, the instances' ring, and their group (the parts' pipelines' third)
     this->mPartVertices = CreateBuffer(kPartVertexSize, WGPUBufferUsage_Storage);
     this->mPartIndices = CreateBuffer(kPartIndexSize, WGPUBufferUsage_Index);
     this->mPartRing = CreateBuffer(kPartRingSize, WGPUBufferUsage_Storage);
@@ -564,9 +570,8 @@ bool GXCore::Start()
     thePartLayout.entryCount = 2;
     thePartLayout.entries = thePartEntries;
     this->mPartLayout = wgpuDeviceCreateBindGroupLayout(this->mDevice, &thePartLayout);
-    WGPUBindGroupLayout theBothLayouts[2] = {this->mLayout, this->mPartLayout};
-    thePipelineLayout.bindGroupLayoutCount = 2;
-    thePipelineLayout.bindGroupLayouts = theBothLayouts;
+    layouts[2] = this->mPartLayout;
+    thePipelineLayout.bindGroupLayoutCount = 3;
     this->mPartPipelineLayout = wgpuDeviceCreatePipelineLayout(this->mDevice, &thePipelineLayout);
     WGPUBindGroupEntry thePartGroup[2] = {};
     thePartGroup[0].binding = 0;
@@ -579,10 +584,12 @@ bool GXCore::Start()
     thePartGroupDescriptor.layout = this->mPartLayout;
     thePartGroupDescriptor.entryCount = 2;
     thePartGroupDescriptor.entries = thePartGroup;
-    this->mPartGroup = wgpuDeviceCreateBindGroup(this->mDevice, &thePartGroupDescriptor);
-    // the water's, when it shows its reflection (GXDevice.cpp): the picture and its sampler, at bindings of their own
-    // (the shader declares the parts' group 1 too)
-    WGPUBindGroupLayoutEntry theWaterEntries[2] = {};
+    this->mPartGroup = CreateGroupChecked(thePartGroupDescriptor);
+    if (!this->mPartGroup)
+        return false;
+    // Water shares the stage sampler at binding 0 and adds the reflection at 2 and 3.
+    WGPUBindGroupLayoutEntry theWaterEntries[3] = {};
+    theWaterEntries[2] = samplerEntry;
     theWaterEntries[0].binding = 2;
     theWaterEntries[0].visibility = WGPUShaderStage_Fragment;
     theWaterEntries[0].texture.sampleType = WGPUTextureSampleType_Float;
@@ -591,10 +598,11 @@ bool GXCore::Start()
     theWaterEntries[1].visibility = WGPUShaderStage_Fragment;
     theWaterEntries[1].sampler.type = WGPUSamplerBindingType_Filtering;
     WGPUBindGroupLayoutDescriptor theWaterLayout = {};
-    theWaterLayout.entryCount = 2;
+    theWaterLayout.entryCount = 3;
     theWaterLayout.entries = theWaterEntries;
     this->mWaterLayout = wgpuDeviceCreateBindGroupLayout(this->mDevice, &theWaterLayout);
     WGPUBindGroupLayout theWaterLayouts[2] = {this->mLayout, this->mWaterLayout};
+    thePipelineLayout.bindGroupLayoutCount = 2;
     thePipelineLayout.bindGroupLayouts = theWaterLayouts;
     this->mWaterPipelineLayout = wgpuDeviceCreatePipelineLayout(this->mDevice, &thePipelineLayout);
 
@@ -655,7 +663,7 @@ void GXCore::EndPass()
 
 void GXCore::ForgetPassState()
 {
-    this->mPassGroup[0] = this->mPassGroup[1] = NULL;
+    this->mPassGroup[0] = this->mPassGroup[1] = this->mPassGroup[2] = NULL;
     this->mPassGroupOffset = 0;
     memset(this->mPassViewport, 0, sizeof(this->mPassViewport));
     memset(this->mPassScissor, 0, sizeof(this->mPassScissor));
@@ -703,7 +711,7 @@ void GXCore::SetVertexBuffer(WGPUBuffer inBuffer)
 
 void GXCore::ReleaseGroup(WGPUBindGroup inGroup)
 {
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 3; i++)
         if (this->mPassGroup[i] == inGroup)
             this->mPassGroup[i] = NULL;
     wgpuBindGroupRelease(inGroup);
@@ -785,6 +793,85 @@ void GXCore::BeginOwnPass(WGPUTextureView inColor, WGPUTextureView inDepth, bool
     this->ForgetPassState();
 }
 
+// Pinned wgpu-native v24 pops inline. Treat delayed or absent callbacks
+// as failure. A callback only carries an opaque sequence number, never a
+// pointer to stack storage, and cannot complete another thread's request.
+namespace {
+struct GXScopeResult {
+    uintptr_t token = 0;
+    bool ok = false;
+};
+thread_local GXScopeResult sGXScope;
+
+void GXOnScope(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView, void* cookie, void*)
+{
+    if (sGXScope.token == reinterpret_cast<uintptr_t>(cookie))
+        sGXScope.ok = status == WGPUPopErrorScopeStatus_Success && type == WGPUErrorType_NoError;
+}
+
+bool GXPopScope(WGPUDevice device)
+{
+    static std::atomic<uintptr_t> sequence{1};
+    sGXScope.token = sequence.fetch_add(1, std::memory_order_relaxed);
+    sGXScope.ok = false;
+    WGPUPopErrorScopeCallbackInfo callback = {};
+    callback.mode = WGPUCallbackMode_AllowSpontaneous;
+    callback.callback = GXOnScope;
+    callback.userdata1 = reinterpret_cast<void*>(sGXScope.token);
+    wgpuDevicePopErrorScope(device, callback);
+    sGXScope.token = 0;
+    return sGXScope.ok;
+}
+
+// A validation failure may return a non-null error object. Both scopes
+// must be popped, even if the handle is null or the first pop fails.
+template<class Create, class Release>
+auto GXChecked(WGPUDevice device, Create create, Release release) -> decltype(create())
+{
+    wgpuDevicePushErrorScope(device, WGPUErrorFilter_OutOfMemory);
+    wgpuDevicePushErrorScope(device, WGPUErrorFilter_Validation);
+    auto handle = create();
+    const bool valid = GXPopScope(device);
+    const bool memory = GXPopScope(device);
+    if (handle && (!valid || !memory)) {
+        release(handle);
+        return nullptr;
+    }
+    return handle;
+}
+
+template<class Create, class Release>
+auto GXAllocate(GXCore& core, Create create, Release release, const char* kind) -> decltype(create())
+{
+    if (!core.mBindGuard.CanTry())
+        return nullptr;
+    auto handle = GXChecked(core.mDevice, create, release);
+    if (handle)
+        core.mBindGuard.Succeeded();
+    else if (core.mBindGuard.Failed())
+        ESReportMessage("GX: %s unavailable, skipping affected draws (backend %d, frame %llu)\n",
+                        kind, (int)core.mInfo.backendType, core.mBindGuard.frame);
+    return handle;
+}
+} // namespace
+
+WGPUBindGroup GXCore::CreateGroupChecked(const WGPUBindGroupDescriptor& inDescriptor)
+{
+    return GXAllocate(*this, [&] { return wgpuDeviceCreateBindGroup(mDevice, &inDescriptor); },
+                      wgpuBindGroupRelease, "bind group");
+}
+
+WGPUCommandBuffer GXCore::FinishChecked(WGPUCommandEncoder inEncoder)
+{
+    auto commands = GXChecked(mDevice, [&] { return wgpuCommandEncoderFinish(inEncoder, NULL); },
+                              wgpuCommandBufferRelease);
+    if (!commands && !mBadFinish)
+        ESReportMessage("GX: discarded invalid commands (backend %d, frame %llu)\n",
+                        (int)mInfo.backendType, mBindGuard.frame);
+    mBadFinish = !commands;
+    return commands;
+}
+
 void GXCore::Submit()
 {
     this->EndPass();
@@ -809,9 +896,27 @@ void GXCore::Submit()
             wgpuQueueWriteBuffer(this->mQueue, this->mUniformRing, 0, &this->mUniformData[0], this->mUniformOffset);
         if (this->mPartRingOffset)
             wgpuQueueWriteBuffer(this->mQueue, this->mPartRing, 0, &this->mPartRingData[0], this->mPartRingOffset);
-        WGPUCommandBuffer theCommands = wgpuCommandEncoderFinish(this->mEncoder, NULL);
-        wgpuQueueSubmit(this->mQueue, 1, &theCommands);
-        wgpuCommandBufferRelease(theCommands);
+        WGPUCommandBuffer theCommands = FinishChecked(this->mEncoder);
+        if (theCommands) {
+            wgpuQueueSubmit(this->mQueue, 1, &theCommands);
+            wgpuCommandBufferRelease(theCommands);
+        } else {
+            // These rows are only sent when the fog changes. Replay them
+            // before resetting the ring, in the order they were recorded.
+            for (const auto& copy : mGroundCopies) {
+                WGPUTexelCopyTextureInfo dest = {};
+                dest.texture = mGroundVisibility;
+                dest.aspect = WGPUTextureAspect_All;
+                dest.origin.y = copy.firstRow;
+                WGPUTexelCopyBufferLayout layout = {};
+                layout.bytesPerRow = copy.pitch;
+                layout.rowsPerImage = copy.rows;
+                WGPUExtent3D size = {(uint32_t)copy.width, (uint32_t)copy.rows, 1};
+                wgpuQueueWriteTexture(mQueue, &dest, mVertexData.data() + copy.offset,
+                                      size_t(copy.rows) * copy.pitch, &layout, &size);
+            }
+        }
+        mGroundCopies.clear();
         wgpuCommandEncoderRelease(this->mEncoder);
         this->mEncoder = NULL;
     }
@@ -831,9 +936,10 @@ unsigned long GXSamplerKey(unsigned long inAddress, unsigned long inMin, unsigne
 
 WGPUSampler GXCore::Sampler(unsigned long inKey)
 {
-    std::map<unsigned long, WGPUSampler>::iterator theFound = this->mSamplers.find(inKey);
-    if (theFound != this->mSamplers.end())
-        return theFound->second;
+    if (inKey >= 256)
+        return NULL;
+    if (mSamplers[inKey])
+        return mSamplers[inKey];
     WGPUSamplerDescriptor theDescriptor = {};
     WGPUAddressMode theAddress;
     switch (inKey & 3) {
@@ -849,41 +955,60 @@ WGPUSampler GXCore::Sampler(unsigned long inKey)
     theDescriptor.lodMinClamp = 0.0f;
     theDescriptor.lodMaxClamp = theMip == GXTFP_NONE || theMip == 0 ? 0.0f : 32.0f;
     theDescriptor.maxAnisotropy = 1;
-    WGPUSampler theSampler = wgpuDeviceCreateSampler(this->mDevice, &theDescriptor);
+    WGPUSampler theSampler = GXAllocate(*this, [&] { return wgpuDeviceCreateSampler(mDevice, &theDescriptor); },
+                                        wgpuSamplerRelease, "sampler");
     this->mSamplers[inKey] = theSampler;
     return theSampler;
 }
 
-WGPUBindGroup GXCore::Group(GXSurfaceData* inTexture, unsigned long inSamplerKey)
+bool GXCore::ResolveGroups(GXSurfaceData* inTexture, unsigned long inSamplerKey, GXGroups& outGroups)
 {
-    // a mip level samples its chain's texture; a surface without one (primary, Z) samples white
+    outGroups = {};
+    if (inSamplerKey >= 256)
+        return false;
     if (inTexture)
         inTexture = inTexture->Top();
-    if (inTexture && !inTexture->mView) {
-        GXLog("GX: sampling a surface without a texture (%lux%lu)", inTexture->mWidth, inTexture->mHeight);
+    if (inTexture && !inTexture->mView)
         inTexture = NULL;
+
+    // DX12 allocates a sampler descriptor per group containing a sampler,
+    // even if every group points to the same WGPUSampler. Share the group.
+    WGPUBindGroup& sampler = mSamplerGroups[inSamplerKey];
+    if (!sampler) {
+        WGPUBindGroupEntry entry = {};
+        entry.binding = 0;
+        entry.sampler = Sampler(inSamplerKey);
+        if (!entry.sampler)
+            return false;
+        WGPUBindGroupDescriptor desc = {};
+        desc.layout = mSamplerLayout;
+        desc.entries = &entry;
+        desc.entryCount = 1;
+        sampler = CreateGroupChecked(desc);
+        if (!sampler)
+            return false;
     }
-    std::map<unsigned long, WGPUBindGroup>& theGroups = inTexture ? inTexture->mGroups : this->mWhiteGroups;
-    std::map<unsigned long, WGPUBindGroup>::iterator theFound = theGroups.find(inSamplerKey);
-    if (theFound != theGroups.end())
-        return theFound->second;
-    WGPUBindGroupEntry theEntries[4] = {};
-    theEntries[0].binding = 0;
-    theEntries[0].buffer = this->mUniformRing;
-    theEntries[0].size = 2048;
-    theEntries[1].binding = 1;
-    theEntries[1].textureView = inTexture ? inTexture->mView : this->mWhiteView;
-    theEntries[2].binding = 2;
-    theEntries[2].sampler = this->Sampler(inSamplerKey);
-    theEntries[3].binding = 3;
-    theEntries[3].textureView = this->mGroundVisibilityView;
-    WGPUBindGroupDescriptor theDescriptor = {};
-    theDescriptor.layout = this->mLayout;
-    theDescriptor.entryCount = 4;
-    theDescriptor.entries = theEntries;
-    WGPUBindGroup theGroup = wgpuDeviceCreateBindGroup(this->mDevice, &theDescriptor);
-    theGroups[inSamplerKey] = theGroup;
-    return theGroup;
+    WGPUBindGroup& texture = inTexture ? inTexture->mGroup : mWhiteGroup;
+    if (!texture) {
+        WGPUBindGroupEntry entries[3] = {};
+        entries[0].binding = 0;
+        entries[0].buffer = mUniformRing;
+        entries[0].size = 2048;
+        entries[1].binding = 1;
+        entries[1].textureView = inTexture ? inTexture->mView : mWhiteView;
+        entries[2].binding = 3;
+        entries[2].textureView = mGroundVisibilityView;
+        WGPUBindGroupDescriptor desc = {};
+        desc.layout = mLayout;
+        desc.entries = entries;
+        desc.entryCount = 3;
+        texture = CreateGroupChecked(desc);
+        if (!texture)
+            return false;
+    }
+    outGroups.mTexture = texture;
+    outGroups.mSampler = sampler;
+    return true;
 }
 
 unsigned long GXCore::Ring(WGPUBuffer inRing, unsigned long& ioOffset, unsigned long inSize, const void* inData,
@@ -1079,9 +1204,12 @@ void GXSurfaceData::Upload()
     theTop->mGPUValid = true;
 }
 
+// A map callback may run after the read-back times out. It owns a reference until it completes.
+using GXMapResult = std::shared_ptr<std::atomic<int>>;
 static void OnMap(WGPUMapAsyncStatus inStatus, WGPUStringView, void* inDone, void*)
 {
-    *static_cast<int*>(inDone) = inStatus == WGPUMapAsyncStatus_Success ? 1 : -1;
+    std::unique_ptr<GXMapResult> result(static_cast<GXMapResult*>(inDone));
+    **result = inStatus == WGPUMapAsyncStatus_Success ? 1 : -1;
 }
 
 void GXSurfaceData::Download()
@@ -1089,7 +1217,9 @@ void GXSurfaceData::Download()
     if (this->mCPUValid)
         return;
     GXCore& theCore = GXGetCore();
-    if (!this->AllocateMemory() || !this->mTexture) {
+    if (!this->AllocateMemory())
+        return;
+    if (!this->mTexture) {
         this->mCPUValid = true;
         return;
     }
@@ -1109,23 +1239,28 @@ void GXSurfaceData::Download()
     theTo.layout.rowsPerImage = this->mHeight;
     WGPUExtent3D theSize = {this->mWidth, this->mHeight, 1};
     wgpuCommandEncoderCopyTextureToBuffer(theEncoder, &theFrom, &theTo, &theSize);
-    WGPUCommandBuffer theCommands = wgpuCommandEncoderFinish(theEncoder, NULL);
+    WGPUCommandBuffer theCommands = theCore.FinishChecked(theEncoder);
+    if (!theCommands) {
+        wgpuCommandEncoderRelease(theEncoder);
+        wgpuBufferRelease(theBuffer);
+        return;
+    }
     wgpuQueueSubmit(theCore.mQueue, 1, &theCommands);
     wgpuCommandBufferRelease(theCommands);
     wgpuCommandEncoderRelease(theEncoder);
-    int theDone = 0;
+    auto theDone = std::make_shared<std::atomic<int>>(0);
     WGPUBufferMapCallbackInfo theCallback = {};
     theCallback.mode = WGPUCallbackMode_AllowProcessEvents;
     theCallback.callback = OnMap;
-    theCallback.userdata1 = &theDone;
+    theCallback.userdata1 = new GXMapResult(theDone);
     wgpuBufferMapAsync(theBuffer, WGPUMapMode_Read, 0, (size_t)theDescriptor.size, theCallback);
     // poll without a blocking wait (a blocking device poll never returned in an x64 session, wgpu-native v29 on
     // DX12/WARP): give the copy up to 10 s
     unsigned long long theStart = PlatTimeMilliseconds64();
-    for (unsigned long theSpin = 0; !theDone; theSpin++) {
+    for (unsigned long theSpin = 0; !theDone->load(); theSpin++) {
         wgpuDevicePoll(theCore.mDevice, 0, NULL);
         wgpuInstanceProcessEvents(theCore.mInstance);
-        if (theDone)
+        if (theDone->load())
             break;
         if (PlatTimeMilliseconds64() - theStart > 10000) {
             GXLog("GX: read-back of %lux%lu timed out", this->mWidth, this->mHeight);
@@ -1134,9 +1269,14 @@ void GXSurfaceData::Download()
         if (theSpin > 64)
             PlatSleep(theSpin > 1000 ? 1 : 0);
     }
-    if (theDone > 0) {
+    if (theDone->load() > 0) {
         const unsigned char* theData = (const unsigned char*)wgpuBufferGetConstMappedRange(theBuffer, 0,
                                                                                             (size_t)theDescriptor.size);
+        if (!theData) {
+            wgpuBufferUnmap(theBuffer);
+            wgpuBufferRelease(theBuffer);
+            return;
+        }
         for (unsigned long y = 0; y < this->mHeight; y++) {
             const unsigned char* theIn = theData + (size_t)y * theRow;
             if (this->mFormat.IsBGRA32())
@@ -1146,10 +1286,10 @@ void GXSurfaceData::Download()
                     this->WritePixel(x, y, this->mFormat.FromBGRA(theIn + x * 4));
         }
         wgpuBufferUnmap(theBuffer);
+        this->mCPUValid = true;
     } else
         GXLog("GX: read-back failed");
     wgpuBufferRelease(theBuffer);
-    this->mCPUValid = true;
 }
 
 void GXSurfaceData::ForGPURead()
@@ -1174,13 +1314,16 @@ void GXSurfaceData::ForCPURead()
     this->AllocateMemory();
 }
 
-void GXSurfaceData::ForCPUWrite()
+bool GXSurfaceData::ForCPUWrite()
 {
     this->ForCPURead();
+    if (!this->mCPUValid || !this->mMemory)
+        return false;
     this->mGPUValid = false;
     this->Top()->mGlowKnown = false;
     if (this->mMipTop)
         this->mMipTop->mLevelsDirty = true;
+    return true;
 }
 
 unsigned long GXSurfaceData::ReadPixel(unsigned long x, unsigned long y) const
@@ -1263,10 +1406,17 @@ static WGPURenderPipeline BlitPipeline(GXBlitMode inMode, WGPUTextureFormat inFo
     return thePipeline;
 }
 
+static bool BlitGroups(GXSurfaceData* inSource, bool inLinear, GXGroups& out)
+{
+    return GXGetCore().ResolveGroups(inSource,
+        GXSamplerKey(GXTADDRESS_CLAMP, inLinear ? GXTFN_LINEAR : GXTFN_POINT,
+                     inLinear ? GXTFG_LINEAR : GXTFG_POINT, GXTFP_NONE), out);
+}
+
 // records the blit quad into the open pass (the caller opened it on the target)
 static void DrawBlit(WGPUTextureFormat inFormat, unsigned long inWidth, unsigned long inHeight,
                      const RECT& inDestination, GXSurfaceData* inSource, const RECT* inSourceRect, GXBlitMode inMode,
-                     const float inColor[4], float inDepth, bool inLinear, unsigned long inUniformOffset)
+                     const float inColor[4], float inDepth, const GXGroups& groups, unsigned long inUniformOffset)
 {
     GXCore& theCore = GXGetCore();
     WGPURenderPipeline thePipeline = BlitPipeline(inMode, inFormat, theCore.mPassDepth != NULL);
@@ -1276,9 +1426,8 @@ static void DrawBlit(WGPUTextureFormat inFormat, unsigned long inWidth, unsigned
     }
     theCore.SetViewport(0.0f, 0.0f, (float)inWidth, (float)inHeight, 0.0f, 1.0f);
     theCore.SetScissor(0, 0, inWidth, inHeight);
-    WGPUBindGroup theGroup = theCore.Group(inSource, GXSamplerKey(GXTADDRESS_CLAMP, inLinear ? GXTFN_LINEAR : GXTFN_POINT,
-                                                                  inLinear ? GXTFG_LINEAR : GXTFG_POINT, GXTFP_NONE));
-    theCore.SetGroup(0, theGroup, (uint32_t)inUniformOffset, true);
+    theCore.SetGroup(0, groups.mTexture, (uint32_t)inUniformOffset, true);
+    theCore.SetGroup(1, groups.mSampler, 0, false);
     wgpuRenderPassEncoderDraw(theCore.mPass, 6, 1, 0, 0);
     if (inSource)
         inSource->Top()->mUsedSerial = theCore.mSerial;
@@ -1328,6 +1477,9 @@ void GXBlit(GXSurfaceData* inTarget, const RECT& inDestination, GXSurfaceData* i
         GXSceneEndFor(inSource->Top());
         inSource->ForGPURead();
     }
+    GXGroups groups;
+    if (!BlitGroups(inSource, inLinear, groups))
+        return;
     if (inMode == kGXBlitDepth) {
         if (!inTarget->mDepth)
             return;
@@ -1343,7 +1495,7 @@ void GXBlit(GXSurfaceData* inTarget, const RECT& inDestination, GXSurfaceData* i
         (theCore.mPass && theCore.mPassTarget == inTarget ? theCore.mPassDepth : NULL);
     theCore.BeginPass(inTarget, theDepth);
     DrawBlit(WGPUTextureFormat_BGRA8Unorm, inTarget->mWidth, inTarget->mHeight, inDestination, inSource, inSourceRect,
-             inMode, inColor, inDepth, inLinear, theOffset);
+             inMode, inColor, inDepth, groups, theOffset);
 }
 
 // TEST ONLY (tools/harness/presentation_bridge.c finds these by map address): a callback before every presented
@@ -1375,7 +1527,7 @@ extern "C" long GXTestReadFrame(GXSurface* inFrame, void* outPixels, unsigned lo
     if (!outPixels || inCapacity < theData->mWidth * theData->mHeight * 4)
         return 1;
     theData->ForCPURead();   // a read-back; the GPU copy stays valid
-    if (!theData->mMemory)
+    if (!theData->mCPUValid || !theData->mMemory)
         return 1;
     for (unsigned long y = 0; y < theData->mHeight; y++) {
         unsigned char* theOut = (unsigned char*)outPixels + (size_t)y * theData->mWidth * 4;
@@ -1512,6 +1664,7 @@ static void ReleaseSwapChain(GXSurfaceData* inData)
 void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
 {
     GXCore& theCore = GXGetCore();
+    theCore.mBindGuard.NextFrame();
     GXSceneEnd();   // a frame shown is a frame done
     GXReflectionFrameShown();
     theCore.mFramesShown++;
@@ -1567,6 +1720,7 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
                 }
             }
         memcpy(inSource->mMemory, &theCPU[0], theCPU.size());
+        inSource->mCPUValid = true;
         if (theCount || (sFrame++ % 200) == 0)
             GXLog("GX: present check: %lu pixels of %lux%lu differ GPU vs CPU (bounds %ld,%ld-%ld,%ld)", theCount,
                   inSource->mWidth, inSource->mHeight, theL, theT, theR, theB);
@@ -1648,6 +1802,18 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
         this->mSwapHeight = theClient.bottom;
         this->mSwapMode = theMode;
     }
+    // the frame keeps its shape in the window, with black beside it (PlatWindowGetPictureArea)
+    int32_t theLeft = 0, theTop = 0, theWidth = 0, theHeight = 0;
+    PlatWindowGetPictureArea(this->mWindow, &theLeft, &theTop, &theWidth, &theHeight);
+    RECT theAll = {theLeft, theTop, theLeft + theWidth, theTop + theHeight};
+    bool theLinear = (unsigned long)theWidth != inSource->mWidth || (unsigned long)theHeight != inSource->mHeight;
+    // Leave the last good image on screen. Never acquire a swap-chain
+    // texture unless we have everything needed to draw the main picture.
+    GXGroups picture, pointer;
+    if (!inSource->Top()->mView || !BlitGroups(inSource, theLinear, picture)) {
+        theCore.Submit();
+        return;
+    }
     WGPUSurfaceTexture theTexture = {};
     double theWaitStart = FramesOn() ? FrameNow() : 0.0;
     wgpuSurfaceGetCurrentTexture(this->mSwapChain, &theTexture);
@@ -1667,14 +1833,11 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
             this->mSwapWidth = 0;
         return;
     }
-    // the frame keeps its shape in the window, with black beside it (PlatWindowGetPictureArea)
-    int32_t theLeft = 0, theTop = 0, theWidth = 0, theHeight = 0;
-    PlatWindowGetPictureArea(this->mWindow, &theLeft, &theTop, &theWidth, &theHeight);
-    RECT theAll = {theLeft, theTop, theLeft + theWidth, theTop + theHeight};
-    bool theLinear = (unsigned long)theWidth != inSource->mWidth || (unsigned long)theHeight != inSource->mHeight;
     // the pointer's picture over it (GXSetPointerOverlay): its own pixels at the window's, where the window system
     // puts its pointer for that place of the picture (its upload first: it may submit, and the uniforms follow)
     GXSurfaceData* thePointer = theWidth >= 2 && theHeight >= 2 ? PointerOverlaySurface() : NULL;
+    if (thePointer && (!thePointer->Top()->mView || !BlitGroups(thePointer, false, pointer)))
+        thePointer = NULL;
     unsigned long theOffset = BlitUniform(this->mSwapWidth, this->mSwapHeight, theAll, inSource, NULL, kGXBlitCopy, NULL,
                                           0.0f, true);
     RECT thePointerAt = {};
@@ -1702,10 +1865,10 @@ void GXSurfaceData::Present(GXSurfaceData* inSource, bool inWait)
     thePass.colorAttachments = &theColor;
     theCore.mPass = wgpuCommandEncoderBeginRenderPass(theCore.mEncoder, &thePass);
     DrawBlit(this->mSwapFormat, this->mSwapWidth, this->mSwapHeight, theAll, inSource, NULL, kGXBlitCopy, NULL, 0.0f,
-             theLinear, theOffset);
+             picture, theOffset);
     if (thePointer) {
         DrawBlit(this->mSwapFormat, this->mSwapWidth, this->mSwapHeight, thePointerAt, thePointer, NULL,
-                 kGXBlitPremultiplied, NULL, 0.0f, false, thePointerOffset);
+                 kGXBlitPremultiplied, NULL, 0.0f, pointer, thePointerOffset);
         sPointerFrames++;
     }
     theCore.Submit();
@@ -1740,8 +1903,8 @@ GXSurface::~GXSurface()
         theData->mLastFrame->Release();
     if (theData->mWindowImage)
         theData->mWindowImage->Release();
-    for (std::map<unsigned long, WGPUBindGroup>::iterator i = theData->mGroups.begin(); i != theData->mGroups.end(); ++i)
-        theCore.ReleaseGroup(i->second);
+    if (theData->mGroup)
+        theCore.ReleaseGroup(theData->mGroup);
     free(theData->mMemory);
     if (IsKeepable(theData))
         KeepTexture(theData);   // (for a new surface of its size: CreateTexture)
@@ -2008,7 +2171,8 @@ GXRESULT GXSurface::Blt(RECT* inDestination, GXSurface* inSource, RECT* inSource
             return GX_OK;
         unsigned long theFill = inFX ? inFX->dwFillColor : 0;
         if (!GPUPreferred(theTarget)) {
-            theTarget->ForCPUWrite();
+            if (!theTarget->ForCPUWrite())
+                return GXERR_GENERIC;
             for (long y = theRect.top; y < theRect.bottom; y++)
                 for (long x = theRect.left; x < theRect.right; x++)
                     theTarget->WritePixel(x, y, theFill);
@@ -2050,11 +2214,13 @@ GXRESULT GXSurface::Blt(RECT* inDestination, GXSurface* inSource, RECT* inSource
     RECT theDestination = inDestination ? *inDestination : Whole(theTarget);
     bool theKeyed = (inFlags & GXBLT_KEYSRC) && theSource->mHasKey;
     if (!GPUPreferred(theTarget) && theSource->mCPUValid && theSource->mMemory && theSource != theTarget) {
-        theTarget->ForCPUWrite();
+        if (!theTarget->ForCPUWrite())
+            return GXERR_GENERIC;
         CPUBlt(theTarget, theDestination, theSource, theSourceRect, theKeyed);
     } else if (theSource == theTarget) {
         // overlapping copy inside one surface: through the CPU
-        theSource->ForCPUWrite();
+        if (!theSource->ForCPUWrite())
+            return GXERR_GENERIC;
         std::vector<unsigned char> theCopy((size_t)theSource->mPitch * theSource->mHeight);
         memcpy(&theCopy[0], theSource->mMemory, theCopy.size());
         GXSurfaceData theTemporary = *theSource;
@@ -2062,7 +2228,7 @@ GXRESULT GXSurface::Blt(RECT* inDestination, GXSurface* inSource, RECT* inSource
         CPUBlt(theTarget, theDestination, &theTemporary, theSourceRect, theKeyed);
         theTemporary.mMemory = NULL;
         theTemporary.mAttached.clear();
-        theTemporary.mGroups.clear();
+        theTemporary.mGroup = NULL;
         theTemporary.mTexture = NULL;
         theTemporary.mView = theTemporary.mTargetView = NULL;
         theTemporary.mSwapChain = NULL;
@@ -2095,6 +2261,8 @@ GXRESULT GXSurface::Lock(RECT* inRect, GXSURFACEDESC* outDescription, unsigned l
     theData->ForCPURead();
     if (!theData->mMemory)
         return GXERR_OUTOFMEMORY;
+    if (!theData->mCPUValid)
+        return GXERR_GENERIC;
     theData->mLocked = true;
     this->GetSurfaceDesc(outDescription);
     outDescription->lpSurface = theData->mMemory;
@@ -2110,7 +2278,8 @@ GXRESULT GXSurface::Unlock(RECT* inRect)
     if (!this->mData->mLocked)
         return GXERR_NOTLOCKED;
     this->mData->mLocked = false;
-    this->mData->ForCPUWrite();
+    if (!this->mData->ForCPUWrite())
+        return GXERR_GENERIC;
     return GX_OK;
 }
 
@@ -2119,12 +2288,11 @@ GXRESULT GXSurface::SetColorKey(unsigned long inFlags, GXCOLORKEY* inKey)
     GX_GUARD;
     if (inKey) {
         bool theChanged = !this->mData->mHasKey || this->mData->mKey != inKey->dwColorSpaceLowValue;
+        // The key is baked into the texture's alpha. Keep the old key if the read-back fails.
+        if (theChanged && this->mData->mIsTexture && !this->mData->ForCPUWrite())
+            return GXERR_GENERIC;
         this->mData->mHasKey = true;
         this->mData->mKey = inKey->dwColorSpaceLowValue;
-        if (theChanged && this->mData->mIsTexture) {   // the key is baked into the texture's alpha
-            this->mData->ForCPURead();
-            this->mData->mGPUValid = false;
-        }
     } else
         this->mData->mHasKey = false;
     return GX_OK;
@@ -2179,12 +2347,33 @@ static void ReleaseText(GXSurfaceData* inText)
 {
     if (inText == NULL)
         return;
-    for (std::map<unsigned long, WGPUBindGroup>::iterator i = inText->mGroups.begin(); i != inText->mGroups.end(); ++i)
-        GXGetCore().ReleaseGroup(i->second);
-    wgpuTextureViewRelease(inText->mTargetView);
-    wgpuTextureViewRelease(inText->mView);
-    wgpuTextureRelease(inText->mTexture);
+    if (inText->mGroup)
+        GXGetCore().ReleaseGroup(inText->mGroup);
+    if (inText->mTargetView)
+        wgpuTextureViewRelease(inText->mTargetView);
+    if (inText->mView)
+        wgpuTextureViewRelease(inText->mView);
+    if (inText->mTexture)
+        wgpuTextureRelease(inText->mTexture);
     delete inText;
+}
+
+static bool AdmitText(const GXCore& core)
+{
+    if (sKeptTexts.size() < kMaximumKeptTexts)
+        return true;
+    static unsigned long long scanned = ~0ull;
+    if (scanned != core.mBindGuard.frame) {
+        scanned = core.mBindGuard.frame;
+        for (auto i = sKeptTexts.begin(); i != sKeptTexts.end();) {
+            if (i->second.mUsedFrame + kKeptTextFrames < core.mFramesShown) {
+                ReleaseText(i->second.mText);
+                i = sKeptTexts.erase(i);
+            } else
+                ++i;
+        }
+    }
+    return sKeptTexts.size() < kMaximumKeptTexts;
 }
 
 GXRESULT GXSurface::DrawText(const RECT& inBounds, TextCallback inDraw, void* inContext, const char* inKey,
@@ -2237,13 +2426,8 @@ GXRESULT GXSurface::DrawText(const RECT& inBounds, TextCallback inDraw, void* in
         bool theAny = false;
         for (size_t i = 3; i < theBits.size() && !theAny; i += 4)
             theAny = theBits[i] != 0;
-        if (!theKey.empty() && sKeptTexts.size() >= kMaximumKeptTexts)
-            for (std::unordered_map<std::string, GXKeptText>::iterator i = sKeptTexts.begin(); i != sKeptTexts.end();)
-                if (i->second.mUsedFrame + kKeptTextFrames < GXGetCore().mFramesShown) {
-                    ReleaseText(i->second.mText);
-                    i = sKeptTexts.erase(i);
-                } else
-                    ++i;
+        if (!theKey.empty() && !AdmitText(GXGetCore()))
+            theKey.clear();   // draw once and release it, including when everything is recent
         if (!theAny) {
             if (!theKey.empty()) {
                 GXKeptText theNone = {NULL, GXGetCore().mFramesShown};
@@ -2262,6 +2446,11 @@ GXRESULT GXSurface::DrawText(const RECT& inBounds, TextCallback inDraw, void* in
         theText->mPitch = theWidth * 4;
         theText->mGPUValid = false;
         theText->Upload();
+        if (!theText->mView || !theText->mTargetView) {
+            theText->mMemory = NULL;
+            ReleaseText(theText);
+            return GX_OK;
+        }
         GXBlit(theTarget, theShow, theText, &theSource, kGXBlitPremultiplied, NULL, 0.0f, false);
         theText->mMemory = NULL;
         if (!theKey.empty()) {
@@ -2290,7 +2479,8 @@ GXRESULT GXSurface::DrawText(const RECT& inBounds, TextCallback inDraw, void* in
                 theTarget->WritePixel(theBounds.left + x, theBounds.top + y, theTarget->mFormat.FromBGRA(&theBits[i]));
             }
         }
-    theTarget->ForCPUWrite();
+    if (!theTarget->ForCPUWrite())
+        return GXERR_GENERIC;
     return GX_OK;
 }
 

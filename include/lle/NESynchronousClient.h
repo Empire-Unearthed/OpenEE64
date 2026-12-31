@@ -97,6 +97,9 @@ public:
     virtual void HandleStopGame() = 0;                                          // +0x54
     virtual void HandleConnectionTimeoutWarning(unsigned long inRemaining) = 0;  // +0x58 (Receive: ms left before the 75 s timeout)
 
+protected:
+    explicit NESynchronousClient(int inExemptResponseType);
+
 private:
     static void LagReceiveLossCallback(NEMessage* inMessage, void* inThisPointer);
     static long LagSendLossCallback(NEMessage* inMessage, void* inThisPointer);
@@ -143,6 +146,8 @@ private:
     unsigned long mMaxNumConnectionTrys;    // +0xd0
     unsigned long mNumConnectionTrys;       // +0xd4
     unsigned char mMySendToSlot;            // +0xd8 (0xff: none)
+    // DEVIATION: local control reply exempt from the input limit. No byte matches -1.
+    const int mExemptResponseType;
 };
 
 #endif

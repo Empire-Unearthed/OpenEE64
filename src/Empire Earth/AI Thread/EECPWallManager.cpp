@@ -4,6 +4,7 @@
 // find COMDATs close the unit; EEHerd.cpp starts at 0xa1910). The wall pather's base ctor 0x9f9d3 is an out-of-line
 // COMDAT here (its first user PlanWall).
 #include <windows.h>
+#include <stdint.h>
 #include <string.h>
 #include <vector>
 #include <set>
@@ -895,6 +896,7 @@ void EECPWallManager::Reset()
 // time absolute
 long EECPWallManager::Restore(unsigned long inMajorVersion, unsigned long inMinorVersion)
 {
+    // A saved delay is a 32-bit offset. Overdue deadlines wrap when the clock is added back.
     EECPWMWall theWall;
     theWall.mUnit = NULL;
     theWall.mEnemy = NULL;
@@ -933,7 +935,7 @@ long EECPWallManager::Restore(unsigned long inMajorVersion, unsigned long inMino
             this->mGates.push_back(theUnit);
         }
     }
-    this->mNextTime += gPhysics->mGameTime;
+    this->mNextTime = static_cast<uint32_t>(this->mNextTime + gPhysics->mGameTime);
     return 0;
 }
 

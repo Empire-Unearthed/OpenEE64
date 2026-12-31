@@ -53,7 +53,8 @@ UWideString gU4E6058;
 
 // FUNCTION: EXE 0x4b71e1
 // Creates the game client: no lobby slot yet, server migration allowed, fast selection reset, its lock created
-EEClient::EEClient()
+// DEVIATION: only save completion replies bypass the player input limit.
+EEClient::EEClient() : NESynchronousClient(kMessageLoadOrSaveGameResponse)
 {
     this->mUISlotNumber = 0xff;
     this->mHasLeftGame = false;

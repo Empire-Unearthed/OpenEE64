@@ -56,6 +56,7 @@
 #include "ee/EEUUUnitFunctor.h"
 #include "ee/EEUnitUtilities.h"
 #include "ee/EEUGLocation.h"
+#include "ee/EETransportDestination.h"
 
 #include "ee/EECPAAirTargetFilters.h"
 #include "ee/EECPAreaTargetCollector.h"
@@ -627,9 +628,9 @@ void EECPASGSeaTransport::UnloadAt(const EECPILocation& inLocation)
         theBounds.Grow(7, true);
         for (i = theFailed.size() - 1; i >= 0; i--) {
             EEComplexUnit* theUnit = theFailed[i];
-            EEUnitGoal* theGoal = new EEUGLocation((float)gPhysics->GetRandom(theBounds.mLeft, theBounds.mRight),
-                (float)gPhysics->GetRandom(theBounds.mTop, theBounds.mBottom), 0.0f, true, true, false, 0.0f,
-                false, false);
+            const EETransportDestination theTile = EEDrawTransportFallbackTile(*gPhysics, theBounds);
+            EEUnitGoal* theGoal = new EEUGLocation((float)theTile.mX, (float)theTile.mY, 0.0f,
+                true, true, false, 0.0f, false, false);
             if (!this->GiveGoal(theUnit, theGoal, 0, kActionPrepareToMove) && theGoal != NULL)
                 delete theGoal;
         }

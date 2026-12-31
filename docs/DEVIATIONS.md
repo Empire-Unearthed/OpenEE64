@@ -9860,6 +9860,16 @@ nothing else and are gone.
 - **Not brought over from EmpireEarthGold:** the selection box anchored in the world while the camera moves.
 - **Off switch:** none.
 
+### Multiplayer save replies during a burst of orders
+
+When a player has used the input allowance for the current second, the client can drop the reply to a save
+request. The host then waits for a player who already finished saving.
+
+kMessageLoadOrSaveGameResponse now bypasses that limit. The reply leaves the order counter and its timestamp alone.
+
+`EEClient::EEClient` selects this one reply type in `NESynchronousClient::ProcessUserInputMessage`.
+Pause and playback checks still apply. The reply and save formats stay the same.
+
 ### The icon bar shows every selected unit (the owner's authorship, 2026-11-24)
 
 - **Code:** `EEUICUnitIconBar::Update`, `DrawPolygons`, `GetIconIndex`, `GetUnit`, `SetIconRectangle`, `SetRectangle`,

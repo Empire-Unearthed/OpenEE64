@@ -449,6 +449,7 @@ bool NEMessageManager::ProcessXfers()
 long NEMessageManager::RegisterSlot(unsigned char inSlot)
 {
     long theResult = 1;
+    mSentMessagesLock->Enter();
     std::map<unsigned char, bool>::iterator theResponded = this->mSentMessages[0].mResponded.find(inSlot);
     if (theResponded == this->mSentMessages[0].mResponded.end()) {
         unsigned long i; for (i = 0; i < 50; i++)
@@ -464,12 +465,17 @@ long NEMessageManager::RegisterSlot(unsigned char inSlot)
         theClient->mCPU = 0;
         theClient->mAverageResponseTime = 0;
         this->mClients.insert(std::map<unsigned char, NEMMClient*>::value_type(inSlot, theClient));
-        this->mXfersLock->Enter();
-        this->mXfers.insert(std::map<unsigned char, std::deque<NEMMXfer*>*>::value_type(inSlot,
-                                                                                    new std::deque<NEMMXfer*>));
-        this->mXfersLock->Leave();
         this->mNumClients++;
         theResult = kErrorOK;
+    }
+    mSentMessagesLock->Leave();
+    if (theResult == kErrorOK) {
+        this->mXfersLock->Enter();
+        // UnregisterSlot keeps the queue for the next connection on this slot.
+        if (this->mXfers.find(inSlot) == this->mXfers.end())
+            this->mXfers.insert(std::map<unsigned char, std::deque<NEMMXfer*>*>::value_type(inSlot,
+                                                                                        new std::deque<NEMMXfer*>));
+        this->mXfersLock->Leave();
     }
     return theResult;
 }
@@ -603,9 +609,12 @@ unsigned long NEMessageManager::StoreSentMessage(NEMessage* inMessage, unsigned 
 // Removes a client slot from the sent messages and the client list (its transfer queue stays) and resets it
 void NEMessageManager::UnregisterSlot(unsigned char inSlot)
 {
+    mSentMessagesLock->Enter();
     std::map<unsigned char, bool>::iterator theResponded = this->mSentMessages[0].mResponded.find(inSlot);
-    if (theResponded == this->mSentMessages[0].mResponded.end())
+    if (theResponded == this->mSentMessages[0].mResponded.end()) {
+        mSentMessagesLock->Leave();
         return;
+    }
     for (unsigned long i = 0; i < 50; i++) {
         theResponded = this->mSentMessages[i].mResponded.find(inSlot);
         if (theResponded == this->mSentMessages[i].mResponded.end())
@@ -620,6 +629,7 @@ void NEMessageManager::UnregisterSlot(unsigned char inSlot)
         this->mClients.erase(theClients);
     }
     this->mNumClients--;
+    mSentMessagesLock->Leave();
     this->mServer->ResetClientConnection(inSlot);
 }
 
@@ -627,16 +637,18 @@ void NEMessageManager::UnregisterSlot(unsigned char inSlot)
 // Returns the first slot that has not answered a sent message, or 0xff
 unsigned char NEMessageManager::WhoHasNotResponded(unsigned long inMessageNumber)
 {
+    mSentMessagesLock->Enter();
     std::map<unsigned char, bool>::iterator theResponded;
     unsigned char theResult = 0xff;
     NEMMSentMessage* theSentMessage = this->GetSentMessage(inMessageNumber);
     if (theSentMessage != NULL) {
         theResponded = theSentMessage->mResponded.begin();
-        while (theResponded->second == true && theResponded != theSentMessage->mResponded.end())
+        while (theResponded != theSentMessage->mResponded.end() && theResponded->second)
             ++theResponded;
         if (theResponded != theSentMessage->mResponded.end())
             theResult = theResponded->first;
     }
+    mSentMessagesLock->Leave();
     return theResult;
 }
 
@@ -644,17 +656,19 @@ unsigned char NEMessageManager::WhoHasNotResponded(unsigned long inMessageNumber
 // Returns the next slot after a given one that has not answered a sent message, or 0xff
 unsigned char NEMessageManager::WhoHasNotRespondedNext(unsigned char inPrevious, unsigned long inMessageNumber)
 {
+    mSentMessagesLock->Enter();
     std::map<unsigned char, bool>::iterator theResponded;
     unsigned char theResult = 0xff;
     NEMMSentMessage* theSentMessage = this->GetSentMessage(inMessageNumber);
     if (theSentMessage != NULL) {
-        theResponded = theSentMessage->mResponded.find(inPrevious);
-        do
+        // The previous slot can disconnect between scans.
+        theResponded = theSentMessage->mResponded.upper_bound(inPrevious);
+        while (theResponded != theSentMessage->mResponded.end() && theResponded->second)
             ++theResponded;
-        while (theResponded->second == true && theResponded != theSentMessage->mResponded.end());
         if (theResponded != theSentMessage->mResponded.end())
             theResult = theResponded->first;
     }
+    mSentMessagesLock->Leave();
     return theResult;
 }
 

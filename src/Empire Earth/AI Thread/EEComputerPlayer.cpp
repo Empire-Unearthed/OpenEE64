@@ -4,6 +4,7 @@
 // ctors/dtor, the slots and members in address order, EEAIFOFavoriteUnitScreener and EECPUGatherHeroesCount's bodies
 // that sit here, then the template COMDATs
 #include <windows.h>
+#include <stdint.h>
 #include <vector>
 #include <deque>
 #include <map>
@@ -4346,6 +4347,7 @@ void EEComputerPlayer::Clear()
 EE_OVERRIDABLE(ai)
 long EEComputerPlayer::RepairPointers(unsigned long inMajorVersion, unsigned long inMinorVersion)
 {
+    // A saved delay is a 32-bit offset. Overdue deadlines wrap when the clock is added back.
     long theResult = EEPlayer::RepairPointers(inMajorVersion, inMinorVersion);
     if (theResult == kErrorOK)
         theResult = this->mCombatManager->Restore(inMajorVersion, inMinorVersion);
@@ -4354,14 +4356,14 @@ long EEComputerPlayer::RepairPointers(unsigned long inMajorVersion, unsigned lon
     if (theResult == kErrorOK)
         theResult = this->mCivilizationManager->Restore(inMajorVersion, inMinorVersion);
     if (theResult == kErrorOK) {
-        this->mNextAttackTime += gPhysics->mGameTime;
+        this->mNextAttackTime = static_cast<uint32_t>(this->mNextAttackTime + gPhysics->mGameTime);
         for (unsigned long i = 0, n = this->mResourceCenters.size(); i < n; i++) {
             if (theResult != kErrorOK)
                 break;
             theResult = this->mResourceCenters[i]->Restore(inMajorVersion, inMinorVersion);
         }
         if (theResult == kErrorOK)
-            this->mNextExpansionTime += gPhysics->mGameTime;
+            this->mNextExpansionTime = static_cast<uint32_t>(this->mNextExpansionTime + gPhysics->mGameTime);
     }
     this->mAttackFrequencyMin = min(this->mAttackFrequencyMin, this->mAttackFrequencyMax);
     this->mAttackFrequencyMax = max(this->mAttackFrequencyMin, this->mAttackFrequencyMax);

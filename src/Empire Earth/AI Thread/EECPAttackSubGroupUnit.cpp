@@ -739,8 +739,10 @@ void EECPAttackSubGroupUnit::Flee()
                 theScreen.mContinentID = gContinentManager.GetContinentID(this->mUnit);
                 theScreen.mUseWaterAreas = !theFlag;
                 if (EEFOFindLocation(theBounds, theTile, gPhysics->mRandom, theScreen, 15)) {
-                    EEUGLocation* theGoal = new EEUGLocation(gPhysics->GetRandom(0.05f, 0.95f) + theTile.GetX(),
-                        gPhysics->GetRandom(0.05f, 0.95f) + theTile.GetY(), 0.0f, true, true, false, 0.0f, false, false);
+                    // Match Windows' Y-first draws from the shared simulation random stream.
+                    const double theY = gPhysics->GetRandom(0.05f, 0.95f) + theTile.GetY();
+                    const double theX = gPhysics->GetRandom(0.05f, 0.95f) + theTile.GetX();
+                    EEUGLocation* theGoal = new EEUGLocation(theX, theY, 0.0f, true, true, false, 0.0f, false, false);
                     if (this->mSubGroup->GiveGoal(this->mUnit, theGoal, 0, kActionPrepareToMove))
                         return;
                     if (theGoal != NULL)

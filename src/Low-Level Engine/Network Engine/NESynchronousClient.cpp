@@ -14,7 +14,12 @@
 
 // FUNCTION: LLE 0x1004607d
 // Creates the game client on protocol 0 with its thread events, locks, lag/loss simulator and pass-through recorder
-NESynchronousClient::NESynchronousClient()
+NESynchronousClient::NESynchronousClient() : NESynchronousClient(-1)
+{
+}
+
+NESynchronousClient::NESynchronousClient(int inExemptResponseType)
+    : mExemptResponseType(inExemptResponseType)
 {
     ESVERIFY_AT(NEProtocol::GetCount() > 0, 38);
     long theResult = NEProtocol::GetProtocol(0, this->mProtocol);
@@ -261,17 +266,21 @@ long NESynchronousClient::ProcessUserInputMessage(NEMessage* inMessage, unsigned
 {
     long theResult = 7;
     bool theAccepted = true;
-    unsigned long theTime = TMGetTime();
-    if (theTime - this->mLastUserInputTime > 1000) {
-        this->mUserInputsThisSecond = 0;
-        this->mLastUserInputTime = theTime;
-    } else if (inMessage->GetContinuesPlayerInput())
-        ;   // DEVIATION: a further part of an input that was let through goes through uncounted (NEMessage.h)
-    else if (this->mUserInputsThisSecond < 10 && inMessage->GetCountsTowardsPlayerInputThrottle())
-        this->mUserInputsThisSecond++;
-    else {
-        inMessage->GetMessageLabel();
-        theAccepted = false;
+    // DEVIATION: a save reply releases a host wait. It must neither spend an
+    // order nor reset the input window. The normal send checks still apply.
+    if (inMessage->GetType() != this->mExemptResponseType) {
+        unsigned long theTime = TMGetTime();
+        if (theTime - this->mLastUserInputTime > 1000) {
+            this->mUserInputsThisSecond = 0;
+            this->mLastUserInputTime = theTime;
+        } else if (inMessage->GetContinuesPlayerInput())
+            ;   // DEVIATION: a further part of an input that was let through goes through uncounted (NEMessage.h)
+        else if (this->mUserInputsThisSecond < 10 && inMessage->GetCountsTowardsPlayerInputThrottle())
+            this->mUserInputsThisSecond++;
+        else {
+            inMessage->GetMessageLabel();
+            theAccepted = false;
+        }
     }
     if (theAccepted) {
         inMessage->SetForSpecificSlot(inPlayer);

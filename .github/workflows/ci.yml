@@ -191,6 +191,8 @@ jobs:
         run: python3 -I tools/xbuild.py tcptest
       - name: WON tests (the wire format and sockets of online play)
         run: python3 -I tools/xbuild.py wontest
+      - name: Multiplayer regression tests
+        run: python3 -I tests/multiplayer_regression.py
       # the machine's image is part of the key: the build's records do not cover the system's own headers and
       # libraries, so a build folder made on another image is not brought back
       - name: The machine's image

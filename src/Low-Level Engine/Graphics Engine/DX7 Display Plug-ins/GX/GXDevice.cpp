@@ -54,7 +54,7 @@ struct FF {
 };
 @group(0) @binding(0) var<uniform> u: FF;
 @group(0) @binding(1) var tex: texture_2d<f32>;
-@group(0) @binding(2) var smp: sampler;
+@group(1) @binding(0) var smp: sampler;
 @group(0) @binding(3) var groundVisibility: texture_2d<f32>;   // a tile's fog of war: 0, 0.5 explored, 1 in sight
 
 struct VIn { @location(0) pos: vec3f, @location(1) nrm: vec3f, @location(2) bgra: vec4f, @location(3) uv: vec2f };
@@ -75,8 +75,8 @@ struct VOut {
 // and its instance: its world transform, material colours, and the first vertices of the frames it blends (frames.z:
 // the fraction of the second, a float's bits)
 struct Part { world: mat4x4f, diffuse: vec4f, ambient: vec4f, frames: vec4u };
-@group(1) @binding(0) var<storage, read> partVertices: array<u32>;
-@group(1) @binding(1) var<storage, read> parts: array<Part>;
+@group(2) @binding(0) var<storage, read> partVertices: array<u32>;
+@group(2) @binding(1) var<storage, read> parts: array<Part>;
 
 // the water's reflection (GXDevice.cpp, "the water's reflection"): the world over the water's level mirrored about it,
 // a premultiplied picture of half the view's size each way, and its sampler (the water's pipelines' group 1)
@@ -1409,15 +1409,26 @@ static unsigned long StageSampler(GXDeviceData* d, GXSurfaceData* inTexture)
                         theFilter ? s[GXTSS_MAGFILTER] : GXTFG_POINT, theMip);
 }
 
-// the open pass's group 0 for a draw with the device's state: the uniform at inUniformOffset, the texture (NULL:
-// none) and the stage's sampler
-static void BindTexture(GXDeviceData* d, GXSurfaceData* inTexture, uint32_t inUniformOffset)
+static WGPUBindGroup WaterGroup(unsigned long);
+
+// Resolve both groups before binding either. The water group also depends on the current picture.
+static bool BindTexture(GXDeviceData* d, GXSurfaceData* inTexture, uint32_t inUniformOffset, bool inWater = false)
 {
     GXCore& theCore = GXGetCore();
-    theCore.SetGroup(0, theCore.Group(inTexture ? inTexture->Top() : NULL, StageSampler(d, inTexture)), inUniformOffset,
-                     true);
+    const unsigned long key = StageSampler(d, inTexture);
+    GXGroups groups;
+    if (!theCore.ResolveGroups(inTexture, key, groups))
+        return false;
+    if (inWater) {
+        groups.mSampler = WaterGroup(key);
+        if (!groups.mSampler)
+            return false;
+    }
+    theCore.SetGroup(0, groups.mTexture, inUniformOffset, true);
+    theCore.SetGroup(1, groups.mSampler, 0, false);
     if (inTexture)
         inTexture->Top()->mUsedSerial = theCore.mSerial;
+    return true;
 }
 
 // the device's uniform, built again when its state changed (or the effects it reads did)
@@ -1506,7 +1517,7 @@ struct GXReflection {
     unsigned long mWidth = 0, mHeight = 0;
     WGPUTexture mPicture = NULL, mZ = NULL;
     WGPUTextureView mPictureView = NULL, mZView = NULL;
-    WGPUBindGroup mWaterGroup = NULL;
+    WGPUBindGroup mWaterGroups[256] = {};
     bool mFailed = false;                           // the picture could not be made: the water is drawn plain
 };
 static GXReflection sReflection;
@@ -1699,7 +1710,7 @@ static bool MirrorDraw(GXDeviceData* d, GXSurfaceData* inTarget, GXSurfaceData* 
         if (!r.mHasMirror)
             TakeMirror(d->mTransform[GXTS_VIEW]);
         GXDrawReflection();
-        return r.mViewTarget && r.mPictured == ReflectionFrame() && r.mWaterGroup;
+        return r.mViewTarget && r.mPictured == ReflectionFrame() && r.mPictureView;
     }
     size_t theBytes = (size_t)inCount * 36;
     if (!Records(d, inTarget, inDepth, inTopology) ||
@@ -1724,12 +1735,47 @@ static bool MirrorDraw(GXDeviceData* d, GXSurfaceData* inTarget, GXSurfaceData* 
     return false;
 }
 
-// the picture and the water's group with it, let go (made again for the next frame that needs them)
+// A picture can outlive a failed allocation. Retry the missing group on a later frame even at the same size.
+static WGPUBindGroup WaterGroup(unsigned long inKey)
+{
+    GXReflection& r = sReflection;
+    if (!r.mPictureView || inKey >= 256)
+        return NULL;
+    WGPUBindGroup& group = r.mWaterGroups[inKey];
+    if (group)
+        return group;
+
+    GXCore& core = GXGetCore();
+    WGPUBindGroupEntry entries[3] = {};
+    entries[0].binding = 0;
+    entries[0].sampler = core.Sampler(inKey);
+    entries[1].binding = 2;
+    entries[1].textureView = r.mPictureView;
+    entries[2].binding = 3;
+    entries[2].sampler = core.Sampler(GXSamplerKey(GXTADDRESS_CLAMP, GXTFN_LINEAR, GXTFG_LINEAR, GXTFP_NONE));
+    if (!entries[0].sampler || !entries[2].sampler)
+        return NULL;
+    WGPUBindGroupDescriptor desc = {};
+    desc.layout = core.mWaterLayout;
+    desc.entryCount = 3;
+    desc.entries = entries;
+    group = core.CreateGroupChecked(desc);
+    return group;
+}
+
+static void ReleaseWaterGroups()
+{
+    for (auto& group : sReflection.mWaterGroups) {
+        if (group)
+            GXGetCore().ReleaseGroup(group);
+        group = NULL;
+    }
+}
+
 static void ReleasePicture()
 {
     GXReflection& r = sReflection;
-    if (r.mWaterGroup)
-        GXGetCore().ReleaseGroup(r.mWaterGroup);
+    ReleaseWaterGroups();
     if (r.mPictureView)
         wgpuTextureViewRelease(r.mPictureView);
     if (r.mZView)
@@ -1738,18 +1784,16 @@ static void ReleasePicture()
         wgpuTextureRelease(r.mPicture);   // (not destroyed: recorded commands may still use it)
     if (r.mZ)
         wgpuTextureRelease(r.mZ);
-    r.mWaterGroup = NULL;
     r.mPictureView = r.mZView = NULL;
     r.mPicture = r.mZ = NULL;
     r.mWidth = r.mHeight = 0;
 }
 
-// the picture for the view, half its size each way (made again when that changes), and the water's group with it.
+// the picture for the view, half its size each way (made again when that changes).
 // False when it cannot be made: the water is drawn plain until the switch is turned off and on again
 static bool ReflectionPicture()
 {
     GXReflection& r = sReflection;
-    GXCore& theCore = GXGetCore();
     unsigned long theWidth = (r.mView.dwWidth + 1) / 2, theHeight = (r.mView.dwHeight + 1) / 2;
     if (r.mFailed || (r.mPicture && r.mWidth == theWidth && r.mHeight == theHeight))
         return !r.mFailed;
@@ -1764,16 +1808,6 @@ static bool ReflectionPicture()
         GXLog("GX: no %lux%lu picture for the water's reflection: the water is drawn without it", theWidth, theHeight);
         return false;
     }
-    WGPUBindGroupEntry theEntries[2] = {};
-    theEntries[0].binding = 2;
-    theEntries[0].textureView = r.mPictureView;
-    theEntries[1].binding = 3;
-    theEntries[1].sampler = theCore.Sampler(GXSamplerKey(GXTADDRESS_CLAMP, GXTFN_LINEAR, GXTFG_LINEAR, GXTFP_NONE));
-    WGPUBindGroupDescriptor theDescriptor = {};
-    theDescriptor.layout = theCore.mWaterLayout;
-    theDescriptor.entryCount = 2;
-    theDescriptor.entries = theEntries;
-    r.mWaterGroup = wgpuDeviceCreateBindGroup(theCore.mDevice, &theDescriptor);
     r.mWidth = theWidth;
     r.mHeight = theHeight;
     GXLog("GX: the water's reflection %lux%lu", theWidth, theHeight);
@@ -1832,7 +1866,6 @@ void GXDrawReflection()
     // what was recorded since: it lies behind or before what is there by its Z)
     theCore.EndPass();
     bool theClear = r.mPictured != ReflectionFrame();
-    r.mPictured = ReflectionFrame();
     for (; r.mDrawn < r.mDraws.size(); r.mDrawn++) {
         const GXMirrored m = r.mDraws[r.mDrawn];   // (a copy: the parts' flush as a pass ends may record more)
         if (!HasRoom(m)) {
@@ -1840,8 +1873,12 @@ void GXDrawReflection()
             if (!HasRoom(m))
                 continue;   // (more than the rings hold)
         }
+        GXGroups groups;
+        if (!theCore.ResolveGroups(m.mTexture, m.mSamplerKey, groups))
+            continue;
         if (!theCore.mPass) {
             theCore.BeginOwnPass(r.mPictureView, r.mZView, theClear);
+            r.mPictured = ReflectionFrame();
             theClear = false;
         }
         uint32_t theUniform = MirroredUniform(r.mUniforms[m.mUniform]);
@@ -1852,14 +1889,15 @@ void GXDrawReflection()
         }
         theCore.SetViewport(0.0f, 0.0f, (float)r.mWidth, (float)r.mHeight, m.mMinZ, m.mMaxZ);
         theCore.SetScissor(0, 0, r.mWidth, r.mHeight);
-        theCore.SetGroup(0, theCore.Group(m.mTexture, m.mSamplerKey), theUniform, true);
+        theCore.SetGroup(0, groups.mTexture, theUniform, true);
+        theCore.SetGroup(1, groups.mSampler, 0, false);
         if (m.mTexture)
             m.mTexture->mUsedSerial = theCore.mSerial;
         if (m.mParts) {
             unsigned long theRing = theCore.Ring(theCore.mPartRing, theCore.mPartRingOffset, GXCore::kPartRingSize,
                                                  &r.mInstances[m.mFirst], m.mCount * sizeof(GXPartInstance),
                                                  sizeof(GXPartInstance));
-            theCore.SetGroup(1, theCore.mPartGroup, 0, false);
+            theCore.SetGroup(2, theCore.mPartGroup, 0, false);
             theCore.SetIndexBuffer(theCore.mPartIndices, 0, GXCore::kPartIndexSize);
             wgpuRenderPassEncoderDrawIndexed(theCore.mPass, m.mIndexCount, m.mCount, m.mIndexFirst / 2, 0,
                                              (uint32_t)(theRing / sizeof(GXPartInstance)));
@@ -1996,9 +2034,8 @@ static GXRESULT Draw(GXDeviceData* d, GXPRIMITIVETYPE inType, const unsigned cha
     if (!BeginDraw(d, theTarget, theDepth, DrawKey(d, theTopology, theTarget, theDepth, theScene) |
                                            (theWater ? kKeyWater : 0)))
         return GX_OK;
-    BindTexture(d, theTexture, theUniform);
-    if (theWater)
-        theCore.SetGroup(1, sReflection.mWaterGroup, 0, false);
+    if (!BindTexture(d, theTexture, theUniform, theWater))
+        return GX_OK;
     DrawStats(d, inType, inVertices, inCount, inIndices, inIndexCount, theTexture != NULL);
     // the vertex buffer and the index ring bound whole, once a pass: the draw names where its vertices and indices
     // start
@@ -2479,19 +2516,18 @@ static void DrawParts(GXPartBatch& b)
                                          theBytes, sizeof(GXPartInstance));
     unsigned long theFirstInstance = theRing / sizeof(GXPartInstance);
 
-    if (BeginDraw(d, b.mTarget, b.mDepth, DrawKey(d, 2, b.mTarget, b.mDepth, b.mScene) | kKeyParts)) {
-        theCore.SetGroup(1, theCore.mPartGroup, 0, false);
+    if (theCore.mPartGroup && BeginDraw(d, b.mTarget, b.mDepth, DrawKey(d, 2, b.mTarget, b.mDepth, b.mScene) | kKeyParts)) {
+        theCore.SetGroup(2, theCore.mPartGroup, 0, false);
         theCore.SetIndexBuffer(theCore.mPartIndices, 0, GXCore::kPartIndexSize);
-        GXSurface* theBound = NULL;
         for (size_t i = 0; i < theCount;) {
             const GXPartGroup& theGroup = b.mGroups[sOrder[i]];
             size_t theEnd = i + 1;
             while (theEnd < theCount && b.mGroups[sOrder[theEnd]] == theGroup)
                 theEnd++;
-            if (i == 0 || theGroup.mTexture != theBound) {
-                GXSurfaceData* theTexture = theGroup.mTexture ? theGroup.mTexture->mData : NULL;
-                BindTexture(d, theTexture, theUniformOffset[theTexture && theTexture->Top()->mHasKey]);
-                theBound = theGroup.mTexture;
+            GXSurfaceData* theTexture = theGroup.mTexture ? theGroup.mTexture->mData : NULL;
+            if (!BindTexture(d, theTexture, theUniformOffset[theTexture && theTexture->Top()->mHasKey])) {
+                i = theEnd;
+                continue;
             }
             wgpuRenderPassEncoderDrawIndexed(theCore.mPass, theGroup.mIndexCount, (uint32_t)(theEnd - i),
                                              theGroup.mIndexOffset / 2, 0, (uint32_t)(theFirstInstance + i));
@@ -2535,7 +2571,10 @@ GXRESULT GXDevice::SetGroundVisibility(const unsigned char* inValues, unsigned l
     WGPUTexelCopyTextureInfo theTo = {};
     theTo.texture = theCore.mGroundVisibility;
     theTo.aspect = WGPUTextureAspect_All;
-    if (theWidth < sWidth || theHeight < sHeight) {
+    if (sWidth && sHeight && (theWidth < sWidth || theHeight < sHeight)) {
+        // Clear only after earlier rows have been submitted or replayed.
+        if (!theCore.mGroundCopies.empty())
+            theCore.Submit();
         std::vector<unsigned char> theZeros((size_t)sWidth * sHeight, 0);
         WGPUTexelCopyBufferLayout theZeroLayout = {};
         theZeroLayout.bytesPerRow = sWidth;
@@ -2561,11 +2600,13 @@ GXRESULT GXDevice::SetGroundVisibility(const unsigned char* inValues, unsigned l
     sRows.resize(theBytes);
     for (unsigned long y = 0; y < theRows; y++)
         memcpy(&sRows[(size_t)y * thePitch], inValues + (size_t)inWidth * (inFirstRow + y), theWidth);
+    // Ending the pass can flush parts and submit, resetting the ring.
+    // Reserve these rows only after that possible reset.
+    theCore.EndPass();
     if (theCore.mVertexOffset + theBytes + 512 > GXCore::kVertexRingSize)
         theCore.Submit();
     unsigned long theOffset = theCore.Ring(theCore.mVertexRing, theCore.mVertexOffset, GXCore::kVertexRingSize,
                                            &sRows[0], theBytes, 512);
-    theCore.EndPass();
     if (!theCore.mEncoder)
         theCore.mEncoder = wgpuDeviceCreateCommandEncoder(theCore.mDevice, NULL);
     WGPUTexelCopyBufferInfo theFrom = {};
@@ -2576,5 +2617,7 @@ GXRESULT GXDevice::SetGroundVisibility(const unsigned char* inValues, unsigned l
     theTo.origin.y = inFirstRow;
     WGPUExtent3D theSize = {theWidth, theRows, 1};
     wgpuCommandEncoderCopyBufferToTexture(theCore.mEncoder, &theFrom, &theTo, &theSize);
+    // If Finish reports a broken pass, recover these rows from the still-live ring.
+    theCore.mGroundCopies.push_back({theOffset, thePitch, theWidth, theRows, inFirstRow});
     return GX_OK;
 }

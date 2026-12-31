@@ -4,6 +4,7 @@
 // EECPBuildManager.cpp's code ends at 0x6e8d4; the map/sort COMDATs close the unit, and 0x71c7f, the first function of
 // the next range, is a member of a small flag class called only from 0x76b9f).
 #include <windows.h>
+#include <stdint.h>
 #include <vector>
 #include <deque>
 #include <map>
@@ -976,6 +977,7 @@ void EECPCivilizationManager::RepairBuildings()
 // the garrison/fortress ids into referenced units; returns the first error
 long EECPCivilizationManager::Restore(unsigned long inMajorVersion, unsigned long inMinorVersion)
 {
+    // A saved delay is a 32-bit offset. Overdue deadlines wrap when the clock is added back.
     long theResult = this->mBuildManager->Restore(inMajorVersion, inMinorVersion);
     if (theResult == kErrorOK)
         theResult = this->mUnitManager->Restore(inMajorVersion, inMinorVersion);
@@ -994,7 +996,7 @@ long EECPCivilizationManager::Restore(unsigned long inMajorVersion, unsigned lon
             this->mAdvancingEpoch = false;
             this->mScheduleEpochAdvance = true;
         } else
-            this->mNextEpochAdvanceTime += gPhysics->mGameTime;
+            this->mNextEpochAdvanceTime = static_cast<uint32_t>(this->mNextEpochAdvanceTime + gPhysics->mGameTime);
         unsigned long theID = USavedID(this->mGarrison);
         this->mGarrison = NULL;
         if (!UIsNone32(theID)) {
@@ -1013,9 +1015,9 @@ long EECPCivilizationManager::Restore(unsigned long inMajorVersion, unsigned lon
                 theFortress->Reference();
             }
         }
-        this->mNextGarrisonTime += gPhysics->mGameTime;
-        this->mNextMoraleBuildingTime += gPhysics->mGameTime;
-        this->mNextFortressTime += gPhysics->mGameTime;
+        this->mNextGarrisonTime = static_cast<uint32_t>(this->mNextGarrisonTime + gPhysics->mGameTime);
+        this->mNextMoraleBuildingTime = static_cast<uint32_t>(this->mNextMoraleBuildingTime + gPhysics->mGameTime);
+        this->mNextFortressTime = static_cast<uint32_t>(this->mNextFortressTime + gPhysics->mGameTime);
     }
     return theResult;
 }

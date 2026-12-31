@@ -18,6 +18,7 @@
 #include "platform/PlatString.h"   // PLAT_PRINTF_FORMAT
 #include "webgpu/webgpu.h"
 #include "webgpu/wgpu.h"
+#include "GXBindGuard.h"
 
 // every public GX entry point holds this (recursive: GX calls itself). Its own: the renderer's thread takes it a few
 // times for each model part it draws, almost always with no other thread waiting, and the standard recursive mutex's
@@ -75,6 +76,10 @@ struct GXFormat {
     unsigned long FromBGRA(const unsigned char* inBGRA) const;
 };
 
+struct GXGroups {
+    WGPUBindGroup mTexture = NULL, mSampler = NULL;
+};
+
 // The GPU side of the process (one adapter, one device)
 struct GXCore {
     WGPUInstance mInstance = NULL;
@@ -92,7 +97,7 @@ struct GXCore {
     WGPURenderPipeline mPassPipeline = NULL;
     // what the open pass has bound: a draw sets only what differs (wgpu does the work of each binding again, the
     // textures' bookkeeping above all, even when it binds what is bound)
-    WGPUBindGroup mPassGroup[2] = {NULL, NULL};
+    WGPUBindGroup mPassGroup[3] = {};
     uint32_t mPassGroupOffset = 0;              // group 0's dynamic offset
     float mPassViewport[6] = {};
     uint32_t mPassScissor[4] = {};
@@ -113,20 +118,26 @@ struct GXCore {
     static const unsigned long kVertexRingSize = 16u << 20, kIndexRingSize = 4u << 20, kUniformRingSize = 32u << 20;
 
     // shared objects
-    WGPUBindGroupLayout mLayout = NULL;          // uniform (dynamic) + texture + sampler
+    WGPUBindGroupLayout mLayout = NULL;          // uniform (dynamic) + texture + fog
     WGPUPipelineLayout mPipelineLayout = NULL;
     WGPUShaderModule mShader[2] = {NULL, NULL};  // fixed function: smooth, flat
     WGPUShaderModule mBlitShader = NULL;
     std::map<unsigned long, WGPURenderPipeline> mPipelines;
     std::map<unsigned long, WGPURenderPipeline> mBlitPipelines;
-    std::map<unsigned long, WGPUSampler> mSamplers;
+    WGPUBindGroupLayout mSamplerLayout = NULL;
+    WGPUSampler mSamplers[256] = {};
+    WGPUBindGroup mSamplerGroups[256] = {};  // one per eight-bit GXSamplerKey
+    GXBindGuard mBindGuard;
+    bool mBadFinish = false;
+    struct GroundCopy { unsigned long offset, pitch, width, rows, firstRow; };
+    std::vector<GroundCopy> mGroundCopies;
     WGPUTexture mWhite = NULL;                   // 1x1 white: the texture of untextured draws
     WGPUTextureView mWhiteView = NULL;
     // the ground's fog of war, a byte a tile (GXDevice::SetGroundVisibility), GXGROUND_VISIBILITY_SIZE each way: every
     // draw's binding 3, read by the ground's vertices
     WGPUTexture mGroundVisibility = NULL;
     WGPUTextureView mGroundVisibilityView = NULL;
-    std::map<unsigned long, WGPUBindGroup> mWhiteGroups;
+    WGPUBindGroup mWhiteGroup = NULL;
 
     // the models' parts (GXDevice::DrawPart): their vertices (36 bytes each, read by the vertex shader) and indices
     // kept on the GPU in pools filled from the start, by the address they come from; what is added to a pool waits
@@ -138,7 +149,7 @@ struct GXCore {
     unsigned long mPartRingOffset = 0;
     std::vector<unsigned char> mPartRingData;
     static const unsigned long kPartVertexSize = 64u << 20, kPartIndexSize = 16u << 20, kPartRingSize = 8u << 20;
-    WGPUBindGroupLayout mPartLayout = NULL;      // the parts' pipelines' group 1: the vertices and the instances
+    WGPUBindGroupLayout mPartLayout = NULL;      // the parts' pipelines' group 2: the vertices and the instances
     WGPUPipelineLayout mPartPipelineLayout = NULL;
     WGPUBindGroup mPartGroup = NULL;
     // the water's pipelines' group 1 when it shows its reflection (GXDevice.cpp): the picture and its sampler
@@ -168,7 +179,9 @@ struct GXCore {
     void Submit();
     void Wait();
     WGPUSampler Sampler(unsigned long inKey);   // see GXSamplerKey
-    WGPUBindGroup Group(GXSurfaceData* inTexture, unsigned long inSamplerKey);
+    WGPUBindGroup CreateGroupChecked(const WGPUBindGroupDescriptor& inDescriptor);
+    WGPUCommandBuffer FinishChecked(WGPUCommandEncoder inEncoder);
+    bool ResolveGroups(GXSurfaceData* inTexture, unsigned long inSamplerKey, GXGroups& outGroups);
     // copies data into a ring (aligned), submitting first when it is full; returns the offset
     unsigned long Ring(WGPUBuffer inRing, unsigned long& ioOffset, unsigned long inSize, const void* inData,
                        unsigned long inBytes, unsigned long inAlign);
@@ -222,7 +235,7 @@ struct GXSurfaceData {
     unsigned long mMipLevel = 0;
     bool mLevelsDirty = false;           // top: some level's CPU copy is newer
     unsigned long long mUsedSerial = 0;  // the last encoder that read or wrote the texture
-    std::map<unsigned long, WGPUBindGroup> mGroups;
+    WGPUBindGroup mGroup = NULL;
     bool mGlowKnown = false;             // top: mGlow is its texels' (until they change)
     float mGlow[3] = {};                 // the mean colour of its texels (GXEffects.cpp: the light of a fire)
     // top: the water's reflection holds it until this frame is shown (GXCore::mFramesShown + 1; GXDevice.cpp)
@@ -255,7 +268,7 @@ struct GXSurfaceData {
     void ForGPURead();                   // the texture is about to be sampled
     void ForGPUWrite();                  // the texture is about to be drawn into: CPU copy goes stale
     void ForCPURead();
-    void ForCPUWrite();                  // after a CPU change: GPU copy goes stale
+    bool ForCPUWrite();                  // false if the CPU copy could not be acquired
     GXSurfaceData* Top() { return this->mMipTop ? this->mMipTop : this; }
     unsigned long ReadPixel(unsigned long x, unsigned long y) const;
     void WritePixel(unsigned long x, unsigned long y, unsigned long inPixel);

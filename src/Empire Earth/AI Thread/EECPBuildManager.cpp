@@ -4,6 +4,7 @@
 // /Og, the members in address order; the deque/vector/heap/sort COMDATs close the unit; EECPAttackSubGroupUnit.cpp ends
 // at 0x66af0 and EECPCivilizationManager.cpp's key chain starts at 0x6e8d4).
 #include <windows.h>
+#include <stdint.h>
 #include <vector>
 #include <deque>
 #include <map>
@@ -1462,11 +1463,12 @@ void EECPBuildManager::DropObsoleteRequests(long inEpoch)
 // DEVIATION (AoC as a mod): Art of Conquest's text, in both games (Empire Earth.exe 0x468438)
 long EECPBuildManager::Restore(unsigned long inMajorVersion, unsigned long inMinorVersion)
 {
+    // A saved delay is a 32-bit offset. Overdue deadlines wrap when the clock is added back.
     this->mWaterSites.clear();
     this->CollectSiteTiles(2);
     this->mSpaceSites.clear();
     this->CollectSiteTiles(4);
-    this->mNextUpdateTime += gPhysics->mGameTime;
+    this->mNextUpdateTime = static_cast<uint32_t>(this->mNextUpdateTime + gPhysics->mGameTime);
     return 0;
 }
 
